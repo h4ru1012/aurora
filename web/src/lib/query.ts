@@ -1,4 +1,5 @@
 import { QueryClient, useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { ApiError, api, type User } from './api';
 
 export const queryClient = new QueryClient({
@@ -15,6 +16,7 @@ export interface MeResponse {
   user: User | null;
   siteName: string;
   signupOpen?: boolean;
+  loginTitle?: string;
   setupRequired?: boolean;
   loginNotice?: string;
   shareDefaultDays?: number;
@@ -41,4 +43,12 @@ export function refreshFiles() {
   void queryClient.invalidateQueries({ queryKey: ['recent'] });
   void queryClient.invalidateQueries({ queryKey: ['search'] });
   void queryClient.invalidateQueries({ queryKey: ['usage'] });
+}
+
+/** Tab title: "page · site name" (the name the admin chose), or just the site name. */
+export function usePageTitle(page?: string) {
+  const site = useMe().data?.siteName;
+  useEffect(() => {
+    if (site) document.title = page ? `${page} · ${site}` : site;
+  }, [page, site]);
 }

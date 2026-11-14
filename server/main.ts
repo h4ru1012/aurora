@@ -104,9 +104,11 @@ export async function buildApp() {
   app.setNotFoundHandler((req, reply) => {
     if (req.url.startsWith('/api/')) return reply.code(404).send({ error: '없는 주소예요.' });
     const html = req.method === 'GET' && !req.url.startsWith('/c/') && !/\.[a-z0-9]{2,5}(\?|$)/i.test(req.url) ? indexHtml() : null;
-    if (html) {
+    // The site name chosen by the admin, so the tab and link previews show it before the app loads.
+    const page = html?.replace('<title>Alpha</title>', `<title>${config.siteName.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)}</title>`);
+    if (page) {
       // Client-side routes (/files/..., /admin, /s/<id>) all load the app.
-      return reply.type('text/html; charset=utf-8').header('cache-control', 'no-cache').send(html);
+      return reply.type('text/html; charset=utf-8').header('cache-control', 'no-cache').send(page);
     }
     return sendStatus(reply, 404);
   });

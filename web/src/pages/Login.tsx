@@ -9,7 +9,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input, Label } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, type User } from '@/lib/api';
-import { queryClient, useMe, type MeResponse } from '@/lib/query';
+import { queryClient, useMe, usePageTitle, type MeResponse } from '@/lib/query';
 import { cn } from '@/lib/utils';
 
 function PasswordInput(props: React.ComponentProps<typeof Input>) {
@@ -177,6 +177,8 @@ function SignupForm({ onDone, inviteOnly }: { onDone: () => void; inviteOnly?: b
 export function LoginPage() {
   const [tab, setTab] = useState('login');
   const { data } = useMe();
+  usePageTitle('로그인');
+  const loginTitle = data?.loginTitle || '내 NAS,\n어디서든.';
   const host = window.location.host;
   const secure = window.location.protocol === 'https:';
   return (
@@ -194,9 +196,10 @@ export function LoginPage() {
           />
           <Logo name={data?.siteName} className="relative [&>span:first-child]:size-11 [&>span:first-child]:rounded-[13px] [&>span:last-child]:text-xl" />
           <div className="relative md:mt-auto">
-            <h1 className="text-[26px] font-bold leading-tight tracking-tight md:text-[40px]">
-              내 NAS,
-              <br className="hidden md:block" /> 어디서든.
+            {/* Set in 관리 → 설정; line breaks only on wide screens. */}
+            <h1 className="break-keep text-[26px] font-bold leading-tight tracking-tight md:text-[40px]">
+              <span className="md:hidden">{loginTitle.replace(/\n/g, ' ')}</span>
+              <span className="hidden whitespace-pre-line md:inline">{loginTitle}</span>
             </h1>
             <p className="mt-3 hidden max-w-[320px] whitespace-pre-line text-[15px] leading-relaxed text-muted-foreground md:block">
               {data?.loginNotice || '사진, 영상, 문서를 어디서든 보고 내려받으세요. 관리자가 승인한 사람만 들어올 수 있어요.'}

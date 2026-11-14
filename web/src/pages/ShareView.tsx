@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { EmptyState, Spinner } from '@/components/ui/misc';
 import { api, ApiError, urls, type Entry, type MediaInfo } from '@/lib/api';
 import { PREVIEWABLE } from '@/lib/kind';
-import { queryClient } from '@/lib/query';
+import { queryClient, usePageTitle } from '@/lib/query';
 import { formatBytes, formatDate } from '@/lib/utils';
 
 interface ShareInfo {
@@ -65,6 +65,7 @@ export function ShareViewPage() {
   const [preview, setPreview] = useState<number | null>(null);
   const info = useQuery({ queryKey: ['share', id], queryFn: () => api.get<ShareInfo>(`/api/s/${id}`), retry: false });
   const s = info.data;
+  usePageTitle(s?.name);
   const list = useQuery({
     queryKey: ['share-list', id, sub],
     queryFn: () => api.get<{ entries: Entry[] }>(`/api/s/${id}/list?path=${encodeURIComponent(sub)}`),

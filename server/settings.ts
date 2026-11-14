@@ -8,6 +8,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT N
 const defaults = {
   siteName: config.siteName,
   signupOpen: true,
+  /** Big title on the login page; a line break splits it on wide screens. */
+  loginTitle: '내 NAS,\n어디서든.',
   /** Shown on the login page (empty = nothing). */
   loginNotice: '',
   trashDays: config.trashDays,
@@ -63,6 +65,12 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
       case 'loginNotice':
         next.loginNotice = str(v, 300) ?? '';
         break;
+      case 'loginTitle': {
+        const s = str(v, 60);
+        if (!s) throw new Error('로그인 화면 제목을 입력해 주세요.');
+        next.loginTitle = s.replace(/\r\n?/g, '\n').split('\n').slice(0, 3).join('\n');
+        break;
+      }
       case 'signupOpen':
       case 'cdnEnabled':
         if (typeof v !== 'boolean') throw new Error('설정 값이 올바르지 않아요.');
