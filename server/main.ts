@@ -13,7 +13,7 @@ import { cdnRoutes } from './routes/cdn.ts';
 import { fsRoutes } from './routes/fs.ts';
 import { shareRoutes } from './routes/share.ts';
 import { systemRoutes } from './routes/system.ts';
-import { setupCode, setupRoutes } from './routes/setup.ts';
+import { localOnlyUntilSetup, needsSetup, setupRoutes } from './routes/setup.ts';
 import './settings.ts';
 import { purgeStaleUploads, uploadRoutes } from './routes/upload.ts';
 import { sendStatus } from './util.ts';
@@ -60,6 +60,7 @@ export async function buildApp() {
     }
   });
 
+  app.addHook('onRequest', localOnlyUntilSetup);
   await app.register(fastifyCookie);
   await app.register(authRoutes);
   await app.register(adminRoutes);
@@ -151,15 +152,12 @@ if (import.meta.main) {
 
   await app.listen({ port: config.port, host: config.host });
   app.log.info(`[alpha] 실행 중 → ${config.publicUrl}  (파일: ${config.filesRoot})`);
-  const code = setupCode();
-  if (code) {
-    const line = '='.repeat(56);
+  if (needsSetup()) {
+    const line = '='.repeat(60);
     console.log(`
 ${line}
-  처음 실행이에요. 브라우저에서 ${config.publicUrl}/setup 을 열고
-  아래 설치 코드를 넣어 주세요.
-
-      설치 코드:  ${code}
+  처음 실행이에요. 집 안 네트워크에서 ${config.publicUrl}/setup 을 열어
+  설정을 마쳐 주세요. 끝날 때까지 외부 접속은 막혀 있어요.
 ${line}
 `);
   }

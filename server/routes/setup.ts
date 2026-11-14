@@ -1,10 +1,10 @@
 // First-run wizard: creates the first admin and basic settings.
-// Only works while there is no admin, and only with the one-time code printed in the server log
-// (so nobody on the internet can claim a freshly started NAS before its owner).
-import crypto from 'node:crypto';
+// Until it is done the whole site only answers the local network (see localOnlyUntilSetup),
+// so nobody on the internet can claim a freshly started NAS before its owner.
+import type { FastifyReply, FastifyRequest } from 'fastify';
 import fs from 'node:fs';
 import type { FastifyInstance } from 'fastify';
-import { createSession, FailureLimiter, hashPassword, publicUser, users } from '../auth.ts';
+import { createSession, hashPassword, publicUser, users } from '../auth.ts';
 import { config } from '../config.ts';
 import { db } from '../db.ts';
 import { absPath, cleanName } from '../files.ts';
@@ -14,15 +14,51 @@ import { USERNAME_RE, validPassword } from './auth.ts';
 
 export const needsSetup = () => !db.prepare("SELECT 1 FROM users WHERE role = 'admin' LIMIT 1").get();
 
-let code: string | null = null;
-/** The code to show in the log (made once per server start, only while setup is needed). */
-export function setupCode(): string | null {
-  if (!needsSetup()) return (code = null);
-  code ??= Array.from(crypto.randomBytes(6), (b) => '23456789ABCDEFGHJKMNPQRSTUVWXYZ'[b % 31]).join('').replace(/^(...)(...)$/, '$1-$2');
-  return code;
+/** Loopback, private LAN, link-local and Tailscale/CGNAT (100.64/10) addresses. */
+export function isLocalIp(ip: string | undefined): boolean {
+  if (!ip) return false;
+  const v = ip.replace(/^::ffff:/i, '').trim();
+  if (v === '::1' || /^(fc|fd|fe8|fe9|fea|feb)/i.test(v)) return true;
+  const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(v);
+  if (!m) return false;
+  const [a, b] = [Number(m[1]), Number(m[2])];
+  return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
 }
 
-const limiter = new FailureLimiter(10, 15 * 60 * 1000);
+/**
+ * Before the first admin exists, only local visitors get in. The direct peer must be local, and so
+ * must every client address a proxy (nginx, Cloudflare) put in the headers — even when TRUST_PROXY
+ * isn't set, so a forgotten setting can't let the internet through.
+ */
+export function isLocalRequest(req: FastifyRequest): boolean {
+  if (!isLocalIp(req.ip) || !isLocalIp(req.socket.remoteAddress)) return false;
+  const h = req.headers;
+  const forwarded = [
+    ...String(h['x-forwarded-for'] ?? '').split(','),
+    String(h['x-real-ip'] ?? ''),
+    String(h['cf-connecting-ip'] ?? ''),
+    ...[...String(h.forwarded ?? '').matchAll(/for="?\[?([^\]";,]+)/gi)].map((m) => m[1]),
+  ]
+    .map((x) => x.trim())
+    .filter(Boolean);
+  return forwarded.every(isLocalIp);
+}
+
+let setupDone = false;
+/** onRequest hook: blocks non-local visitors while setup is pending. */
+export async function localOnlyUntilSetup(req: FastifyRequest, reply: FastifyReply) {
+  if (setupDone) return;
+  if (!needsSetup()) {
+    setupDone = true;
+    return;
+  }
+  if (req.url === '/healthz' || isLocalRequest(req)) return;
+  return reply
+    .code(403)
+    .type('text/plain; charset=utf-8')
+    .send('처음 설정이 아직 끝나지 않았어요.\n설정이 끝날 때까지는 집 안 네트워크에서만 열 수 있어요.\n');
+}
+
 const SUGGESTED = ['사진', '영상', '문서'];
 
 export async function setupRoutes(app: FastifyInstance): Promise<void> {
@@ -37,26 +73,9 @@ export async function setupRoutes(app: FastifyInstance): Promise<void> {
     return { needed: true, filesRoot: config.filesRoot, existing, suggested: SUGGESTED, siteName: config.siteName };
   });
 
-  app.post<{ Body: Record<string, unknown> }>('/api/setup/check', async (req, reply) => {
-    if (!needsSetup()) return fail(reply, 409, '이미 설정이 끝났어요.');
-    if (limiter.isBlocked(req.ip)) return fail(reply, 429, '시도가 너무 많아요. 잠시 후 다시 해 주세요.');
-    const given = String(req.body?.code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (given !== setupCode()!.replace('-', '')) {
-      limiter.recordFailure(req.ip);
-      return fail(reply, 403, '설치 코드가 맞지 않아요. 서버 기록(로그)을 다시 확인해 주세요.');
-    }
-    return { ok: true };
-  });
-
   app.post<{ Body: Record<string, unknown> }>('/api/setup', async (req, reply) => {
     if (!needsSetup()) return fail(reply, 409, '이미 설정이 끝났어요.');
-    if (limiter.isBlocked(req.ip)) return fail(reply, 429, '시도가 너무 많아요. 잠시 후 다시 해 주세요.');
     const b = req.body ?? {};
-    const given = String(b.code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (given !== setupCode()!.replace('-', '')) {
-      limiter.recordFailure(req.ip);
-      return fail(reply, 403, '설치 코드가 맞지 않아요.');
-    }
     const username = String(b.username ?? '');
     const name = String(b.name ?? '').trim().slice(0, 40) || username;
     if (!USERNAME_RE.test(username)) return fail(reply, 400, '아이디는 영문과 숫자 4~20자로 만들어 주세요.');
@@ -94,7 +113,7 @@ export async function setupRoutes(app: FastifyInstance): Promise<void> {
           .run(username, name, hashPassword(b.password), Date.now()).lastInsertRowid,
       );
     }
-    code = null;
+    setupDone = true;
     req.log.info(`[alpha] 초기 설정 완료, 관리자: ${username}`);
     createSession(reply, id, true);
     return { user: publicUser(users.byId(id)!) };

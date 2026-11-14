@@ -23,7 +23,7 @@ before(async () => {
   delete env.ADMIN_USERNAME;
   server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/main.ts'], { cwd: root, env, stdio: ['ignore', 'pipe', 'inherit'] });
   server.stdout!.on('data', (c: Buffer) => (log += c.toString()));
-  for (let i = 0; i < 50 && !/설치 코드:/.test(log); i++) await new Promise((r) => setTimeout(r, 200));
+  for (let i = 0; i < 50 && !/처음 실행이에요/.test(log); i++) await new Promise((r) => setTimeout(r, 200));
 });
 
 after(async () => {
@@ -40,16 +40,23 @@ after(async () => {
   }
 });
 
-test('wizard needs the code from the log, creates the admin once', async () => {
-  const code = /설치 코드:\s+(\S+)/.exec(log)?.[1];
-  assert.ok(code, 'code printed in the log');
+test('before setup only the local network gets in; wizard creates the admin once', async () => {
+  assert.match(log, /처음 실행이에요/);
   assert.equal((await (await fetch(base + '/api/me')).json()).setupRequired, true);
 
-  const body = { code: 'WRONG-1', siteName: '우리집', username: 'owner1', name: '주인', password: 'owner-pass', folders: ['사진'], signupOpen: false, cdnEnabled: true, cdnFolder: 'pub' };
-  assert.equal((await post('/api/setup', body)).status, 403);
-  assert.equal((await post('/api/setup/check', { code: code!.toLowerCase() })).status, 200);
+  // Same machine, but relayed for an internet visitor (nginx / Cloudflare headers): blocked.
+  for (const h of [{ 'x-forwarded-for': '8.8.8.8' } as Record<string, string>, { 'x-real-ip': '1.2.3.4' }, { 'cf-connecting-ip': '203.0.113.9' }, { forwarded: 'for=198.51.100.7' }]) {
+    const r = await fetch(base + '/setup', { headers: h });
+    assert.equal(r.status, 403, JSON.stringify(h));
+  }
+  // Relayed for a LAN visitor: fine.
+  assert.equal((await fetch(base + '/api/setup', { headers: { 'x-forwarded-for': '192.168.0.20' } })).status, 200);
 
-  const ok = await post('/api/setup', { ...body, code });
+  const body = { siteName: '우리집', username: 'owner1', name: '주인', password: 'owner-pass', folders: ['사진'], signupOpen: false, cdnEnabled: true, cdnFolder: 'pub' };
+  const outside = await fetch(base + '/api/setup', { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '8.8.8.8' }, body: JSON.stringify(body) });
+  assert.equal(outside.status, 403);
+
+  const ok = await post('/api/setup', body);
   assert.equal(ok.status, 200);
   const cookie = ok.headers.getSetCookie()[0].split(';')[0];
   const me = await (await fetch(base + '/api/me', { headers: { cookie } })).json();
@@ -59,8 +66,8 @@ test('wizard needs the code from the log, creates the admin once', async () => {
   assert.ok(fs.existsSync(path.join(tmp, 'files', '사진')));
   assert.ok(fs.existsSync(path.join(tmp, 'files', 'pub')));
 
-  // Can't run it again, even with the old code.
-  assert.equal((await post('/api/setup', { ...body, code, username: 'thief1' })).status, 409);
-  // Signup was closed in the wizard.
+  // After setup the site is open to everyone again (login page), and the wizard is closed.
+  assert.equal((await fetch(base + '/login', { headers: { 'x-forwarded-for': '8.8.8.8' } })).status, 200);
+  assert.equal((await post('/api/setup', { ...body, username: 'thief1' })).status, 409);
   assert.equal((await post('/api/auth/signup', { username: 'guest1', name: 'g', password: 'guest-pass' })).status, 403);
 });
