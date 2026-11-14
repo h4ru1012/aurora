@@ -31,6 +31,10 @@ export interface User {
   /** bytes/s: null = site default, 0 = no limit */
   speedDown?: number | null;
   speedUp?: number | null;
+  /** Must agree to the current terms before using the site. */
+  needsConsent?: boolean;
+  termsAgreedAt?: number | null;
+  termsVersion?: number | null;
 }
 
 export interface Entry {

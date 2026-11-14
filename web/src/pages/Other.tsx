@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Copy, Link2, Lock, LogOut, RotateCcw, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Avatar } from '@/components/AppShell';
 import { FileIcon } from '@/components/FileIcon';
@@ -14,6 +14,7 @@ import { queryClient, refreshFiles, usePageTitle, useUser, type MeResponse } fro
 import { formatBytes, formatDate, relativeTime } from '@/lib/utils';
 import { permSummary } from '@/lib/perms';
 import { ActivityLog } from '@/components/ActivityLog';
+import { WithdrawDialog } from '@/components/Legal';
 
 function PageHead({ title, sub, children }: { title: string; sub: string; children?: React.ReactNode }) {
   usePageTitle(title);
@@ -182,6 +183,7 @@ export function MePage() {
   const user = useUser();
   const navigate = useNavigate();
   const usage = useQuery({ queryKey: ['me-usage'], queryFn: () => api.get<Usage>('/api/me/usage'), refetchInterval: 60_000 });
+  const [withdrawing, setWithdrawing] = useState(false);
   const [name, setName] = useState(user.name);
   const [pw, setPw] = useState({ current: '', next: '', confirm: '' });
   const saveName = useMutation({
@@ -252,9 +254,30 @@ export function MePage() {
               </div>
             </div>
           )}
-          <Button variant="danger-ghost" className="mt-2 justify-self-start" onClick={() => void logout()}>
-            <LogOut /> 로그아웃
-          </Button>
+          {user.termsAgreedAt && (
+            <p className="text-xs text-muted-foreground">
+              {formatDate(user.termsAgreedAt, true)}에{' '}
+              <Link to="/terms" className="text-link hover:underline">
+                이용약관
+              </Link>
+              과{' '}
+              <Link to="/privacy" className="text-link hover:underline">
+                개인정보 처리방침
+              </Link>
+              에 동의했어요.
+            </p>
+          )}
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button variant="danger-ghost" onClick={() => void logout()}>
+              <LogOut /> 로그아웃
+            </Button>
+            {user.role !== 'admin' && (
+              <Button variant="ghost" className="text-muted-foreground" onClick={() => setWithdrawing(true)}>
+                회원 탈퇴
+              </Button>
+            )}
+          </div>
+          <WithdrawDialog open={withdrawing} onOpenChange={setWithdrawing} />
         </section>
         <section className="glass rounded-2xl p-5">
           <h2 className="mb-4 font-semibold">비밀번호 바꾸기</h2>

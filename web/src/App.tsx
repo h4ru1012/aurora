@@ -10,6 +10,7 @@ import { MePage, SharesPage, TrashPage } from '@/pages/Other';
 import { ShareViewPage } from '@/pages/ShareView';
 import { ManagePage } from '@/pages/Manage';
 import { SetupPage } from '@/pages/Setup';
+import { ConsentGate, LegalPage } from '@/components/Legal';
 
 function Loading() {
   return (
@@ -33,6 +34,7 @@ function RequireUser({ admin, children }: { admin?: boolean; children: ReactNode
   if (data?.setupRequired) return <Navigate to="/setup" replace />;
   if (!data?.user) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
   if (admin && data.user.role !== 'admin') return <Navigate to="/files" replace />;
+  if (data.user.needsConsent) return <ConsentGate user={data.user} />;
   return <AppShell>{children}</AppShell>;
 }
 
@@ -49,6 +51,8 @@ export function App() {
     <Routes>
       <Route path="/login" element={<LoginRoute />} />
       <Route path="/setup" element={<SetupPage />} />
+      <Route path="/terms" element={<LegalPage which="terms" />} />
+      <Route path="/privacy" element={<LegalPage which="privacy" />} />
       <Route path="/s/:id" element={<ShareViewPage />} />
       <Route path="/files/*" element={<RequireUser><FilesPage /></RequireUser>} />
       <Route path="/search" element={<RequireUser><SearchPage /></RequireUser>} />
