@@ -565,7 +565,7 @@ function Crumbs({ rel }: { rel: string }) {
   return (
     <nav aria-label="경로" className="flex min-w-0 flex-wrap items-center gap-1 text-[13px] text-muted-foreground">
       <Link to="/files" className="rounded-md px-1 py-0.5 hover:bg-hover hover:text-foreground">
-        내 NAS
+        스토리지
       </Link>
       {parts.slice(0, -1).map((p, i) => (
         <span key={i} className="flex min-w-0 items-center gap-1">
@@ -591,7 +591,7 @@ export function FilesPage() {
     queryFn: () => api.get<{ entries: Entry[]; perms: string[] }>(`/api/fs/list?path=${encodeURIComponent(rel)}`),
   });
   const user = useUser();
-  const title = rel ? rel.split('/').pop() : '내 NAS';
+  const title = rel ? rel.split('/').pop() : '스토리지';
   usePageTitle(title);
   return (
     <FileBrowser

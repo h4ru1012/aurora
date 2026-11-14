@@ -243,7 +243,7 @@ export function LoginPage() {
   const [tab, setTab] = useState('login');
   const { data } = useMe();
   usePageTitle('로그인');
-  const loginTitle = data?.loginTitle || '내 NAS,\n어디서든.';
+  const loginTitle = data?.loginTitle || '내 스토리지,\n어디서든.';
   const host = window.location.host;
   const secure = window.location.protocol === 'https:';
   return (
