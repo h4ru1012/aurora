@@ -147,7 +147,7 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
       path: '/',
       httpOnly: true,
       sameSite: 'lax',
-      secure: config.secureCookies,
+      secure: reply.request.protocol === 'https',
       maxAge: 7 * 86_400,
     });
     return { ok: true };

@@ -1,12 +1,15 @@
-# Synology: put this next to a .env.nas with PUBLIC_URL, ADMIN_USERNAME, ADMIN_PASSWORD, TRUST_PROXY.
+# NAS(Container Manager)용. 이 파일과 .env 를 같은 폴더(/volume2/docker/alpha)에 두세요.
 services:
   alpha:
-    build: .
+    # GitHub Actions 가 만들어 둔 이미지 (h4ru1012/alpha 에 올리면 자동 빌드).
+    image: ghcr.io/h4ru1012/alpha:latest
+    # 프로젝트를 "빌드" 할 때마다 최신 이미지를 받아요.
+    pull_policy: always
     container_name: alpha
     restart: unless-stopped
-    env_file: .env.nas
+    env_file: .env
     ports:
-      - "3000:3000"
+      - "3100:3000"                 # vidhost 가 3000 을 쓰고 있어서 3100
     volumes:
-      - ./db:/data/db                 # database + thumbnails
-      - /volume1/files:/data/files    # the NAS folders to show (change to your shared folder)
+      - ./db:/data/db               # 데이터베이스, 썸네일
+      - /volume2/ftp:/data/files    # Alpha 가 보여 주는 NAS 공유 폴더
