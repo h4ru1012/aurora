@@ -4,6 +4,7 @@ import { config } from './config.ts';
 import { db, DEFAULT_PERMS, PERMS, type Grant, type Perm, type User } from './db.ts';
 import { sha256 } from './util.ts';
 import { clientInfo, userAgent } from './audit.ts';
+import { bumpGrants, effectiveGrants, groups } from './groups.ts';
 
 const SESSION_COOKIE = 'alpha_session';
 const REMEMBER_MS = 30 * 24 * 60 * 60 * 1000; // "로그인 상태 유지"
@@ -64,6 +65,7 @@ export const users = {
     db.prepare('DELETE FROM user_folders WHERE user_id = ?').run(id);
     const ins = db.prepare('INSERT OR REPLACE INTO user_folders (user_id, path, perms, own_only) VALUES (?, ?, ?, ?)');
     for (const g of grants) ins.run(id, g.path, JSON.stringify(g.perms), g.ownOnly ? 1 : 0);
+    bumpGrants();
   },
 };
 
@@ -201,6 +203,10 @@ export function publicUser(u: User) {
     createdAt: u.created_at,
     lastSeenAt: u.last_seen_at,
     inviteCode: u.invite_code ?? null,
+    /** The member's own folder permissions (what the admin set for this person). */
     folders: u.role === 'admin' ? null : users.folders(u.id),
+    groups: groups.of(u.id),
+    /** What they may actually do: groups + own permissions combined. */
+    grants: u.role === 'admin' ? null : effectiveGrants(u.id),
   };
 }
