@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.ts';
-import type { User } from './db.ts';
+import { db, PERMS, type Grant, type Perm, type User } from './db.ts';
 import { users } from './auth.ts';
 
 /** App-internal folder inside the files root (uploads in progress, trash). Never listed. */
@@ -65,20 +65,109 @@ export function absPath(rel: string): string {
   return abs;
 }
 
-/** Top-level folders this user may see; null = everything (admin). */
+/** The member's grant that covers this path (the most specific one), or null. */
+export function grantFor(user: User, rel: string): Grant | null {
+  let best: Grant | null = null;
+  for (const g of users.folders(user.id)) {
+    if ((rel === g.path || rel.startsWith(g.path + '/')) && (!best || g.path.length > best.path.length)) best = g;
+  }
+  return best;
+}
+
+/** May this user do `perm` at this path? Admins: always. Members: only inside a granted folder. */
+export function can(user: User, rel: string, perm: Perm): boolean {
+  if (user.role === 'admin') return true;
+  if (rel === '') return perm === 'list'; // the virtual root just lists the granted folders
+  return grantFor(user, rel)?.perms.includes(perm) ?? false;
+}
+
+/** Folders this member may see (list); null = everything (admin). */
 export function allowedRoots(user: User): string[] | null {
-  return user.role === 'admin' ? null : users.folders(user.id);
+  return user.role === 'admin' ? null : users.folders(user.id).filter((g) => g.perms.includes('list')).map((g) => g.path);
 }
 
 export function canAccess(user: User, rel: string): boolean {
-  const roots = allowedRoots(user);
-  if (roots === null) return true;
-  if (rel === '') return true; // virtual root, filtered when listing
-  return roots.some((r) => rel === r || rel.startsWith(r + '/'));
+  return can(user, rel, 'list');
 }
 
 export function assertAccess(user: User, rel: string): void {
+  // Not "403": a member shouldn't even learn that a folder they can't see exists.
   if (!canAccess(user, rel)) throw new PathError(404, '파일이나 폴더를 찾을 수 없어요.');
+}
+
+const NO_PERM: Record<Perm, string> = {
+  list: '파일이나 폴더를 찾을 수 없어요.',
+  open: '이 파일을 열어 볼 권한이 없어요.',
+  download: '내려받을 권한이 없어요.',
+  zip: '한꺼번에 내려받을 권한이 없어요.',
+  upload: '여기에 올릴 권한이 없어요.',
+  edit: '수정할 권한이 없어요.',
+  delete: '삭제할 권한이 없어요.',
+  share: '공유 링크를 만들 권한이 없어요.',
+};
+
+export function assertCan(user: User, rel: string, perm: Perm): void {
+  assertAccess(user, rel);
+  if (!can(user, rel, perm)) throw new PathError(403, NO_PERM[perm]);
+}
+
+// ------------------------------------------------------------ ownership
+
+export function setOwner(rel: string, userId: number): void {
+  db.prepare('INSERT OR REPLACE INTO file_owners (path, user_id, at) VALUES (?, ?, ?)').run(rel, userId, Date.now());
+}
+
+const ownerOf = (rel: string) => (db.prepare('SELECT user_id FROM file_owners WHERE path = ?').get(rel) as { user_id: number } | undefined)?.user_id;
+
+/** Paths (of the given ones) this user uploaded or created. */
+export function ownedSet(userId: number, rels: string[]): Set<string> {
+  if (!rels.length) return new Set();
+  const rows = db
+    .prepare(`SELECT path FROM file_owners WHERE user_id = ? AND path IN (${rels.map(() => '?').join(',')})`)
+    .all(userId, ...rels) as { path: string }[];
+  return new Set(rows.map((r) => r.path));
+}
+
+/** A file they uploaded, or a folder they made in which everything is theirs too. */
+export function owns(userId: number, rel: string): boolean {
+  if (ownerOf(rel) !== userId) return false;
+  let abs: string;
+  try {
+    abs = absPath(rel);
+    if (!fs.statSync(abs).isDirectory()) return true;
+  } catch {
+    return false;
+  }
+  let budget = 5000;
+  const walk = (dirRel: string): boolean => {
+    for (const name of fs.readdirSync(absPath(dirRel))) {
+      if (isHiddenName(name)) continue;
+      if (budget-- <= 0) return false; // too big to check: not "theirs"
+      const childRel = `${dirRel}/${name}`;
+      if (ownerOf(childRel) !== userId) return false;
+      if (fs.statSync(absPath(childRel)).isDirectory() && !walk(childRel)) return false;
+    }
+    return true;
+  };
+  return walk(rel);
+}
+
+/** Edit (rename/move) or delete: the permission, and when it is "own files only", ownership. */
+export function assertChange(user: User, rel: string, perm: 'edit' | 'delete'): void {
+  assertCan(user, rel, perm);
+  if (user.role === 'admin') return;
+  const g = grantFor(user, rel);
+  if (g?.ownOnly && !owns(user.id, rel)) {
+    throw new PathError(403, perm === 'edit' ? '내가 올린 파일만 수정할 수 있어요.' : '내가 올린 파일만 삭제할 수 있어요.');
+  }
+}
+
+/** What the UI should offer in this folder. */
+export function permsAt(user: User, rel: string): { perms: Perm[]; ownOnly: boolean } {
+  if (user.role === 'admin') return { perms: [...PERMS], ownOnly: false };
+  if (rel === '') return { perms: ['list'], ownOnly: false };
+  const g = grantFor(user, rel);
+  return g ? { perms: g.perms, ownOnly: g.ownOnly } : { perms: [], ownOnly: false };
 }
 
 export type Kind = 'folder' | 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'archive' | 'doc' | 'other';

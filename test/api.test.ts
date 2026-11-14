@@ -143,7 +143,7 @@ test('members see only their folders; signup needs approval or an invite', async
   const used = invites.json.invites.find((i: { code: string }) => i.code === inv.json.invite.code);
   assert.deepEqual(used.usedBy.map((u: { username: string }) => u.username), ['friend2']);
   const pendingUser = (await admin.req('GET', '/api/admin/users')).json.users.find((u: { username: string }) => u.username === 'friend2');
-  assert.deepEqual(pendingUser.folders, ['사진']);
+  assert.deepEqual(pendingUser.folders, [{ path: '사진', perms: ['list', 'open', 'download', 'zip'], ownOnly: false }]);
   assert.equal(pendingUser.inviteCode, inv.json.invite.code);
   assert.equal((await admin.req('PATCH', `/api/admin/users/${pendingUser.id}`, { status: 'active' })).status, 200);
   assert.equal((await member.req('POST', '/api/auth/login', { username: 'friend2', password: 'friend-pass' })).status, 200);
@@ -291,4 +291,49 @@ test('4 wrong passwords from one IP within the window block it until an admin li
   // Discord webhook must be a real Discord webhook address.
   assert.equal((await admin.req('PATCH', '/api/admin/settings', { discordWebhook: 'https://example.com/hook' })).status, 400);
   assert.equal((await admin.req('PATCH', '/api/admin/settings', { discordEvents: ['nope'] })).status, 400);
+});
+
+test('per-folder permissions: look-only folder vs. own-files-only editing', async () => {
+  const m = new Client();
+  await m.req('POST', '/api/auth/signup', { username: 'perm1', name: '권한', password: 'perm1-pass' });
+  const id = (await admin.req('GET', '/api/admin/users')).json.users.find((u: { username: string }) => u.username === 'perm1').id;
+  await admin.req('PATCH', `/api/admin/users/${id}`, {
+    status: 'active',
+    folders: [
+      { path: '사진', perms: ['list'] }, // names only
+      { path: 'CDN', perms: ['list', 'open', 'download', 'upload', 'edit', 'delete', 'share'], ownOnly: true },
+    ],
+  });
+  assert.equal((await m.req('POST', '/api/auth/login', { username: 'perm1', password: 'perm1-pass' })).status, 200);
+
+  const root = await m.req('GET', '/api/fs/list');
+  assert.deepEqual(root.json.entries.map((e: { name: string }) => e.name).sort(), ['CDN', '사진']);
+  const photos = await m.req('GET', '/api/fs/list?path=' + encodeURIComponent('사진/여행'));
+  assert.equal(photos.status, 200);
+  assert.deepEqual(photos.json.perms, ['list']);
+  const memo = encodeURIComponent('사진/여행/메모 (1).txt');
+  assert.equal((await m.req('GET', `/api/fs/file?path=${memo}`)).status, 403); // can't open
+  assert.equal((await m.req('GET', `/api/fs/file?path=${memo}&dl=1`)).status, 403); // can't download
+  assert.equal((await m.req('POST', '/api/fs/zip', { paths: ['사진/여행'] })).status, 403);
+  assert.equal((await m.req('POST', '/api/uploads', { dir: '사진', name: 'x.txt', size: 3 })).status, 403);
+  assert.equal((await m.req('POST', '/api/fs/mkdir', { path: '사진', name: 'x' })).status, 403);
+  assert.equal((await m.req('POST', '/api/shares', { path: '사진/여행' })).status, 403);
+  assert.equal((await m.req('GET', '/api/fs/list?path=' + encodeURIComponent('비밀'))).status, 404); // not given at all
+
+  // CDN: upload, then only their own file can be renamed / deleted.
+  const up = await m.req('POST', '/api/uploads', { dir: 'CDN', name: 'mine.txt', size: 0 });
+  assert.equal(up.status, 201);
+  const cdn = await m.req('GET', '/api/fs/list?path=CDN');
+  const mineFlags = Object.fromEntries(cdn.json.entries.map((e: { name: string; mine: boolean }) => [e.name, e.mine]));
+  assert.equal(mineFlags['mine.txt'], true);
+  assert.equal(mineFlags['a.css'], false);
+  assert.equal((await m.req('POST', '/api/fs/rename', { path: 'CDN/a.css', name: 'b.css' })).status, 403);
+  assert.equal((await m.req('POST', '/api/fs/delete', { paths: ['CDN/a.css'] })).status, 403);
+  assert.equal((await m.req('POST', '/api/fs/rename', { path: 'CDN/mine.txt', name: 'mine2.txt' })).status, 200);
+  assert.equal((await m.req('POST', '/api/fs/mkdir', { path: 'CDN', name: '내 폴더' })).status, 201);
+  assert.equal((await m.req('POST', '/api/fs/move', { paths: ['CDN/mine2.txt'], to: 'CDN/내 폴더' })).status, 200);
+  assert.equal((await m.req('POST', '/api/shares', { path: 'CDN/내 폴더' })).status, 201);
+  assert.equal((await m.req('GET', '/api/shares')).json.shares.length, 1); // only their own links
+  assert.equal((await m.req('POST', '/api/fs/delete', { paths: ['CDN/내 폴더'] })).status, 200); // folder with only their files
+  assert.equal((await m.req('GET', '/api/trash')).status, 403); // the trash stays admin-only
 });

@@ -3,9 +3,9 @@ import path from 'node:path';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { currentUser, requireAdmin } from '../auth.ts';
+import { currentUser, requireUser } from '../auth.ts';
 import { config } from '../config.ts';
-import { absPath, cleanName, cleanRel, freeName, internalPath, PathError, statEntry } from '../files.ts';
+import { absPath, assertCan, cleanName, cleanRel, freeName, internalPath, PathError, setOwner, statEntry } from '../files.ts';
 import { moveFs } from '../ops.ts';
 import { fail, randomId } from '../util.ts';
 import { handleFsError, invalidateUsage } from './fs.ts';
@@ -35,6 +35,13 @@ const ID_RE = /^[A-Za-z0-9]{16}$/;
 const dataPath = (id: string) => path.join(UPLOADS, `${id}.part`);
 const statePath = (id: string) => path.join(UPLOADS, `${id}.json`);
 const states = new Map<string, UploadState & { doneSet: Set<number> }>();
+
+/** The upload, if this user started it (admins may touch any). */
+function loadFor(req: FastifyRequest, id: string) {
+  const s = load(id);
+  const u = currentUser(req);
+  return s && u && (u.role === 'admin' || s.userId === u.id) ? s : null;
+}
 
 function load(id: string) {
   if (!ID_RE.test(id)) return null;
@@ -109,7 +116,10 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
     let dirRel = s.dir;
     for (const part of s.sub) {
       dirRel = dirRel ? `${dirRel}/${part}` : part;
-      fs.mkdirSync(absPath(dirRel), { recursive: true });
+      if (!fs.existsSync(absPath(dirRel))) {
+        fs.mkdirSync(absPath(dirRel), { recursive: true });
+        setOwner(dirRel, s.userId);
+      }
     }
     const dirAbs = absPath(dirRel);
     if (!fs.existsSync(dirAbs)) fs.mkdirSync(dirAbs, { recursive: true });
@@ -127,6 +137,7 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
     fs.rmSync(statePath(s.id), { force: true });
     states.delete(s.id);
     const rel = dirRel ? `${dirRel}/${name}` : name;
+    setOwner(rel, s.userId);
     audit(req, 'upload', { userId: s.userId, path: rel, bytes: s.size });
     invalidateUsage();
     return statEntry(rel, name);
@@ -142,7 +153,7 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
     return p;
   }
 
-  app.addHook('preHandler', requireAdmin);
+  app.addHook('preHandler', requireUser);
   app.addContentTypeParser('application/octet-stream', (_req, payload, done) => done(null, payload));
 
   app.get('/api/uploads/config', async () => ({ chunkSize: config.chunkSize, parallel: config.uploadParallel, maxSize: config.maxUploadSize }));
@@ -156,6 +167,7 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
       if (subParts.length > 20) throw new PathError(400, '폴더가 너무 깊어요.');
       if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0) throw new PathError(400, '파일 크기가 올바르지 않아요.');
       if (size > config.maxUploadSize) throw new PathError(413, '파일이 너무 커요.');
+      assertCan(currentUser(req)!, dirRel, 'upload');
       const dirAbs = absPath(dirRel);
       if (!fs.statSync(dirAbs).isDirectory()) throw new PathError(400, '올릴 곳이 폴더가 아니에요.');
       const disk = fs.statfsSync(config.filesRoot);
@@ -191,7 +203,7 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.get<{ Params: { id: string } }>('/api/uploads/:id', async (req, reply) => {
-    const s = load(req.params.id);
+    const s = loadFor(req, req.params.id);
     if (!s) return fail(reply, 404, '업로드를 찾을 수 없어요. 처음부터 다시 올려 주세요.');
     const complete = s.doneSet.size === chunkCount(s);
     const body = { id: s.id, size: s.size, chunkSize: s.chunkSize, done: [...s.doneSet], received: received(s), complete };
@@ -206,7 +218,7 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.put<{ Params: { id: string }; Querystring: { offset?: string } }>('/api/uploads/:id', async (req, reply) => {
-    const s = load(req.params.id);
+    const s = loadFor(req, req.params.id);
     if (!s) return fail(reply, 404, '업로드를 찾을 수 없어요. 처음부터 다시 올려 주세요.');
     const offset = Number(req.query.offset);
     const index = offset / s.chunkSize;
@@ -250,7 +262,7 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.delete<{ Params: { id: string } }>('/api/uploads/:id', async (req, reply) => {
-    if (!load(req.params.id)) return fail(reply, 404, '업로드를 찾을 수 없어요.');
+    if (!loadFor(req, req.params.id)) return fail(reply, 404, '업로드를 찾을 수 없어요.');
     forget(req.params.id);
     audit(req, 'upload-cancel');
     return { ok: true };

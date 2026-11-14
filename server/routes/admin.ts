@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import { currentUser, destroyUserSessions, hashPassword, publicUser, requireAdmin, users } from '../auth.ts';
 import { config } from '../config.ts';
-import { db, type Invite, type Role, type UserStatus } from '../db.ts';
+import { db, DEFAULT_PERMS, PERMS, type Grant, type Perm, type Invite, type Role, type UserStatus } from '../db.ts';
 import { cleanRel, isHiddenName, PathError } from '../files.ts';
 import { fail, randomId } from '../util.ts';
 import { validPassword } from './auth.ts';
@@ -10,6 +10,25 @@ import { audit } from '../audit.ts';
 
 const ROLES: Role[] = ['admin', 'user'];
 const STATUSES: UserStatus[] = ['pending', 'active', 'disabled'];
+
+/**
+ * Folders + permissions for a member, from the client: [{ path, perms: [...], ownOnly }].
+ * A plain folder name gets the default "look and download" permissions.
+ */
+function cleanGrants(input: unknown): Grant[] {
+  if (!Array.isArray(input)) throw new PathError(400, '폴더 목록이 올바르지 않아요.');
+  const out = new Map<string, Grant>();
+  for (const g of input) {
+    const raw = typeof g === 'string' ? { path: g, perms: DEFAULT_PERMS, ownOnly: false } : (g as { path?: unknown; perms?: unknown; ownOnly?: unknown });
+    const path = cleanRel(raw?.path);
+    if (!path) continue;
+    const perms = Array.isArray(raw.perms) ? raw.perms.filter((p): p is Perm => (PERMS as readonly string[]).includes(p as string)) : [...DEFAULT_PERMS];
+    // Anything beyond looking needs the list; opening needs nothing else.
+    if (perms.length && !perms.includes('list')) perms.unshift('list');
+    out.set(path, { path, perms: [...new Set(perms)], ownOnly: raw.ownOnly === true });
+  }
+  return [...out.values()];
+}
 
 /** Folder list from the client: clean, top-level, existing folders only. */
 function cleanFolders(input: unknown): string[] {
@@ -78,9 +97,9 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         if (n !== target.name) log('member-edit', `이름 → ${n}`);
       }
       if (folders !== undefined) {
-        const list = cleanFolders(folders);
+        const list = cleanGrants(folders);
         users.setFolders(target.id, list);
-        log('member-folders', list.length ? list.join(', ') : '없음');
+        log('member-folders', list.length ? list.map((g) => `${g.path}(${g.perms.join('·')}${g.ownOnly ? '·본인것만' : ''})`).join(', ') : '없음');
       }
       if (password !== undefined) {
         if (!validPassword(password)) return fail(reply, 400, '비밀번호는 8자 이상이어야 해요.');

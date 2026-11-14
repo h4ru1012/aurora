@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { config } from './config.ts';
-import { db, type User } from './db.ts';
+import { db, DEFAULT_PERMS, PERMS, type Grant, type Perm, type User } from './db.ts';
 import { sha256 } from './util.ts';
 import { clientInfo, userAgent } from './audit.ts';
 
@@ -43,15 +43,27 @@ export const users = {
   all(): User[] {
     return db.prepare("SELECT * FROM users ORDER BY role = 'admin' DESC, created_at").all() as unknown as User[];
   },
-  folders(id: number): string[] {
-    return (db.prepare('SELECT path FROM user_folders WHERE user_id = ? ORDER BY path').all(id) as { path: string }[]).map(
-      (r) => r.path,
-    );
+  /** The folders a member was given, with permissions. */
+  folders(id: number): Grant[] {
+    const rows = db.prepare('SELECT path, perms, own_only FROM user_folders WHERE user_id = ? ORDER BY path').all(id) as {
+      path: string;
+      perms: string;
+      own_only: number;
+    }[];
+    return rows.map((r) => {
+      let perms: Perm[] = [];
+      try {
+        perms = (JSON.parse(r.perms) as string[]).filter((p): p is Perm => (PERMS as readonly string[]).includes(p));
+      } catch {
+        perms = [...DEFAULT_PERMS];
+      }
+      return { path: r.path, perms, ownOnly: r.own_only === 1 };
+    });
   },
-  setFolders(id: number, folders: string[]): void {
+  setFolders(id: number, grants: Grant[]): void {
     db.prepare('DELETE FROM user_folders WHERE user_id = ?').run(id);
-    const ins = db.prepare('INSERT OR IGNORE INTO user_folders (user_id, path) VALUES (?, ?)');
-    for (const f of folders) ins.run(id, f);
+    const ins = db.prepare('INSERT OR REPLACE INTO user_folders (user_id, path, perms, own_only) VALUES (?, ?, ?, ?)');
+    for (const g of grants) ins.run(id, g.path, JSON.stringify(g.perms), g.ownOnly ? 1 : 0);
   },
 };
 
