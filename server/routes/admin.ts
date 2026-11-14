@@ -7,6 +7,7 @@ import { cleanRel, isHiddenName, PathError } from '../files.ts';
 import { fail, randomId } from '../util.ts';
 import { validPassword } from './auth.ts';
 import { audit } from '../audit.ts';
+import { bumpGrants, groups } from '../groups.ts';
 
 const ROLES: Role[] = ['admin', 'user'];
 const STATUSES: UserStatus[] = ['pending', 'active', 'disabled'];
@@ -24,6 +25,7 @@ function cleanGrants(input: unknown): Grant[] {
     if (!path) continue;
     const perms = Array.isArray(raw.perms) ? raw.perms.filter((p): p is Perm => (PERMS as readonly string[]).includes(p as string)) : [...DEFAULT_PERMS];
     // Anything beyond looking needs the list; opening needs nothing else.
+    // Empty = "숨기기": hides a sub-folder of a granted folder.
     if (perms.length && !perms.includes('list')) perms.unshift('list');
     out.set(path, { path, perms: [...new Set(perms)], ownOnly: raw.ownOnly === true });
   }
@@ -57,6 +59,7 @@ function publicInvite(i: Invite) {
     maxUses: i.max_uses,
     uses: i.uses,
     folders: JSON.parse(i.folders) as string[],
+    groups: (JSON.parse(i.groups || '[]') as number[]).map((id) => groups.byId(id)).filter((g): g is { id: number; name: string } => !!g),
   };
 }
 
@@ -65,13 +68,13 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
 
   app.get('/api/admin/users', async () => ({ users: users.all().map(publicUser) }));
 
-  app.patch<{ Params: { id: string }; Body: { role?: unknown; status?: unknown; name?: unknown; folders?: unknown; password?: unknown } }>(
+  app.patch<{ Params: { id: string }; Body: { role?: unknown; status?: unknown; name?: unknown; folders?: unknown; password?: unknown; groups?: unknown } }>(
     '/api/admin/users/:id',
     async (req, reply) => {
       const me = currentUser(req)!;
       const target = users.byId(Number(req.params.id));
       if (!target) return fail(reply, 404, '회원을 찾을 수 없어요.');
-      const { role, status, name, folders, password } = req.body ?? {};
+      const { role, status, name, folders, password, groups: groupIds } = req.body ?? {};
       const isSelf = target.id === me.id;
       const who = `${target.name} (@${target.username})`;
       const log = (action: string, detail: string) => audit(req, action, { detail: `${who} · ${detail}` });
@@ -95,6 +98,11 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         if (!n) return fail(reply, 400, '이름을 입력해 주세요.');
         db.prepare('UPDATE users SET name = ? WHERE id = ?').run(n, target.id);
         if (n !== target.name) log('member-edit', `이름 → ${n}`);
+      }
+      if (groupIds !== undefined) {
+        const ids = Array.isArray(groupIds) ? groupIds.filter((x): x is number => Number.isInteger(x)) : [];
+        groups.setUserGroups(target.id, ids);
+        log('member-groups', groups.of(target.id).map((g) => g.name).join(', ') || '없음');
       }
       if (folders !== undefined) {
         const list = cleanGrants(folders);
@@ -122,6 +130,59 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true };
   });
 
+  // -------------------------------------------------------------- groups
+
+  const publicGroup = (g: { id: number; name: string }) => ({
+    ...g,
+    members: groups.members(g.id),
+    folders: groups.folders(g.id),
+  });
+
+  app.get('/api/admin/groups', async () => ({ groups: groups.all().map(publicGroup) }));
+
+  app.post<{ Body: { name?: unknown } }>('/api/admin/groups', async (req, reply) => {
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 30) : '';
+    if (!name) return fail(reply, 400, '그룹 이름을 입력해 주세요.');
+    if (db.prepare('SELECT 1 FROM groups WHERE name = ?').get(name)) return fail(reply, 409, '같은 이름의 그룹이 있어요.');
+    const id = Number(db.prepare('INSERT INTO groups (name, created_at) VALUES (?, ?)').run(name, Date.now()).lastInsertRowid);
+    audit(req, 'group-create', { detail: name });
+    return reply.code(201).send({ group: publicGroup({ id, name }) });
+  });
+
+  app.patch<{ Params: { id: string }; Body: { name?: unknown; members?: unknown; folders?: unknown } }>('/api/admin/groups/:id', async (req, reply) => {
+    const g = groups.byId(Number(req.params.id));
+    if (!g) return fail(reply, 404, '그룹을 찾을 수 없어요.');
+    const { name, members, folders } = req.body ?? {};
+    if (name !== undefined) {
+      const n = typeof name === 'string' ? name.trim().slice(0, 30) : '';
+      if (!n) return fail(reply, 400, '그룹 이름을 입력해 주세요.');
+      const clash = db.prepare('SELECT id FROM groups WHERE name = ?').get(n) as { id: number } | undefined;
+      if (clash && clash.id !== g.id) return fail(reply, 409, '같은 이름의 그룹이 있어요.');
+      db.prepare('UPDATE groups SET name = ? WHERE id = ?').run(n, g.id);
+      if (n !== g.name) audit(req, 'group-edit', { detail: `${g.name} → ${n}` });
+    }
+    if (members !== undefined) {
+      const ids = Array.isArray(members) ? members.filter((x): x is number => Number.isInteger(x) && !!users.byId(x)) : [];
+      groups.setMembers(g.id, ids);
+      audit(req, 'group-edit', { detail: `${g.name} · 회원: ${ids.map((i) => users.byId(i)!.name).join(', ') || '없음'}` });
+    }
+    if (folders !== undefined) {
+      const list = cleanGrants(folders);
+      groups.setFolders(g.id, list);
+      audit(req, 'group-edit', { detail: `${g.name} · 폴더: ${list.map((x) => `${x.path}(${x.perms.join('·') || '숨김'}${x.ownOnly ? '·본인것만' : ''})`).join(', ') || '없음'}` });
+    }
+    return { group: publicGroup(groups.byId(g.id)!) };
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/admin/groups/:id', async (req, reply) => {
+    const g = groups.byId(Number(req.params.id));
+    if (!g) return fail(reply, 404, '그룹을 찾을 수 없어요.');
+    db.prepare('DELETE FROM groups WHERE id = ?').run(g.id); // members + folders cascade
+    bumpGrants();
+    audit(req, 'group-delete', { detail: g.name });
+    return { ok: true };
+  });
+
   // ------------------------------------------------------------- invites
 
   app.get('/api/admin/invites', async () => {
@@ -129,17 +190,18 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     return { invites: rows.map(publicInvite) };
   });
 
-  app.post<{ Body: { days?: unknown; maxUses?: unknown; folders?: unknown } }>('/api/admin/invites', async (req, reply) => {
+  app.post<{ Body: { days?: unknown; maxUses?: unknown; folders?: unknown; groups?: unknown } }>('/api/admin/invites', async (req, reply) => {
     const me = currentUser(req)!;
-    const { days, maxUses, folders } = req.body ?? {};
+    const { days, maxUses, folders, groups: groupIds } = req.body ?? {};
     const d = typeof days === 'number' && days > 0 ? Math.min(days, 365) : null;
     const uses = typeof maxUses === 'number' && Number.isInteger(maxUses) ? Math.min(Math.max(maxUses, 1), 100) : 1;
     const list = folders === undefined ? [] : cleanFolders(folders);
+    const inviteGroups = Array.isArray(groupIds) ? groupIds.filter((x): x is number => Number.isInteger(x) && !!groups.byId(x)) : [];
     // Readable code: ALPHA-XXXX-XXXX
     const code = `${config.siteName.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'INVITE'}-${randomId(4).toUpperCase()}-${randomId(4).toUpperCase()}`;
     const now = Date.now();
-    db.prepare('INSERT INTO invites (code, created_by, created_at, expires_at, max_uses, uses, folders) VALUES (?, ?, ?, ?, ?, 0, ?)').run(
-      code, me.id, now, d ? now + d * 86_400_000 : null, uses, JSON.stringify(list),
+    db.prepare('INSERT INTO invites (code, created_by, created_at, expires_at, max_uses, uses, folders, groups) VALUES (?, ?, ?, ?, ?, 0, ?, ?)').run(
+      code, me.id, now, d ? now + d * 86_400_000 : null, uses, JSON.stringify(list), JSON.stringify(inviteGroups),
     );
     const row = db.prepare('SELECT * FROM invites WHERE code = ?').get(code) as unknown as Invite;
     audit(req, 'invite-create', { detail: `${code} · ${uses}명 · ${d ? `${d}일` : '무기한'}${list.length ? ` · ${list.join(', ')}` : ''}` });
@@ -190,7 +252,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       read: ['browse', 'view', 'download', 'zip', 'search'],
       write: ['upload', 'upload-cancel', 'mkdir', 'rename', 'move', 'delete', 'restore', 'purge'],
       share: ['share', 'share-edit', 'share-delete', 'share-view', 'share-download', 'share-zip', 'share-unlock', 'share-unlock-fail', 'browse-share'],
-      admin: ['member-approve', 'member-reject', 'member-role', 'member-status', 'member-edit', 'member-folders', 'member-password', 'member-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'setup'],
+      admin: ['member-approve', 'member-reject', 'member-role', 'member-status', 'member-edit', 'member-folders', 'member-password', 'member-delete', 'member-groups', 'group-create', 'group-edit', 'group-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'setup'],
       fail: ['login-fail', 'share-unlock-fail'],
     };
     const k = kinds[req.query.kind ?? ''];

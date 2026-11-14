@@ -337,3 +337,45 @@ test('per-folder permissions: look-only folder vs. own-files-only editing', asyn
   assert.equal((await m.req('POST', '/api/fs/delete', { paths: ['CDN/내 폴더'] })).status, 200); // folder with only their files
   assert.equal((await m.req('GET', '/api/trash')).status, 403); // the trash stays admin-only
 });
+
+test('groups: combined permissions, hidden sub-folders, personal grant wins, invite joins a group', async () => {
+  const fam = (await admin.req('POST', '/api/admin/groups', { name: '가족' })).json.group;
+  const fri = (await admin.req('POST', '/api/admin/groups', { name: '친구' })).json.group;
+  assert.equal((await admin.req('POST', '/api/admin/groups', { name: '가족' })).status, 409);
+  await admin.req('PATCH', `/api/admin/groups/${fam.id}`, { folders: [{ path: '사진', perms: ['list', 'open'] }, { path: '사진/여행', perms: [] }] });
+  await admin.req('PATCH', `/api/admin/groups/${fri.id}`, { folders: [{ path: '사진', perms: ['list', 'download'] }] });
+
+  // Invite that puts the new member into 가족.
+  const inv = (await admin.req('POST', '/api/admin/invites', { days: 1, maxUses: 1, groups: [fam.id] })).json.invite;
+  assert.deepEqual(inv.groups.map((g: { name: string }) => g.name), ['가족']);
+  const m = new Client();
+  await m.req('POST', '/api/auth/signup', { username: 'grp1', name: '그룹회원', password: 'grp1-pass', inviteCode: inv.code });
+  const u = (await admin.req('GET', '/api/admin/users')).json.users.find((x: { username: string }) => x.username === 'grp1');
+  assert.deepEqual(u.groups.map((g: { name: string }) => g.name), ['가족']);
+  await admin.req('PATCH', `/api/admin/users/${u.id}`, { status: 'active', groups: [fam.id, fri.id] });
+  await m.req('POST', '/api/auth/login', { username: 'grp1', password: 'grp1-pass' });
+
+  // 가족 (list+open) + 친구 (list+download) on 사진 → list, open, download.
+  const me = (await m.req('GET', '/api/me')).json.user;
+  assert.deepEqual(me.grants.find((g: { path: string }) => g.path === '사진').perms.sort(), ['download', 'list', 'open']);
+  const photos = await m.req('GET', '/api/fs/list?path=' + encodeURIComponent('사진'));
+  assert.ok(!photos.json.entries.some((e: { name: string }) => e.name === '여행')); // hidden sub-folder
+  assert.equal((await m.req('GET', '/api/fs/list?path=' + encodeURIComponent('사진/여행'))).status, 404);
+  const found = (await m.req('GET', '/api/fs/search?q=' + encodeURIComponent('메모'))).json.entries as { path: string }[];
+  assert.ok(found.length > 0 && found.every((e) => !e.path.startsWith('사진/여행')));
+  assert.equal((await m.req('GET', '/api/fs/file?path=' + encodeURIComponent('사진/x.html') + '&dl=1')).status, 200);
+
+  // A personal grant for the same folder wins over the groups.
+  await admin.req('PATCH', `/api/admin/users/${u.id}`, { folders: [{ path: '사진', perms: ['list'] }] });
+  assert.equal((await m.req('GET', '/api/fs/file?path=' + encodeURIComponent('사진/x.html') + '&dl=1')).status, 403);
+
+  // A sub-folder of its own: only that folder shows at the top.
+  await admin.req('PATCH', `/api/admin/users/${u.id}`, { folders: [], groups: [] });
+  await admin.req('PATCH', `/api/admin/users/${u.id}`, { folders: [{ path: '사진/여행', perms: ['list', 'open'] }] });
+  const root = await m.req('GET', '/api/fs/list');
+  assert.deepEqual(root.json.entries.map((e: { path: string }) => e.path), ['사진/여행']);
+  assert.equal((await m.req('GET', '/api/fs/list?path=' + encodeURIComponent('사진'))).status, 404);
+
+  assert.equal((await admin.req('DELETE', `/api/admin/groups/${fri.id}`)).status, 200);
+  assert.deepEqual((await admin.req('GET', '/api/admin/groups')).json.groups.map((g: { name: string }) => g.name), ['가족']);
+});

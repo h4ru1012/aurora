@@ -20,6 +20,7 @@ import { fail } from '../util.ts';
 import { audit } from '../audit.ts';
 import { BLOCKED_MESSAGE, isBlocked, recordLoginFailure } from '../blocks.ts';
 import { clientInfo } from '../audit.ts';
+import { groups } from '../groups.ts';
 
 export const USERNAME_RE = /^[A-Za-z0-9]{4,20}$/;
 export const MIN_PASSWORD = 8;
@@ -123,6 +124,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
             invite.code, id, username, displayName, Date.now(),
           );
           users.setFolders(id, (JSON.parse(invite.folders) as string[]).map((path) => ({ path, perms: [...DEFAULT_PERMS], ownOnly: false })));
+          groups.setUserGroups(id, JSON.parse(invite.groups || '[]') as number[]);
         }
         db.exec('COMMIT');
       } catch (err) {
