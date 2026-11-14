@@ -1,10 +1,11 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import { currentUser, destroyUserSessions, hashPassword, publicUser, requireAdmin, users } from '../auth.ts';
 import { config } from '../config.ts';
 import { db, DEFAULT_PERMS, PERMS, type Grant, type Perm, type Invite, type Role, type UserStatus } from '../db.ts';
 import { cleanRel, isHiddenName, PathError } from '../files.ts';
-import { fail, randomId } from '../util.ts';
+import { fail } from '../util.ts';
 import { validPassword } from './auth.ts';
 import { audit } from '../audit.ts';
 import { bumpGrants, groups } from '../groups.ts';
@@ -43,6 +44,13 @@ function cleanFolders(input: unknown): string[] {
     out.add(rel);
   }
   return [...out];
+}
+
+/** XXXX-XXXX-XXXX-XXXX from random capital letters and digits. */
+function inviteCode(): string {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  const part = () => Array.from({ length: 4 }, () => chars[crypto.randomInt(chars.length)]).join('');
+  return [part(), part(), part(), part()].join('-');
 }
 
 function publicInvite(i: Invite) {
@@ -228,7 +236,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     const list = folders === undefined ? [] : cleanFolders(folders);
     const inviteGroups = Array.isArray(groupIds) ? groupIds.filter((x): x is number => Number.isInteger(x) && !!groups.byId(x)) : [];
     // Readable code: SITENAME-XXXX-XXXX (letters of the site name, or INVITE)
-    const code = `${config.siteName.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'INVITE'}-${randomId(4).toUpperCase()}-${randomId(4).toUpperCase()}`;
+    const code = inviteCode();
     const now = Date.now();
     db.prepare('INSERT INTO invites (code, created_by, created_at, expires_at, max_uses, uses, folders, groups) VALUES (?, ?, ?, ?, ?, 0, ?, ?)').run(
       code, me.id, now, d ? now + d * 86_400_000 : null, uses, JSON.stringify(list), JSON.stringify(inviteGroups),

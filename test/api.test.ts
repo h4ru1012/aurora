@@ -131,6 +131,7 @@ test('members see only their folders; signup needs approval or an invite', async
   assert.equal((await pending.req('POST', '/api/auth/login', { username: 'friend1', password: 'friend-pass' })).status, 403);
 
   const inv = await admin.req('POST', '/api/admin/invites', { days: 7, maxUses: 1, folders: ['사진'] });
+  assert.match(inv.json.invite.code, /^[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$/);
   const member = new Client();
   const s2 = await member.req('POST', '/api/auth/signup', { agree: true, username: 'friend2', name: '친구2', password: 'friend-pass', inviteCode: inv.json.invite.code });
   assert.equal(s2.status, 201);
