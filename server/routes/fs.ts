@@ -9,6 +9,7 @@ import {
   allowedRoots,
   assertAccess,
   assertCan,
+  canAccess,
   assertChange,
   ownedSet,
   permsAt,
@@ -118,6 +119,7 @@ function recentFiles(user: User, limit: number): Entry[] {
       if (budget-- <= 0) return;
       if (/^(\.alpha|@eaDir|#recycle|#snapshot|\.DS_Store|Thumbs\.db|desktop\.ini)$/i.test(e.name)) continue;
       const childRel = rel ? `${rel}/${e.name}` : e.name;
+      if (!canAccess(user, childRel)) continue;
       if (e.isDirectory()) walk(childRel, depth + 1);
       else if (e.isFile()) {
         try {

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.ts';
 import { db, PERMS, type Grant, type Perm, type User } from './db.ts';
-import { users } from './auth.ts';
+import { effectiveGrants } from './groups.ts';
 
 /** App-internal folder inside the files root (uploads in progress, trash). Never listed. */
 export const INTERNAL_DIR = '.alpha';
@@ -68,7 +68,7 @@ export function absPath(rel: string): string {
 /** The member's grant that covers this path (the most specific one), or null. */
 export function grantFor(user: User, rel: string): Grant | null {
   let best: Grant | null = null;
-  for (const g of users.folders(user.id)) {
+  for (const g of effectiveGrants(user.id)) {
     if ((rel === g.path || rel.startsWith(g.path + '/')) && (!best || g.path.length > best.path.length)) best = g;
   }
   return best;
@@ -81,9 +81,14 @@ export function can(user: User, rel: string, perm: Perm): boolean {
   return grantFor(user, rel)?.perms.includes(perm) ?? false;
 }
 
-/** Folders this member may see (list); null = everything (admin). */
+/**
+ * The top-most folders this member may see (list); null = everything (admin).
+ * "사진" and "사진/2026" both granted → only "사진" is a root (2026 is inside it).
+ */
 export function allowedRoots(user: User): string[] | null {
-  return user.role === 'admin' ? null : users.folders(user.id).filter((g) => g.perms.includes('list')).map((g) => g.path);
+  if (user.role === 'admin') return null;
+  const visible = effectiveGrants(user.id).filter((g) => g.perms.includes('list')).map((g) => g.path);
+  return visible.filter((p) => !visible.some((q) => q !== p && p.startsWith(q + '/')) && canAccess(user, p));
 }
 
 export function canAccess(user: User, rel: string): boolean {
@@ -223,7 +228,8 @@ export function listDir(user: User, rel: string): Entry[] {
     return roots.map((r) => statEntry(r, r.split('/').pop()!)).filter((e): e is Entry => e !== null);
   }
   assertAccess(user, rel);
-  return listPath(rel);
+  const all = listPath(rel);
+  return user.role === 'admin' ? all : all.filter((e) => canAccess(user, e.path));
 }
 
 /** Folder contents without any permission check (callers check first). */
@@ -265,6 +271,7 @@ export function search(user: User, query: string, limit = 200): Entry[] {
       if (out.length >= limit) return;
       if (isHiddenName(d.name)) continue;
       const childRel = rel ? `${rel}/${d.name}` : d.name;
+      if (!canAccess(user, childRel)) continue; // a hidden sub-folder: not listed, not searched
       if (d.name.toLowerCase().includes(q)) {
         const e = statEntry(childRel, d.name);
         if (e) out.push(e);
