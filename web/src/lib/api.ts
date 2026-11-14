@@ -21,7 +21,13 @@ export interface User {
   createdAt: number;
   lastSeenAt: number | null;
   inviteCode?: string | null;
+  /** Folders set for this person directly. */
   folders: Grant[] | null;
+  groups?: { id: number; name: string }[];
+  /** What they may actually do (groups + own, combined); null for admins. */
+  grants?: Grant[] | null;
+  downloadDaily?: number | null;
+  uploadQuota?: number | null;
 }
 
 export interface Entry {
@@ -70,6 +76,7 @@ export interface Invite {
   maxUses: number;
   uses: number;
   folders: string[];
+  groups?: { id: number; name: string }[];
   /** Who signed up with it; status 'rejected' (signup refused) or 'deleted' (removed after approval) once the account is gone. */
   usedBy: { id: number | null; username: string; name: string; usedAt: number; status: string }[];
 }
@@ -168,4 +175,18 @@ export interface ActivityRow {
   userId: number | null;
   username: string | null;
   name: string | null;
+}
+
+export interface GroupInfo {
+  id: number;
+  name: string;
+  members: number[];
+  folders: Grant[];
+}
+
+export interface Usage {
+  downloadToday: number;
+  downloadLimit: number | null;
+  uploaded: number;
+  uploadQuota: number | null;
 }
