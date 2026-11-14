@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { currentUser, requireAdmin, requireUser } from '../auth.ts';
 import { config } from '../config.ts';
-import { db, logActivity, type User } from '../db.ts';
+import { db, type User } from '../db.ts';
 import {
   absPath,
   allowedRoots,
@@ -23,6 +23,7 @@ import { sendFile } from '../serve.ts';
 import { mediaInfo, thumbnail, THUMB_SIZES } from '../thumbs.ts';
 import { contentDisposition, fail, fsErrorMessage, randomId } from '../util.ts';
 import { cdnLink } from './cdn.ts';
+import { audit, auditBrowse } from '../audit.ts';
 
 /** Turns PathError / fs errors into a JSON reply; rethrows anything else. */
 export function handleFsError(reply: FastifyReply, err: unknown): FastifyReply {
@@ -140,6 +141,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const rel = cleanRel(req.query.path);
       const u = user(req);
       const entries = listDir(u, rel).map((e) => ({ ...e, cdn: e.kind === 'folder' ? null : cdnLink(e.path) }));
+      auditBrowse(req, rel);
       return { path: rel, entries, canWrite: u.role === 'admin', cdn: cdnLink(`${rel}/x`) !== null || rel === config.cdnFolder };
     } catch (err) {
       return handleFsError(reply, err);
@@ -148,7 +150,9 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
 
   app.get<{ Querystring: { q?: string } }>('/api/fs/search', { preHandler: requireUser }, async (req) => {
     const q = (req.query.q ?? '').slice(0, 100);
-    return { entries: search(user(req), q) };
+    const entries = search(user(req), q);
+    if (q.trim()) audit(req, 'search', { detail: `"${q.trim()}" · ${entries.length}개` });
+    return { entries };
   });
 
   app.get<{ Querystring: { limit?: string } }>('/api/fs/recent', { preHandler: requireUser }, async (req) => {
@@ -165,7 +169,8 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const download = req.query.dl === '1';
       return sendFile(req, reply, absPath(rel), {
         download,
-        onDownload: download ? (bytes) => logActivity(u.id, 'download', rel, bytes) : undefined,
+        // Opening (preview/play) and downloading are both logged, once per start (not per video seek).
+        onDownload: (bytes) => audit(req, download ? 'download' : 'view', { path: rel, bytes: download ? bytes : 0 }),
       });
     } catch (err) {
       return handleFsError(reply, err);
@@ -235,7 +240,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
     try {
       const items = t.paths.map((rel) => ({ abs: absPath(rel), name: rel.split('/').pop()! }));
       const stream = makeZip(items);
-      for (const rel of t.paths) logActivity(u.id, 'download', rel, 0);
+      audit(req, 'zip', { path: t.paths.length === 1 ? t.paths[0] : '', detail: `${t.name} · ${t.paths.length}개: ${t.paths.slice(0, 10).join(', ')}${t.paths.length > 10 ? ' …' : ''}` });
       reply.header('content-disposition', contentDisposition('attachment', t.name));
       reply.header('cache-control', 'no-store');
       return reply.type('application/zip').send(stream);
@@ -252,7 +257,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const name = cleanName(req.body?.name);
       const rel = parent ? `${parent}/${name}` : name;
       fs.mkdirSync(absPath(rel));
-      logActivity(user(req).id, 'mkdir', rel);
+      audit(req, 'mkdir', { path: rel });
       return reply.code(201).send({ entry: statEntry(rel, name) });
     } catch (err) {
       return handleFsError(reply, err);
@@ -273,7 +278,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       if (fs.existsSync(to) && nextRel.toLowerCase() !== rel.toLowerCase()) throw new PathError(409, '같은 이름이 이미 있어요.');
       moveFs(from, to);
       rewriteRefs(rel, nextRel);
-      logActivity(user(req).id, 'rename', `${rel} → ${name}`);
+      audit(req, 'rename', { path: nextRel, detail: `원래 이름: ${rel.split('/').pop()}` });
       return { entry: statEntry(nextRel, name) };
     } catch (err) {
       return handleFsError(reply, err);
@@ -287,7 +292,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const dest = cleanRel(req.body?.to);
       const moved = moveInto(rels, dest);
       for (let i = 0; i < rels.length; i++) if (rels[i] !== moved[i]) rewriteRefs(rels[i], moved[i]);
-      logActivity(u.id, 'move', `${rels.length}개 → /${dest}`);
+      for (let i = 0; i < rels.length; i++) audit(req, 'move', { path: moved[i], detail: `원래 위치: /${rels[i]}` });
       return { paths: moved };
     } catch (err) {
       return handleFsError(reply, err);
@@ -299,7 +304,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const u = user(req);
       const rels = relsFrom(req.body?.paths, u);
       const n = trashItems(rels, u.id);
-      for (const r of rels) logActivity(u.id, 'delete', r);
+      for (const r of rels) audit(req, 'delete', { path: r });
       invalidateUsage();
       return { trashed: n };
     } catch (err) {
@@ -326,6 +331,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
     try {
       const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((x): x is string => typeof x === 'string') : [];
       const paths = restoreTrash(ids);
+      for (const p of paths) audit(req, 'restore', { path: p });
       invalidateUsage();
       return { paths };
     } catch (err) {
@@ -336,7 +342,9 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
   app.post<{ Body: { ids?: unknown; all?: unknown } }>('/api/trash/purge', { preHandler: requireAdmin }, async (req, reply) => {
     try {
       const ids = req.body?.all === true ? 'all' : Array.isArray(req.body?.ids) ? req.body.ids.filter((x): x is string => typeof x === 'string') : [];
-      return { purged: purgeTrash(ids) };
+      const purged = purgeTrash(ids);
+      audit(req, 'purge', { detail: ids === 'all' ? `휴지통 비우기 · ${purged}개` : `${purged}개 완전히 삭제` });
+      return { purged };
     } catch (err) {
       return handleFsError(reply, err);
     }

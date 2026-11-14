@@ -17,6 +17,7 @@ import { getSettings } from '../settings.ts';
 import { needsSetup } from './setup.ts';
 import { db, type Invite } from '../db.ts';
 import { fail } from '../util.ts';
+import { audit } from '../audit.ts';
 
 export const USERNAME_RE = /^[A-Za-z0-9]{4,20}$/;
 export const MIN_PASSWORD = 8;
@@ -55,18 +56,23 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       const ok = u ? verifyPassword(password, u.password_hash) : (burnPasswordCheck(password), false);
       if (!u || !ok) {
         loginLimiter.recordFailure(req.ip);
+        audit(req, 'login-fail', { userId: u?.id ?? null, detail: `아이디: ${username.trim().slice(0, 40)}` });
         return fail(reply, 401, '아이디나 비밀번호가 맞지 않아요.');
       }
       // Status is only revealed after a correct password.
-      if (u.status === 'pending') return fail(reply, 403, '아직 관리자 승인을 기다리고 있어요.');
-      if (u.status === 'disabled') return fail(reply, 403, '정지된 계정이에요. 관리자에게 문의해 주세요.');
+      if (u.status !== 'active') {
+        audit(req, 'login-fail', { userId: u.id, detail: u.status === 'pending' ? '승인 대기 중' : '정지된 계정' });
+        return fail(reply, 403, u.status === 'pending' ? '아직 관리자 승인을 기다리고 있어요.' : '정지된 계정이에요. 관리자에게 문의해 주세요.');
+      }
       createSession(reply, u.id, remember === true);
+      audit(req, 'login', { userId: u.id, detail: remember === true ? '로그인 상태 유지' : undefined });
       db.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?').run(Date.now(), u.id);
       return { user: publicUser(u) };
     },
   );
 
   app.post('/api/auth/logout', async (req, reply) => {
+    if (currentUser(req)) audit(req, 'logout');
     destroySession(req, reply);
     return { ok: true };
   });
@@ -83,10 +89,12 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       if (!displayName) return fail(reply, 400, '이름을 입력해 주세요.');
       if (!validPassword(password)) return fail(reply, 400, `비밀번호는 ${MIN_PASSWORD}자 이상이어야 해요.`);
 
+      // An invite code lets someone apply while open signup is off and pre-selects their folders.
+      // Either way the admin approves every new member.
       let invite: Invite | undefined;
-      const code = typeof inviteCode === 'string' ? inviteCode.trim() : '';
+      const code = typeof inviteCode === 'string' ? inviteCode.trim().toUpperCase() : '';
       if (code) {
-        invite = db.prepare('SELECT * FROM invites WHERE code = ?').get(code) as Invite | undefined;
+        invite = db.prepare('SELECT * FROM invites WHERE upper(code) = ?').get(code) as Invite | undefined;
         const usable = invite && invite.uses < invite.max_uses && (!invite.expires_at || invite.expires_at > Date.now());
         if (!usable) {
           signupLimiter.recordFailure(req.ip);
@@ -96,28 +104,28 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       if (!invite && !getSettings().signupOpen) return fail(reply, 403, '지금은 초대 코드가 있어야 가입할 수 있어요.');
       if (users.byUsername(username)) return fail(reply, 409, '이미 쓰고 있는 아이디예요.');
 
-      const status = invite ? 'active' : 'pending';
       db.exec('BEGIN');
+      let id: number;
       try {
         const res = db
-          .prepare("INSERT INTO users (username, name, password_hash, role, status, created_at) VALUES (?, ?, ?, 'user', ?, ?)")
-          .run(username, displayName, hashPassword(password), status, Date.now());
-        const id = Number(res.lastInsertRowid);
+          .prepare("INSERT INTO users (username, name, password_hash, role, status, created_at, invite_code) VALUES (?, ?, ?, 'user', 'pending', ?, ?)")
+          .run(username, displayName, hashPassword(password), Date.now(), invite?.code ?? null);
+        id = Number(res.lastInsertRowid);
         if (invite) {
           db.prepare('UPDATE invites SET uses = uses + 1 WHERE code = ?').run(invite.code);
+          db.prepare('INSERT INTO invite_uses (code, user_id, username, name, used_at) VALUES (?, ?, ?, ?, ?)').run(
+            invite.code, id, username, displayName, Date.now(),
+          );
           users.setFolders(id, JSON.parse(invite.folders) as string[]);
         }
         db.exec('COMMIT');
-        if (invite) {
-          createSession(reply, id, false);
-          return reply.code(201).send({ user: publicUser(users.byId(id)!), pending: false });
-        }
       } catch (err) {
         db.exec('ROLLBACK');
         throw err;
       }
+      audit(req, 'signup', { userId: id, detail: invite ? `초대 코드 ${invite.code}` : undefined });
       // Counts towards the limit so nobody can flood the approval list.
-      signupLimiter.recordFailure(req.ip);
+      if (!invite) signupLimiter.recordFailure(req.ip);
       return reply.code(201).send({ user: null, pending: true });
     },
   );
@@ -134,6 +142,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       if (!validPassword(next)) return fail(reply, 400, `새 비밀번호는 ${MIN_PASSWORD}자 이상이어야 해요.`);
       db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(next), u.id);
       destroyUserSessions(u.id, req); // other devices are logged out
+      audit(req, 'password');
       return { ok: true };
     },
   );
@@ -143,6 +152,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 40) : '';
     if (!name) return fail(reply, 400, '이름을 입력해 주세요.');
     db.prepare('UPDATE users SET name = ? WHERE id = ?').run(name, u.id);
+    audit(req, 'profile', { detail: `이름: ${name}` });
     return { user: publicUser(users.byId(u.id)!) };
   });
 }

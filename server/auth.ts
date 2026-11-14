@@ -3,6 +3,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { config } from './config.ts';
 import { db, type User } from './db.ts';
 import { sha256 } from './util.ts';
+import { clientInfo, userAgent } from './audit.ts';
 
 const SESSION_COOKIE = 'alpha_session';
 const REMEMBER_MS = 30 * 24 * 60 * 60 * 1000; // "로그인 상태 유지"
@@ -73,8 +74,9 @@ export function createSession(reply: FastifyReply, userId: number, remember: boo
   const token = crypto.randomBytes(32).toString('base64url');
   const now = Date.now();
   const ttl = remember ? REMEMBER_MS : SHORT_MS;
-  db.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(
-    sha256(token), userId, now, now + ttl,
+  const where = clientInfo(reply.request);
+  db.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at, ip, country, ua, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
+    sha256(token), userId, now, now + ttl, where.ip, where.country, userAgent(reply.request), now,
   );
   reply.setCookie(SESSION_COOKIE, token, {
     path: '/',
@@ -109,13 +111,17 @@ export function currentUser(req: FastifyRequest): User | null {
   const token = req.cookies[SESSION_COOKIE];
   if (token) {
     const row = db
-      .prepare('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?')
-      .get(sha256(token), Date.now()) as User | undefined;
+      .prepare('SELECT u.*, s.last_seen_at AS session_seen FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?')
+      .get(sha256(token), Date.now()) as (User & { session_seen: number | null }) | undefined;
     if (row && row.status === 'active') {
-      user = row;
-      // Throttled "last seen" (once a minute is plenty).
-      if (!row.last_seen_at || Date.now() - row.last_seen_at > 60_000) {
-        db.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?').run(Date.now(), row.id);
+      const { session_seen, ...rest } = row;
+      user = rest;
+      // Throttled "last seen" for the member and this device (once a minute is plenty).
+      const now = Date.now();
+      if (!row.last_seen_at || now - row.last_seen_at > 60_000) db.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?').run(now, row.id);
+      if (!session_seen || now - session_seen > 60_000) {
+        const where = clientInfo(req);
+        db.prepare('UPDATE sessions SET last_seen_at = ?, ip = ?, country = COALESCE(?, country) WHERE token_hash = ?').run(now, where.ip, where.country, sha256(token));
       }
     }
   }
@@ -182,6 +188,7 @@ export function publicUser(u: User) {
     status: u.status,
     createdAt: u.created_at,
     lastSeenAt: u.last_seen_at,
+    inviteCode: u.invite_code ?? null,
     folders: u.role === 'admin' ? null : users.folders(u.id),
   };
 }

@@ -2,13 +2,14 @@ import fs from 'node:fs';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { burnPasswordCheck, currentUser, FailureLimiter, hashPassword, requireAdmin, verifyPassword } from '../auth.ts';
 import { config } from '../config.ts';
-import { db, logActivity, type Share } from '../db.ts';
+import { db, type Share } from '../db.ts';
 import { absPath, cleanRel, kindOf, listPath, PathError, statEntry } from '../files.ts';
 import { makeZip } from '../ops.ts';
 import { sendFile } from '../serve.ts';
 import { mediaInfo, thumbnail, THUMB_SIZES } from '../thumbs.ts';
 import { contentDisposition, fail, randomId, sha256 } from '../util.ts';
 import { handleFsError } from './fs.ts';
+import { audit, auditBrowse } from '../audit.ts';
 
 const unlockLimiter = new FailureLimiter(10, 15 * 60 * 1000);
 const ID_RE = /^[A-Za-z0-9]{10}$/;
@@ -75,7 +76,7 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
       db.prepare('INSERT INTO shares (id, path, is_dir, created_by, created_at, expires_at, password_hash) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
         id, rel, st.isDirectory() ? 1 : 0, currentUser(req)!.id, now, d ? now + d * 86_400_000 : null, pw ? hashPassword(pw) : null,
       );
-      logActivity(currentUser(req)!.id, 'share', rel);
+      audit(req, 'share', { path: rel, detail: `/s/${id} · ${d ? `${d}일` : '무기한'}${pw ? ' · 비밀번호' : ''}` });
       return reply.code(201).send({ share: publicShare(getShare(id)!) });
     } catch (err) {
       return handleFsError(reply, err);
@@ -95,11 +96,14 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
       else if (typeof password === 'string' && password.length >= 4) db.prepare('UPDATE shares SET password_hash = ? WHERE id = ?').run(hashPassword(password), s.id);
       else return fail(reply, 400, '링크 비밀번호는 4자 이상으로 해 주세요.');
     }
+    audit(req, 'share-edit', { path: s.path, detail: `/s/${s.id}` });
     return { share: publicShare(getShare(s.id)!) };
   });
 
   app.delete<{ Params: { id: string } }>('/api/shares/:id', { preHandler: requireAdmin }, async (req) => {
+    const gone = getShare(req.params.id);
     db.prepare('DELETE FROM shares WHERE id = ?').run(req.params.id);
+    if (gone) audit(req, 'share-delete', { path: gone.path, detail: `/s/${gone.id}` });
     return { ok: true };
   });
 
@@ -122,6 +126,7 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
     const s = getShare(req.params.id);
     if (!alive(s)) return fail(reply, 404, '없거나 만료된 링크예요.');
     const base = { id: s.id, name: s.path.split('/').pop(), isDir: s.is_dir === 1, expiresAt: s.expires_at, siteName: config.siteName };
+    if (!currentUser(req)) auditBrowse(req, `s/${s.id}`);
     if (!unlocked(req, s)) return { ...base, locked: true };
     try {
       const entry = statEntry(s.path, base.name!);
@@ -141,8 +146,10 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
     if (!pw || !verifyPassword(pw, s.password_hash)) {
       if (!pw) burnPasswordCheck('x');
       unlockLimiter.recordFailure(req.ip);
+      audit(req, 'share-unlock-fail', { path: s.path, detail: `/s/${s.id}` });
       return fail(reply, 401, '비밀번호가 맞지 않아요.');
     }
+    audit(req, 'share-unlock', { path: s.path, detail: `/s/${s.id}` });
     reply.setCookie(cookieName(s.id), unlockValue(s), {
       path: '/',
       httpOnly: true,
@@ -175,12 +182,10 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
       const download = req.query.dl === '1';
       return sendFile(req, reply, absPath(rel), {
         download,
-        onDownload: download
-          ? (bytes) => {
-              db.prepare('UPDATE shares SET downloads = downloads + 1 WHERE id = ?').run(s.id);
-              logActivity(null, 'download', rel, bytes);
-            }
-          : undefined,
+        onDownload: (bytes) => {
+          if (download) db.prepare('UPDATE shares SET downloads = downloads + 1 WHERE id = ?').run(s.id);
+          audit(req, download ? 'share-download' : 'share-view', { path: rel, bytes: download ? bytes : 0, detail: `/s/${s.id}` });
+        },
       });
     } catch (err) {
       return handleFsError(reply, err);
@@ -221,7 +226,7 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
       const name = s.path.split('/').pop()!;
       const stream = makeZip([{ abs: absPath(s.path), name }]);
       db.prepare('UPDATE shares SET downloads = downloads + 1 WHERE id = ?').run(s.id);
-      logActivity(null, 'download', s.path, 0);
+      audit(req, 'share-zip', { path: s.path, detail: `/s/${s.id}` });
       reply.header('content-disposition', contentDisposition('attachment', `${name}.zip`));
       reply.header('cache-control', 'no-store');
       return reply.type('application/zip').send(stream);

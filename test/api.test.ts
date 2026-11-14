@@ -50,7 +50,7 @@ before(async () => {
   fs.writeFileSync(path.join(files, 'CDN', 'a.css'), 'body{}');
   server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/main.ts'], {
     cwd: root,
-    env: { ...process.env, PORT: String(PORT), DATA_DIR: path.join(tmp, 'db'), FILES_ROOT: files, ADMIN_USERNAME: 'boss', ADMIN_PASSWORD: 'boss-password', UPLOAD_CHUNK_SIZE: '1M', LOG_LEVEL: 'warn' },
+    env: { ...process.env, PORT: String(PORT), DATA_DIR: path.join(tmp, 'db'), FILES_ROOT: files, ADMIN_USERNAME: 'boss', TRUST_PROXY: '127.0.0.1', ADMIN_PASSWORD: 'boss-password', UPLOAD_CHUNK_SIZE: '1M', LOG_LEVEL: 'warn' },
     stdio: ['ignore', 'ignore', 'inherit'],
   });
   for (let i = 0; i < 50; i++) {
@@ -134,9 +134,19 @@ test('members see only their folders; signup needs approval or an invite', async
   const member = new Client();
   const s2 = await member.req('POST', '/api/auth/signup', { username: 'friend2', name: '친구2', password: 'friend-pass', inviteCode: inv.json.invite.code });
   assert.equal(s2.status, 201);
-  assert.equal(s2.json.user.status, 'active');
-  // Invite is used up.
-  assert.equal((await new Client().req('POST', '/api/auth/signup', { username: 'friend3', name: 'x', password: 'friend-pass', inviteCode: inv.json.invite.code })).status, 400);
+  // An invite code still needs the admin's approval; its folders are already filled in.
+  assert.equal(s2.json.pending, true);
+  assert.equal((await member.req('POST', '/api/auth/login', { username: 'friend2', password: 'friend-pass' })).status, 403);
+  // Invite is used up (and the code is not case-sensitive).
+  assert.equal((await new Client().req('POST', '/api/auth/signup', { username: 'friend3', name: 'x', password: 'friend-pass', inviteCode: inv.json.invite.code.toLowerCase() })).status, 400);
+  const invites = await admin.req('GET', '/api/admin/invites');
+  const used = invites.json.invites.find((i: { code: string }) => i.code === inv.json.invite.code);
+  assert.deepEqual(used.usedBy.map((u: { username: string }) => u.username), ['friend2']);
+  const pendingUser = (await admin.req('GET', '/api/admin/users')).json.users.find((u: { username: string }) => u.username === 'friend2');
+  assert.deepEqual(pendingUser.folders, ['사진']);
+  assert.equal(pendingUser.inviteCode, inv.json.invite.code);
+  assert.equal((await admin.req('PATCH', `/api/admin/users/${pendingUser.id}`, { status: 'active' })).status, 200);
+  assert.equal((await member.req('POST', '/api/auth/login', { username: 'friend2', password: 'friend-pass' })).status, 200);
 
   const rootList = await member.req('GET', '/api/fs/list');
   assert.deepEqual(rootList.json.entries.map((e: { name: string }) => e.name), ['사진']);
@@ -211,4 +221,34 @@ test('admin settings apply immediately; members cannot reach admin APIs', async 
   assert.equal((await member.req('GET', '/api/fs/list')).status, 401);
   assert.equal((await admin.req('POST', '/api/admin/maintenance', { action: 'cleanup' })).status, 200);
   assert.equal((await admin.req('GET', '/api/fs/list')).status, 200); // still logged in
+});
+
+test('activity log: who, what, IP and country (Cloudflare headers only trusted from Cloudflare)', async () => {
+  const viaCf = { 'x-forwarded-for': '203.0.113.5, 104.16.0.1', 'cf-connecting-ip': '203.0.113.5', 'cf-ipcountry': 'KR', 'user-agent': 'TestPhone/1.0' };
+  const spoof = { 'x-forwarded-for': '8.8.8.8', 'cf-connecting-ip': '1.1.1.1', 'cf-ipcountry': 'US' };
+  const post = (body: unknown, h: Record<string, string>) =>
+    fetch(base + '/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json', origin: base, ...h }, body: JSON.stringify(body) });
+
+  assert.equal((await post({ username: 'boss', password: 'wrong-pass' }, viaCf)).status, 401);
+  assert.equal((await post({ username: 'nobody', password: 'wrong-pass' }, spoof)).status, 401);
+  await fetch(`${base}/api/fs/file?path=${encodeURIComponent('사진/여행/메모 (1).txt')}&dl=1`, { headers: { cookie: admin.cookie } });
+
+  const log = (await admin.req('GET', '/api/admin/activity?limit=50')).json.activity as {
+    action: string; ip: string; country: string | null; ua: string | null; detail: string | null; path: string; username: string | null;
+  }[];
+  const viaCfFail = log.find((r) => r.action === 'login-fail' && r.username === 'boss')!;
+  assert.equal(viaCfFail.ip, '203.0.113.5');
+  assert.equal(viaCfFail.country, 'KR');
+  assert.equal(viaCfFail.ua, 'TestPhone/1.0');
+  const spoofed = log.find((r) => r.action === 'login-fail' && r.detail?.includes('nobody'))!;
+  assert.equal(spoofed.ip, '8.8.8.8'); // not the faked 1.1.1.1
+  assert.equal(spoofed.country, null);
+  assert.ok(log.some((r) => r.action === 'download' && r.path === '사진/여행/메모 (1).txt' && r.username === 'boss'));
+  assert.ok(log.some((r) => r.action === 'member-approve'));
+  assert.ok(log.some((r) => r.action === 'upload'));
+
+  const fails = (await admin.req('GET', '/api/admin/activity?kind=fail')).json.activity as { action: string }[];
+  assert.ok(fails.length >= 2 && fails.every((r) => r.action.endsWith('fail')));
+  const sessions = (await admin.req('GET', '/api/admin/sessions')).json.sessions as { ip: string | null }[];
+  assert.ok(sessions.every((s) => s.ip));
 });

@@ -11,6 +11,7 @@ import { absPath, cleanName } from '../files.ts';
 import { updateSettings } from '../settings.ts';
 import { fail } from '../util.ts';
 import { USERNAME_RE, validPassword } from './auth.ts';
+import { audit } from '../audit.ts';
 
 export const needsSetup = () => !db.prepare("SELECT 1 FROM users WHERE role = 'admin' LIMIT 1").get();
 
@@ -116,6 +117,7 @@ export async function setupRoutes(app: FastifyInstance): Promise<void> {
     setupDone = true;
     req.log.info(`[alpha] 초기 설정 완료, 관리자: ${username}`);
     createSession(reply, id, true);
+    audit(req, 'setup', { userId: id, detail: `관리자 @${username}` });
     return { user: publicUser(users.byId(id)!) };
   });
 }

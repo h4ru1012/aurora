@@ -1,0 +1,73 @@
+// Detailed activity log: who did what, when, from which IP / country / device.
+import { BlockList, isIP } from 'node:net';
+import type { FastifyRequest } from 'fastify';
+import { currentUser } from './auth.ts';
+import { db } from './db.ts';
+
+/** Cloudflare's published edge ranges (cloudflare.com/ips). Only these may tell us the visitor IP. */
+const cloudflare = new BlockList();
+for (const r of [
+  '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18', '108.162.192.0/18',
+  '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13',
+  '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22',
+]) {
+  const [net, bits] = r.split('/');
+  cloudflare.addSubnet(net, Number(bits), 'ipv4');
+}
+for (const r of ['2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32', '2405:8100::/32', '2a06:98c0::/29', '2c0f:f248::/32']) {
+  const [net, bits] = r.split('/');
+  cloudflare.addSubnet(net, Number(bits), 'ipv6');
+}
+
+const viaCloudflare = (ip: string) => {
+  const v = ip.replace(/^::ffff:/i, '');
+  const type = isIP(v);
+  return type !== 0 && cloudflare.check(v, type === 6 ? 'ipv6' : 'ipv4');
+};
+
+/** The visitor's real address and country (Cloudflare tells us both when the request came through it). */
+export function clientInfo(req: FastifyRequest): { ip: string; country: string | null } {
+  const ip = req.ip;
+  if (viaCloudflare(ip)) {
+    const real = String(req.headers['cf-connecting-ip'] ?? '').trim();
+    const country = String(req.headers['cf-ipcountry'] ?? '').trim().toUpperCase();
+    return { ip: isIP(real) ? real : ip, country: /^[A-Z]{2}$/.test(country) && country !== 'XX' ? country : null };
+  }
+  return { ip: ip.replace(/^::ffff:/i, ''), country: null };
+}
+
+export const userAgent = (req: FastifyRequest) => String(req.headers['user-agent'] ?? '').slice(0, 300) || null;
+
+export interface AuditOptions {
+  path?: string;
+  bytes?: number;
+  /** Extra words shown in the log, e.g. "→ 사진/2026" or "아이디: hacker1". */
+  detail?: string;
+  /** Defaults to the logged-in user; null for visitors. */
+  userId?: number | null;
+}
+
+/** One line in the activity log. Never throws (logging must not break the request). */
+export function audit(req: FastifyRequest | null, action: string, o: AuditOptions = {}): void {
+  try {
+    const who = o.userId !== undefined ? o.userId : req ? (currentUser(req)?.id ?? null) : null;
+    const where = req ? clientInfo(req) : { ip: null, country: null };
+    db.prepare('INSERT INTO activity (user_id, action, path, bytes, at, ip, country, ua, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+      who, action, o.path ?? '', o.bytes ?? 0, Date.now(), where.ip, where.country, req ? userAgent(req) : null, o.detail?.slice(0, 500) ?? null,
+    );
+  } catch {
+    // ignore
+  }
+}
+
+/** Folder browsing is logged at most once a minute per person and folder, so the log stays readable. */
+const recentBrowse = new Map<string, number>();
+export function auditBrowse(req: FastifyRequest, path: string): void {
+  const u = currentUser(req);
+  const key = `${u?.id ?? clientInfo(req).ip}|${path}`;
+  const now = Date.now();
+  if ((recentBrowse.get(key) ?? 0) > now - 60_000) return;
+  if (recentBrowse.size > 5000) recentBrowse.clear();
+  recentBrowse.set(key, now);
+  audit(req, 'browse', { path });
+}
