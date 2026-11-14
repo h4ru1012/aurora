@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import Fastify from 'fastify';
+import Fastify, { LogController } from 'fastify';
 import fastifyCookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import { ensureAdmin, purgeExpiredSessions } from './auth.ts';
@@ -22,7 +22,8 @@ export async function buildApp() {
   const app = Fastify({
     logger: process.env.NODE_ENV === 'test' ? false : { level: process.env.LOG_LEVEL || 'info' },
     trustProxy: config.trustProxy,
-    disableRequestLogging: true,
+    // No log line per request (too noisy on a NAS); errors are still logged.
+    logController: new LogController({ disableRequestLogging: true }),
     bodyLimit: 1024 * 1024,
   });
 
@@ -156,8 +157,9 @@ if (import.meta.main) {
     const line = '='.repeat(60);
     console.log(`
 ${line}
-  처음 실행이에요. LAN에서 ${config.publicUrl}/setup 을 열어
+  처음 실행이에요. LAN에서 ${config.publicUrl.startsWith('https://') ? 'http://<NAS 주소>:<포트>' : config.publicUrl}/setup 을 열어
   설치 마법사를 끝내 주세요. 끝날 때까지 외부 접속은 막혀 있어요.
+  (예: http://192.168.0.10:3100/setup — 도메인 주소로는 아직 안 열려요)
 ${line}
 `);
   }
