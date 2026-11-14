@@ -14,6 +14,9 @@ export const queryClient = new QueryClient({
 export interface MeResponse {
   user: User | null;
   siteName: string;
+  signupOpen?: boolean;
+  loginNotice?: string;
+  shareDefaultDays?: number;
 }
 
 export function useMe() {

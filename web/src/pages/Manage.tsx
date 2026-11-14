@@ -1,0 +1,520 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import {
+  Activity,
+  BrushCleaning,
+  CheckCircle2,
+  Cpu,
+  Database,
+  Gauge,
+  HardDrive,
+  Images,
+  Laptop,
+  Link2,
+  LogOut,
+  RefreshCw,
+  Save,
+  Server,
+  Trash2,
+  Users,
+  XCircle,
+  Globe,
+  Upload,
+  Ticket,
+} from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { toast } from 'sonner';
+import { Avatar } from '@/components/AppShell';
+import { ConfirmDialog, errorMessage } from '@/components/dialogs';
+import { Button } from '@/components/ui/button';
+import { Input, Label } from '@/components/ui/input';
+import { Badge, Progress, Skeleton } from '@/components/ui/misc';
+import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { api } from '@/lib/api';
+import { queryClient } from '@/lib/query';
+import { cn, formatBytes, formatDate, relativeTime } from '@/lib/utils';
+
+interface System {
+  version: string;
+  node: string;
+  platform: string;
+  startedAt: number;
+  uptime: number;
+  memory: number;
+  tools: { ffmpeg: string | null; ffprobe: string | null };
+  publicUrl: string;
+  cdnUrl: string;
+  paths: { files: string; data: string };
+  disk: { total: number; free: number };
+  db: { bytes: number };
+  thumbs: { bytes: number; files: number };
+  counts: {
+    users: number;
+    pending: number;
+    disabled: number;
+    sessions: number;
+    shares: number;
+    trash: number;
+    trashBytes: number;
+    invites: number;
+    uploadsActive: number;
+  };
+  week: { day: string; downloads: number; uploads: number; downBytes: number; upBytes: number }[];
+}
+
+interface Settings {
+  siteName: string;
+  signupOpen: boolean;
+  loginNotice: string;
+  trashDays: number;
+  cdnEnabled: boolean;
+  cdnFolder: string;
+  maxUploadGB: number;
+  shareDefaultDays: number;
+}
+
+interface SessionRow {
+  id: string;
+  userId: number;
+  username: string;
+  name: string;
+  role: string;
+  createdAt: number;
+  expiresAt: number;
+  current: boolean;
+}
+
+function duration(ms: number) {
+  const m = Math.floor(ms / 60_000);
+  if (m < 60) return `${m}분`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}시간 ${m % 60}분`;
+  return `${Math.floor(h / 24)}일 ${h % 24}시간`;
+}
+
+function Card({ title, icon, children, className, action }: { title: string; icon: ReactNode; children: ReactNode; className?: string; action?: ReactNode }) {
+  return (
+    <section className={cn('glass rounded-2xl p-5', className)}>
+      <header className="mb-4 flex items-center gap-2.5">
+        <span className="grid size-8 place-items-center rounded-lg bg-white/[0.05] text-link [&_svg]:size-4">{icon}</span>
+        <h2 className="flex-1 text-[15px] font-semibold">{title}</h2>
+        {action}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 py-2 text-sm">
+      <span className="shrink-0 text-muted-foreground">{label}</span>
+      <span className="tabular min-w-0 truncate text-right text-text-2">{children}</span>
+    </div>
+  );
+}
+
+function Metric({ to, icon, label, value, sub, tone }: { to?: string; icon: ReactNode; label: string; value: ReactNode; sub?: string; tone: string }) {
+  const body = (
+    <>
+      <span className={cn('grid size-10 place-items-center rounded-xl [&_svg]:size-[18px]', tone)}>{icon}</span>
+      <div className="min-w-0">
+        <div className="tabular text-[22px] font-bold leading-tight">{value}</div>
+        <div className="truncate text-xs text-muted-foreground">
+          {label}
+          {sub && ` · ${sub}`}
+        </div>
+      </div>
+    </>
+  );
+  const cls = 'glass flex items-center gap-3.5 rounded-2xl p-4';
+  return to ? (
+    <Link to={to} className={cn(cls, 'transition-colors hover:border-border-strong')}>
+      {body}
+    </Link>
+  ) : (
+    <div className={cls}>{body}</div>
+  );
+}
+
+/** Last 7 days of downloads/uploads as paired bars. */
+function WeekChart({ week }: { week: System['week'] }) {
+  const days: System['week'] = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(Date.now() - i * 86_400_000);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    days.push(week.find((w) => w.day === key) ?? { day: key, downloads: 0, uploads: 0, downBytes: 0, upBytes: 0 });
+  }
+  const max = Math.max(1, ...days.map((d) => Math.max(d.downloads, d.uploads)));
+  return (
+    <div>
+      <div className="flex h-36 items-end gap-2">
+        {days.map((d) => (
+          <div key={d.day} className="group relative flex h-full flex-1 items-end justify-center gap-1">
+            <div className="w-full max-w-3 rounded-t-[4px] bg-[#22D3EE]/80" style={{ height: `${(d.downloads / max) * 100}%`, minHeight: d.downloads ? 3 : 0 }} />
+            <div className="w-full max-w-3 rounded-t-[4px] bg-[#7C6CFF]" style={{ height: `${(d.uploads / max) * 100}%`, minHeight: d.uploads ? 3 : 0 }} />
+            <div className="floating pointer-events-none absolute bottom-full z-10 mb-2 hidden whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs group-hover:block">
+              다운로드 {d.downloads}번 · {formatBytes(d.downBytes)}
+              <br />
+              업로드 {d.uploads}개 · {formatBytes(d.upBytes)}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="mt-2 flex gap-2 border-t border-border pt-2">
+        {days.map((d) => (
+          <span key={d.day} className="tabular flex-1 text-center text-[11px] text-muted-foreground">
+            {Number(d.day.slice(8))}일
+          </span>
+        ))}
+      </div>
+      <div className="mt-3 flex gap-4 text-xs text-muted-foreground">
+        <span className="flex items-center gap-1.5">
+          <span className="size-2 rounded-full bg-[#22D3EE]" /> 다운로드
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="size-2 rounded-full bg-[#7C6CFF]" /> 업로드
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function Overview() {
+  const { data: s, isLoading, refetch, isFetching } = useQuery({ queryKey: ['admin-system'], queryFn: () => api.get<System>('/api/admin/system'), refetchInterval: 30_000 });
+  const [confirm, setConfirm] = useState<null | { action: string; title: string; description: string; label: string }>(null);
+  const run = async (action: string) => {
+    const r = await api.post<{ message: string }>('/api/admin/maintenance', { action });
+    toast.success(r.message);
+    void queryClient.invalidateQueries();
+  };
+  if (isLoading || !s) return <Skeleton className="h-[480px] rounded-2xl" />;
+  const used = s.disk.total - s.disk.free;
+  const pct = s.disk.total ? (used / s.disk.total) * 100 : 0;
+
+  const tasks = [
+    { action: 'cleanup', icon: <BrushCleaning />, title: '지금 정리하기', desc: '오래된 휴지통, 멈춘 업로드, 만료된 링크와 초대 코드를 지워요. (매시간 자동으로도 해요)' },
+    { action: 'usage', icon: <RefreshCw />, title: '저장 공간 다시 계산', desc: '사이드바의 종류별 용량을 새로 계산해요.' },
+    { action: 'thumbs', icon: <Images />, title: '썸네일 캐시 비우기', desc: `${formatBytes(s.thumbs.bytes)} (${s.thumbs.files}개). 다시 볼 때 새로 만들어요.`, confirm: true },
+    { action: 'vacuum', icon: <Database />, title: '데이터베이스 정리', desc: `지금 ${formatBytes(s.db.bytes)}. 지운 기록이 차지하던 자리를 돌려받아요.` },
+    { action: 'activity', icon: <Trash2 />, title: '활동 기록 지우기', desc: '누가 무엇을 받았는지 기록을 모두 지워요. (180일 지난 기록은 자동으로 지워져요)', confirm: true, danger: true },
+  ];
+
+  return (
+    <div className="grid gap-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Metric to="/admin" icon={<Users />} label="활성 회원" value={s.counts.users} sub={s.counts.pending ? `대기 ${s.counts.pending}` : undefined} tone="bg-primary/15 text-link" />
+        <Metric icon={<Laptop />} label="로그인된 기기" value={s.counts.sessions} tone="bg-accent-2/15 text-accent-2" />
+        <Metric to="/shares" icon={<Link2 />} label="활성 공유 링크" value={s.counts.shares} tone="bg-ok/15 text-ok-soft" />
+        <Metric to="/trash" icon={<Trash2 />} label="휴지통" value={s.counts.trash} sub={formatBytes(s.counts.trashBytes)} tone="bg-danger/15 text-danger-soft" />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+        <Card title="최근 7일" icon={<Activity />}>
+          <WeekChart week={s.week} />
+        </Card>
+        <Card title="저장 공간" icon={<HardDrive />}>
+          <div className="tabular text-[26px] font-bold leading-tight">{pct.toFixed(1)}%</div>
+          <div className="tabular mb-3 text-xs text-muted-foreground">
+            {formatBytes(used)} 사용 · {formatBytes(s.disk.free)} 남음 · 전체 {formatBytes(s.disk.total)}
+          </div>
+          <Progress value={pct} tone={pct > 90 ? 'danger' : 'primary'} className="h-2" />
+          <div className="mt-4 divide-y divide-border">
+            <Row label="데이터베이스">{formatBytes(s.db.bytes)}</Row>
+            <Row label="썸네일 캐시">{formatBytes(s.thumbs.bytes)}</Row>
+            <Row label="올리는 중인 파일">{s.counts.uploadsActive}개</Row>
+          </div>
+        </Card>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card
+          title="서버"
+          icon={<Server />}
+          action={
+            <Button variant="ghost" size="icon-sm" onClick={() => void refetch()} disabled={isFetching}>
+              <RefreshCw className={cn(isFetching && 'animate-spin')} />
+              <span className="sr-only">새로 고침</span>
+            </Button>
+          }
+        >
+          <div className="divide-y divide-border">
+            <Row label="버전">Alpha {s.version}</Row>
+            <Row label="켜진 지">
+              {duration(s.uptime)} <span className="text-muted-foreground">({formatDate(s.startedAt, true)})</span>
+            </Row>
+            <Row label="Node.js">{s.node}</Row>
+            <Row label="환경">{s.platform}</Row>
+            <Row label="메모리">{formatBytes(s.memory)}</Row>
+            <Row label="주소">{s.publicUrl}</Row>
+            <Row label="파일 위치">{s.paths.files}</Row>
+            <Row label="데이터 위치">{s.paths.data}</Row>
+          </div>
+        </Card>
+        <Card title="도구" icon={<Cpu />}>
+          <div className="grid gap-2">
+            {(
+              [
+                ['ffmpeg', s.tools.ffmpeg, '영상 썸네일'],
+                ['ffprobe', s.tools.ffprobe, '영상 길이·해상도'],
+              ] as const
+            ).map(([name, v, use]) => (
+              <div key={name} className="flex items-center gap-3 rounded-xl border border-border bg-white/[0.02] px-3.5 py-3">
+                {v ? <CheckCircle2 className="size-[18px] text-ok" /> : <XCircle className="size-[18px] text-danger-soft" />}
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold">{name}</div>
+                  <div className="text-xs text-muted-foreground">{use}</div>
+                </div>
+                <span className="tabular truncate text-xs text-muted-foreground">{v ?? '없음'}</span>
+              </div>
+            ))}
+          </div>
+          <h3 className="mb-2 mt-5 text-[13px] font-semibold text-text-2">유지보수</h3>
+          <ul className="grid gap-1">
+            {tasks.map((t) => (
+              <li key={t.action} className="flex items-center gap-3 rounded-xl px-1 py-2">
+                <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-muted-foreground [&_svg]:size-4', t.danger && 'text-danger-soft')}>{t.icon}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-medium">{t.title}</div>
+                  <div className="text-xs leading-snug text-muted-foreground">{t.desc}</div>
+                </div>
+                <Button
+                  variant={t.danger ? 'danger-ghost' : 'glass'}
+                  size="sm"
+                  onClick={() =>
+                    t.confirm
+                      ? setConfirm({ action: t.action, title: `${t.title}?`, description: t.desc, label: '진행' })
+                      : run(t.action).catch((e) => toast.error(errorMessage(e)))
+                  }
+                >
+                  실행
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </div>
+      <ConfirmDialog
+        open={!!confirm}
+        onOpenChange={(o) => !o && setConfirm(null)}
+        title={confirm?.title ?? ''}
+        description={confirm?.description}
+        confirmLabel={confirm?.label ?? ''}
+        danger
+        onConfirm={() => run(confirm!.action)}
+      />
+    </div>
+  );
+}
+
+function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-2 py-4 sm:grid-cols-[220px_1fr] sm:gap-6">
+      <div>
+        <Label>{label}</Label>
+        {hint && <p className="mt-1 text-xs leading-snug text-muted-foreground">{hint}</p>}
+      </div>
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
+function SettingsForm() {
+  const { data } = useQuery({ queryKey: ['admin-settings'], queryFn: () => api.get<{ settings: Settings }>('/api/admin/settings') });
+  const [f, setF] = useState<Settings | null>(null);
+  useEffect(() => {
+    if (data) setF(data.settings);
+  }, [data]);
+  const save = useMutation({
+    mutationFn: () => api.patch<{ settings: Settings }>('/api/admin/settings', f as unknown as Record<string, unknown>),
+    onSuccess: (r) => {
+      queryClient.setQueryData(['admin-settings'], r);
+      void queryClient.invalidateQueries({ queryKey: ['me'] });
+      toast.success('설정을 저장했어요.');
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  if (!f || !data) return <Skeleton className="h-[480px] rounded-2xl" />;
+  const dirty = JSON.stringify(f) !== JSON.stringify(data.settings);
+  const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setF({ ...f, [k]: v });
+  const num = (k: 'trashDays' | 'maxUploadGB' | 'shareDefaultDays') => (e: React.ChangeEvent<HTMLInputElement>) => set(k, Number(e.target.value.replace(/\D/g, '')) || 0);
+
+  return (
+    <form
+      className="glass rounded-2xl px-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate();
+      }}
+    >
+      <div className="divide-y divide-border">
+        <Field label="사이트 이름" hint="로고 옆, 브라우저 탭, zip 파일 이름에 쓰여요.">
+          <Input value={f.siteName} onChange={(e) => set('siteName', e.target.value)} className="h-11 max-w-sm" />
+        </Field>
+        <Field label="로그인 화면 안내" hint="로그인 화면 왼쪽에 보여 줄 짧은 글. 비우면 기본 문구가 나와요.">
+          <textarea
+            value={f.loginNotice}
+            onChange={(e) => set('loginNotice', e.target.value)}
+            rows={3}
+            maxLength={300}
+            className="w-full max-w-lg resize-none rounded-xl border border-border bg-input px-4 py-3 text-sm outline-none focus-visible:border-primary/70 focus-visible:ring-4 focus-visible:ring-primary/15"
+          />
+        </Field>
+        <Field label="누구나 가입 신청" hint="끄면 초대 코드가 있는 사람만 가입할 수 있어요.">
+          <Switch checked={f.signupOpen} onCheckedChange={(v) => set('signupOpen', v)} />
+        </Field>
+        <Field label="CDN 공개 폴더" hint="이 최상위 폴더의 파일은 로그인 없이 /c/경로 로 열려요.">
+          <div className="flex flex-wrap items-center gap-3">
+            <Switch checked={f.cdnEnabled} onCheckedChange={(v) => set('cdnEnabled', v)} />
+            <Input value={f.cdnFolder} onChange={(e) => set('cdnFolder', e.target.value)} disabled={!f.cdnEnabled} className="h-11 max-w-[220px]" />
+            <Globe className="size-4 text-muted-foreground" />
+          </div>
+        </Field>
+        <Field label="업로드 최대 크기" hint="파일 하나당.">
+          <div className="flex items-center gap-2">
+            <Input inputMode="numeric" value={f.maxUploadGB} onChange={num('maxUploadGB')} className="h-11 w-28" />
+            <span className="text-sm text-muted-foreground">GB</span>
+            <Upload className="ml-1 size-4 text-muted-foreground" />
+          </div>
+        </Field>
+        <Field label="휴지통 보관 기간" hint="지난 파일은 자동으로 완전히 지워져요.">
+          <div className="flex items-center gap-2">
+            <Input inputMode="numeric" value={f.trashDays} onChange={num('trashDays')} className="h-11 w-28" />
+            <span className="text-sm text-muted-foreground">일</span>
+          </div>
+        </Field>
+        <Field label="공유 링크 기본 기간" hint="링크를 만들 때 먼저 골라져 있는 기간.">
+          <div className="grid max-w-sm grid-cols-4 gap-1.5">
+            {[1, 7, 30, 0].map((d) => (
+              <button
+                type="button"
+                key={d}
+                onClick={() => set('shareDefaultDays', d)}
+                className={cn(
+                  'h-10 rounded-lg border border-border text-[13px] font-semibold text-text-2 hover:bg-hover',
+                  f.shareDefaultDays === d && 'border-primary/50 bg-selected text-foreground',
+                )}
+              >
+                {d ? `${d}일` : '무기한'}
+              </button>
+            ))}
+          </div>
+        </Field>
+      </div>
+      <div className="sticky bottom-[96px] -mx-5 flex items-center justify-end gap-3 rounded-b-2xl border-t border-border bg-[var(--glass-strong)] px-5 py-4 backdrop-blur-xl lg:bottom-0">
+        {dirty && <span className="mr-auto text-xs text-warn-soft">저장하지 않은 변경이 있어요</span>}
+        <Button type="button" variant="ghost" disabled={!dirty} onClick={() => setF(data.settings)}>
+          되돌리기
+        </Button>
+        <Button type="submit" variant="primary" disabled={!dirty || save.isPending}>
+          <Save /> 저장
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function Sessions() {
+  const { data, isLoading } = useQuery({ queryKey: ['admin-sessions'], queryFn: () => api.get<{ sessions: SessionRow[] }>('/api/admin/sessions') });
+  const [confirmAll, setConfirmAll] = useState(false);
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ['admin-sessions'] });
+    void queryClient.invalidateQueries({ queryKey: ['admin-system'] });
+  };
+  const kick = useMutation({
+    mutationFn: (id: string) => api.del(`/api/admin/sessions/${id}`),
+    onSuccess: () => {
+      toast.success('로그아웃시켰어요.');
+      refresh();
+    },
+  });
+  if (isLoading) return <Skeleton className="h-64 rounded-2xl" />;
+  const list = data?.sessions ?? [];
+  return (
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="flex-1 text-sm text-muted-foreground">지금 로그인된 기기 {list.length}개. 비밀번호가 새어 나간 것 같으면 모두 로그아웃시키세요.</p>
+        <Button variant="danger-ghost" onClick={() => setConfirmAll(true)} disabled={list.length <= 1}>
+          <LogOut /> 나 빼고 모두 로그아웃
+        </Button>
+      </div>
+      <ul className="glass divide-y divide-border/60 overflow-hidden rounded-2xl">
+        {list.map((s) => (
+          <li key={s.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+            <Avatar name={s.name} />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 text-sm font-semibold">
+                <span className="truncate">{s.name}</span>
+                {s.role === 'admin' && <Badge tone="violet">관리자</Badge>}
+                {s.current && <Badge tone="ok">지금 이 기기</Badge>}
+              </div>
+              <div className="tabular truncate text-xs text-muted-foreground">
+                @{s.username} · {relativeTime(s.createdAt)} 로그인 · {formatDate(s.expiresAt)}까지
+              </div>
+            </div>
+            {!s.current && (
+              <Button variant="ghost" size="sm" onClick={() => kick.mutate(s.id)}>
+                <LogOut /> 로그아웃
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <ConfirmDialog
+        open={confirmAll}
+        onOpenChange={setConfirmAll}
+        title="나 빼고 모두 로그아웃시킬까요?"
+        description="다른 사람과 다른 기기는 다시 로그인해야 해요."
+        confirmLabel="모두 로그아웃"
+        danger
+        onConfirm={async () => {
+          const r = await api.post<{ removed: number }>('/api/admin/sessions/revoke-others');
+          toast.success(`${r.removed}개 기기를 로그아웃시켰어요.`);
+          refresh();
+        }}
+      />
+    </div>
+  );
+}
+
+export function ManagePage() {
+  useEffect(() => {
+    document.title = '관리 · Alpha';
+  }, []);
+  return (
+    <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8">
+      <section className="mb-6 flex flex-wrap items-end gap-4">
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] text-muted-foreground">서버 상태, 설정, 로그인된 기기</p>
+          <h1 className="mt-1 text-[26px] font-bold tracking-tight sm:text-[28px]">관리</h1>
+        </div>
+        <Button variant="glass" asChild>
+          <Link to="/admin">
+            <Ticket /> 회원·초대 코드
+          </Link>
+        </Button>
+      </section>
+      <Tabs defaultValue="overview">
+        <TabsList className="mb-4 inline-grid w-full max-w-[420px]">
+          <TabsTrigger value="overview">
+            <span className="inline-flex items-center gap-1.5">
+              <Gauge className="size-4" /> 개요
+            </span>
+          </TabsTrigger>
+          <TabsTrigger value="settings">설정</TabsTrigger>
+          <TabsTrigger value="sessions">접속 기기</TabsTrigger>
+        </TabsList>
+        <TabsContent value="overview" className="outline-none">
+          <Overview />
+        </TabsContent>
+        <TabsContent value="settings" className="outline-none">
+          <SettingsForm />
+        </TabsContent>
+        <TabsContent value="sessions" className="outline-none">
+          <Sessions />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

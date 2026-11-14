@@ -8,6 +8,7 @@ import { FilesPage, RecentPage, SearchPage } from '@/pages/Files';
 import { LoginPage } from '@/pages/Login';
 import { MePage, SharesPage, TrashPage } from '@/pages/Other';
 import { ShareViewPage } from '@/pages/ShareView';
+import { ManagePage } from '@/pages/Manage';
 
 function Loading() {
   return (
@@ -51,6 +52,7 @@ export function App() {
       <Route path="/me" element={<RequireUser><MePage /></RequireUser>} />
       <Route path="/shares" element={<RequireUser admin><SharesPage /></RequireUser>} />
       <Route path="/trash" element={<RequireUser admin><TrashPage /></RequireUser>} />
+      <Route path="/manage" element={<RequireUser admin><ManagePage /></RequireUser>} />
       <Route path="/admin" element={<RequireUser admin><AdminPage /></RequireUser>} />
       <Route path="*" element={<Navigate to="/files" replace />} />
     </Routes>

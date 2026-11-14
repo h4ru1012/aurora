@@ -93,7 +93,7 @@ function LoginForm({ onSwitch }: { onSwitch: () => void }) {
   );
 }
 
-function SignupForm({ onDone }: { onDone: () => void }) {
+function SignupForm({ onDone, inviteOnly }: { onDone: () => void; inviteOnly?: boolean }) {
   const fieldH = 'h-11 rounded-[11px] text-[14px]';
   const [f, setF] = useState({ username: '', name: '', password: '', confirm: '', inviteCode: '' });
   const [localError, setLocalError] = useState<string>();
@@ -134,6 +134,7 @@ function SignupForm({ onDone }: { onDone: () => void }) {
         if (!/^[A-Za-z0-9]{4,20}$/.test(f.username)) return setLocalError('아이디는 영문과 숫자 4~20자로 만들어 주세요.');
         if (f.password.length < 8) return setLocalError('비밀번호는 8자 이상이어야 해요.');
         if (f.password !== f.confirm) return setLocalError('비밀번호가 서로 달라요.');
+        if (inviteOnly && !f.inviteCode.trim()) return setLocalError('지금은 초대 코드가 있어야 가입할 수 있어요.');
         signup.mutate();
       }}
     >
@@ -157,16 +158,16 @@ function SignupForm({ onDone }: { onDone: () => void }) {
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="su-invite" className="flex items-center gap-1.5">
-          <Ticket className="size-3.5" /> 초대 코드 <span className="text-muted-foreground">(선택)</span>
+          <Ticket className="size-3.5" /> 초대 코드 <span className="text-muted-foreground">{inviteOnly ? '(필수)' : '(선택)'}</span>
         </Label>
-        <Input id="su-invite" placeholder="있으면 승인 없이 바로 들어가요" autoCapitalize="characters" value={f.inviteCode} onChange={set('inviteCode')} className="h-11 rounded-[11px] border-dashed font-mono uppercase tracking-wider placeholder:font-sans placeholder:normal-case placeholder:tracking-normal" />
+        <Input id="su-invite" placeholder={inviteOnly ? '관리자에게 받은 코드' : '있으면 승인 없이 바로 들어가요'} autoCapitalize="characters" value={f.inviteCode} onChange={set('inviteCode')} className="h-11 rounded-[11px] border-dashed font-mono uppercase tracking-wider placeholder:font-sans placeholder:normal-case placeholder:tracking-normal" />
       </div>
       <Button type="submit" variant="primary" size="lg" className="mt-1" disabled={signup.isPending}>
         가입 신청
       </Button>
       {/* One line that is either the hint or the error, so nothing below moves. */}
       <p role={err ? 'alert' : undefined} className={cn('min-h-[18px] text-center text-xs', err ? 'text-danger-soft' : 'text-muted-foreground')}>
-        {err ?? '관리자가 승인하면 알림 없이 바로 로그인돼요.'}
+        {err ?? (inviteOnly ? '지금은 초대 코드로만 가입할 수 있어요.' : '관리자가 승인하면 알림 없이 바로 로그인돼요.')}
       </p>
       <SwitchLine question="이미 계정이 있나요?" action="로그인" onClick={onDone} />
     </form>
@@ -197,8 +198,8 @@ export function LoginPage() {
               내 NAS,
               <br className="hidden md:block" /> 어디서든.
             </h1>
-            <p className="mt-3 hidden max-w-[320px] text-[15px] leading-relaxed text-muted-foreground md:block">
-              사진, 영상, 문서를 어디서든 보고 내려받으세요. 관리자가 승인한 사람만 들어올 수 있어요.
+            <p className="mt-3 hidden max-w-[320px] whitespace-pre-line text-[15px] leading-relaxed text-muted-foreground md:block">
+              {data?.loginNotice || '사진, 영상, 문서를 어디서든 보고 내려받으세요. 관리자가 승인한 사람만 들어올 수 있어요.'}
             </p>
           </div>
           <p className="relative hidden items-center gap-1.5 text-xs text-muted-foreground md:flex">
@@ -219,7 +220,7 @@ export function LoginPage() {
               {(
                 [
                   ['login', <LoginForm key="l" onSwitch={() => setTab('signup')} />],
-                  ['signup', <SignupForm key="s" onDone={() => setTab('login')} />],
+                  ['signup', <SignupForm key="s" inviteOnly={data?.signupOpen === false} onDone={() => setTab('login')} />],
                 ] as const
               ).map(([value, form]) => (
                 <TabsContent
