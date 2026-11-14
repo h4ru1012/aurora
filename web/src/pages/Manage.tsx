@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
+  FileText,
   Bell,
   Send,
   ShieldAlert,
@@ -90,6 +91,13 @@ interface Settings {
   speedUploadMBps: number;
   speedShareMBps: number;
   speedLimitViewing: boolean;
+  legalTerms: string;
+  legalPrivacy: string;
+  legalOperator: string;
+  legalContact: string;
+  legalDate: string;
+  legalVersion: number;
+  legalRequired: boolean;
 }
 
 interface SessionRow {
@@ -400,23 +408,36 @@ function SectionTitle({ icon, title }: { icon: ReactNode; title: string }) {
 }
 
 function SettingsForm() {
-  const { data } = useQuery({ queryKey: ['admin-settings'], queryFn: () => api.get<{ settings: Settings }>('/api/admin/settings') });
+  const { data } = useQuery({
+    queryKey: ['admin-settings'],
+    queryFn: () => api.get<{ settings: Settings; defaults: { legalTerms: string; legalPrivacy: string } }>('/api/admin/settings'),
+  });
   const [f, setF] = useState<Settings | null>(null);
+  const [bump, setBump] = useState(false);
   const [testing, setTesting] = useState(false);
   useEffect(() => {
     if (data) setF(data.settings);
   }, [data]);
   const save = useMutation({
-    mutationFn: () => api.patch<{ settings: Settings }>('/api/admin/settings', f as unknown as Record<string, unknown>),
-    onSuccess: (r) => {
-      queryClient.setQueryData(['admin-settings'], r);
+    mutationFn: () =>
+      api.patch<{ settings: Settings }>('/api/admin/settings', {
+        ...(f as unknown as Record<string, unknown>),
+        // The built-in draft is stored as '' so it keeps following the site name etc.
+        legalTerms: f!.legalTerms === data?.defaults.legalTerms ? '' : f!.legalTerms,
+        legalPrivacy: f!.legalPrivacy === data?.defaults.legalPrivacy ? '' : f!.legalPrivacy,
+        ...(bump ? { bumpLegalVersion: true } : {}),
+      }),
+    onSuccess: () => {
+      setBump(false);
+      void queryClient.invalidateQueries({ queryKey: ['admin-settings'] });
+      void queryClient.invalidateQueries({ queryKey: ['legal'] });
       void queryClient.invalidateQueries({ queryKey: ['me'] });
       toast.success('설정을 저장했어요.');
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
   if (!f || !data) return <Skeleton className="h-[480px] rounded-2xl" />;
-  const dirty = JSON.stringify(f) !== JSON.stringify(data.settings);
+  const dirty = JSON.stringify(f) !== JSON.stringify(data.settings) || bump;
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setF({ ...f, [k]: v });
   const num = (k: 'trashDays' | 'maxUploadGB' | 'shareDefaultDays' | 'loginMaxFailures' | 'loginFailWindowMinutes') => (e: React.ChangeEvent<HTMLInputElement>) => set(k, Number(e.target.value.replace(/\D/g, '')) || 0);
 
@@ -489,6 +510,47 @@ function SettingsForm() {
               </button>
             ))}
           </div>
+        </Field>
+
+        <SectionTitle icon={<FileText />} title="약관·개인정보 처리방침" />
+        <Field label="운영자" hint="처리방침의 '개인정보 보호책임자'에 들어가요. 실명이 아니어도 돼요.">
+          <div className="grid max-w-md gap-2">
+            <Input value={f.legalOperator} onChange={(e) => set('legalOperator', e.target.value)} placeholder="이름 (예: 하루)" className="h-11" />
+            <Input value={f.legalContact} onChange={(e) => set('legalContact', e.target.value)} placeholder="연락처 (이메일, 디스코드 아이디 등)" className="h-11" />
+          </div>
+        </Field>
+        <Field label="동의 받기" hint="켜면 가입할 때와, 약관이 바뀐 뒤 로그인할 때 동의해야 이용할 수 있어요. 관리자는 제외.">
+          <Switch checked={f.legalRequired} onCheckedChange={(v) => set('legalRequired', v)} />
+        </Field>
+        {(
+          [
+            ['legalTerms', '이용약관', '/terms'],
+            ['legalPrivacy', '개인정보 처리방침', '/privacy'],
+          ] as const
+        ).map(([k, label, href]) => (
+          <Field
+            key={k}
+            label={label}
+            hint="# 제목, ## 소제목, - 목록. {{site}} {{operator}} {{contact}} {{trashDays}} {{date}} 는 실제 값으로 바뀌어요."
+          >
+            <textarea
+              value={f[k] || data.defaults[k]}
+              onChange={(e) => set(k, e.target.value)}
+              rows={10}
+              className="w-full resize-y rounded-xl border border-border bg-input px-4 py-3 font-mono text-[13px] leading-relaxed outline-none focus-visible:border-primary/70 focus-visible:ring-4 focus-visible:ring-primary/15"
+            />
+            <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
+              <a href={href} target="_blank" rel="noreferrer" className="text-link hover:underline">
+                지금 공개된 내용 보기
+              </a>
+              <button type="button" className="text-muted-foreground hover:text-foreground hover:underline" onClick={() => set(k, data.defaults[k])}>
+                기본 초안으로 되돌리기
+              </button>
+            </div>
+          </Field>
+        ))}
+        <Field label="회원에게 다시 동의 받기" hint={`지금 버전 ${f.legalVersion} (${f.legalDate} 시행). 켜고 저장하면 버전이 올라가고, 회원은 다음 로그인 때 다시 동의해야 해요. 오타만 고쳤으면 끄고 저장하세요.`}>
+          <Switch checked={bump} onCheckedChange={setBump} />
         </Field>
 
         <SectionTitle icon={<Gauge />} title="속도 제한" />

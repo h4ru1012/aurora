@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { CheckCircle2, Eye, EyeOff, ShieldCheck, Ticket } from 'lucide-react';
 import { useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Logo } from '@/components/FileIcon';
 import { errorMessage } from '@/components/dialogs';
 import { Button } from '@/components/ui/button';
@@ -96,12 +96,13 @@ function LoginForm({ onSwitch }: { onSwitch: () => void }) {
 function SignupForm({ onDone, inviteOnly }: { onDone: () => void; inviteOnly?: boolean }) {
   const fieldH = 'h-11 rounded-[11px] text-[14px]';
   const [f, setF] = useState({ username: '', name: '', password: '', confirm: '', inviteCode: '' });
+  const [agree, setAgree] = useState(false);
   const [localError, setLocalError] = useState<string>();
   const [pending, setPending] = useState(false);
   const navigate = useNavigate();
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   const signup = useMutation({
-    mutationFn: () => api.post<{ user: User | null; pending: boolean }>('/api/auth/signup', f),
+    mutationFn: () => api.post<{ user: User | null; pending: boolean }>('/api/auth/signup', { ...f, agree }),
     onSuccess: (r) => {
       if (r.user) {
         queryClient.setQueryData<MeResponse>(['me'], (old) => ({ siteName: old?.siteName ?? 'Alpha', user: r.user }));
@@ -135,6 +136,7 @@ function SignupForm({ onDone, inviteOnly }: { onDone: () => void; inviteOnly?: b
         if (f.password.length < 8) return setLocalError('비밀번호는 8자 이상이어야 해요.');
         if (f.password !== f.confirm) return setLocalError('비밀번호가 서로 달라요.');
         if (inviteOnly && !f.inviteCode.trim()) return setLocalError('지금은 초대 코드가 있어야 가입할 수 있어요.');
+        if (!agree) return setLocalError('이용약관과 개인정보 처리방침에 동의해 주세요.');
         signup.mutate();
       }}
     >
@@ -162,7 +164,20 @@ function SignupForm({ onDone, inviteOnly }: { onDone: () => void; inviteOnly?: b
         </Label>
         <Input id="su-invite" placeholder={inviteOnly ? '관리자에게 받은 코드' : '관리자에게 받은 코드가 있으면 넣어 주세요.'} autoCapitalize="characters" value={f.inviteCode} onChange={set('inviteCode')} className="h-11 rounded-[11px] border-dashed font-mono uppercase tracking-wider placeholder:font-sans placeholder:normal-case placeholder:tracking-normal" />
       </div>
-      <Button type="submit" variant="primary" size="lg" className="mt-1" disabled={signup.isPending}>
+      <label className="flex cursor-pointer items-center gap-2.5 text-[13px] text-text-2">
+        <Checkbox checked={agree} onCheckedChange={(c) => setAgree(c === true)} />
+        <span>
+          <Link to="/terms" target="_blank" className="text-link hover:underline">
+            이용약관
+          </Link>
+          과{' '}
+          <Link to="/privacy" target="_blank" className="text-link hover:underline">
+            개인정보 처리방침
+          </Link>
+          에 동의해요. (필수)
+        </span>
+      </label>
+      <Button type="submit" variant="primary" size="lg" disabled={signup.isPending}>
         가입 신청
       </Button>
       {/* One line that is either the hint or the error, so nothing below moves. */}
@@ -209,6 +224,14 @@ export function LoginPage() {
             {secure && <ShieldCheck className="size-3.5 text-ok" />}
             {host}
             {secure && ' · 안전하게 연결됨'}
+            <span className="mx-1">·</span>
+            <Link to="/terms" className="hover:text-foreground hover:underline">
+              이용약관
+            </Link>
+            <span>·</span>
+            <Link to="/privacy" className="hover:text-foreground hover:underline">
+              개인정보 처리방침
+            </Link>
           </p>
         </section>
 
@@ -239,10 +262,18 @@ export function LoginPage() {
           </Tabs>
         </section>
       </div>
-      <p className="mt-6 flex items-center justify-center gap-1.5 text-xs text-muted-foreground md:hidden">
+      <p className="mt-6 flex flex-wrap items-center justify-center gap-1.5 text-xs text-muted-foreground md:hidden">
         {secure && <ShieldCheck className="size-3.5 text-ok" />}
         {host}
         {secure && ' · 안전하게 연결됨'}
+        <span>·</span>
+        <Link to="/terms" className="hover:underline">
+          이용약관
+        </Link>
+        <span>·</span>
+        <Link to="/privacy" className="hover:underline">
+          개인정보 처리방침
+        </Link>
       </p>
     </div>
   );
