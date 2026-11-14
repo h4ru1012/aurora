@@ -1,0 +1,12 @@
+# Synology: put this next to a .env.nas with PUBLIC_URL, ADMIN_USERNAME, ADMIN_PASSWORD, TRUST_PROXY.
+services:
+  alpha:
+    build: .
+    container_name: alpha
+    restart: unless-stopped
+    env_file: .env.nas
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./db:/data/db                 # database + thumbnails
+      - /volume1/files:/data/files    # the NAS folders to show (change to your shared folder)

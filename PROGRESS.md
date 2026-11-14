@@ -31,9 +31,13 @@ npm run typecheck
 - 화면 전부 완성: 공유 링크·휴지통·내 정보·방문자 화면(/s/:id)·라우터. typecheck/build 통과
 - 브라우저 확인됨: 로그인 → 내 NAS 목록, 격자 + 썸네일, 사진 미리보기(썸네일 줄, 다음 버튼)
 
+- `npm test` 7개 통과 (업로드 조각 순서 섞기, 폴더 작업·휴지통 복원, 가입 승인/초대 코드/회원 폴더 제한, 공유 링크 비번·탈출 차단, CDN 공개 범위, Range·HTML 을 텍스트로)
+- 모바일(375px) 확인: 하단 바, 격자, 회원 관리
+- Dockerfile(node 26 + ffmpeg), docker-compose.yml, .env.example
+
 ## 남은 것 (순서대로)
-3. 브라우저로 더 확인: 업로드(끌어 놓기), 새 폴더/이름 바꾸기/이동/삭제/휴지통, 공유 링크 방문, 회원 관리(가입→승인), 모바일 390px
-4. 테스트 (`test/`, node --test, vidhost 방식: 실제 서버 띄워서), Dockerfile + docker-compose(NAS: FILES_ROOT=/data/files, DATA_DIR=/data/db), GitHub Actions
+3. 브라우저로 직접 확인 못 한 것: 끌어 놓기 업로드 화면, 공유 방문자 화면, 가입→승인 화면 흐름 (API 는 테스트로 확인됨)
+4. GitHub Actions (CI + GHCR 이미지) — 저장소 만든 뒤
 5. vidhost 영상 기능(HLS 변환, 임베드) 을 CDN 쪽으로 합치기 — 나중에
 
 ## 정할 것 (사용자)
