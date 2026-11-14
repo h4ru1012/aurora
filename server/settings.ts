@@ -28,6 +28,8 @@ const defaults = {
   /** Discord webhook for activity alerts ('' = off) and which groups of events to send. */
   discordWebhook: '',
   discordEvents: ['fail', 'block', 'signup', 'write', 'share', 'admin'] as string[],
+  /** Folder size caps in GB: { "사진": 500 }. Uploads that would go over are refused (for everyone). */
+  folderQuotas: {} as Record<string, number>,
 };
 
 export const WEBHOOK_RE = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
@@ -124,6 +126,18 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
       case 'discordEvents': {
         if (!Array.isArray(v) || v.some((x) => !NOTIFY_GROUP_KEYS.includes(x as string))) throw new Error('알림 종류가 올바르지 않아요.');
         next.discordEvents = [...new Set(v as string[])];
+        break;
+      }
+      case 'folderQuotas': {
+        if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('폴더 용량 제한이 올바르지 않아요.');
+        const out: Record<string, number> = {};
+        for (const [k, n] of Object.entries(v as Record<string, unknown>)) {
+          const path = k.split('/').filter(Boolean).join('/');
+          if (!path || path.includes('..') || path.startsWith('.')) throw new Error('폴더 이름이 올바르지 않아요.');
+          if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0 || n > 1_000_000) throw new Error(`'${path}' 용량은 0보다 큰 GB 로 적어 주세요.`);
+          out[path] = n;
+        }
+        next.folderQuotas = out;
         break;
       }
       case 'shareDefaultDays': {

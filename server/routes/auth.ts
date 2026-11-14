@@ -21,6 +21,7 @@ import { audit } from '../audit.ts';
 import { BLOCKED_MESSAGE, isBlocked, recordLoginFailure } from '../blocks.ts';
 import { clientInfo } from '../audit.ts';
 import { groups } from '../groups.ts';
+import { usageOf } from '../limits.ts';
 
 export const USERNAME_RE = /^[A-Za-z0-9]{4,20}$/;
 export const MIN_PASSWORD = 8;
@@ -154,6 +155,22 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       return { ok: true };
     },
   );
+
+  app.get('/api/me/usage', { preHandler: requireUser }, async (req) => usageOf(currentUser(req)!));
+
+  /** A member's own activity log (newest first, "더 보기" with before=<id>). */
+  app.get<{ Querystring: { before?: string; limit?: string } }>('/api/me/activity', { preHandler: requireUser }, async (req) => {
+    const u = currentUser(req)!;
+    const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
+    const before = Number(req.query.before) || Number.MAX_SAFE_INTEGER;
+    const rows = db
+      .prepare(
+        `SELECT id, action, path, bytes, at, ip, country, ua, detail, user_id AS userId, ? AS username, ? AS name
+         FROM activity WHERE user_id = ? AND id < ? AND action NOT IN ('browse') ORDER BY id DESC LIMIT ?`,
+      )
+      .all(u.username, u.name, u.id, before, limit + 1) as { id: number }[];
+    return { activity: rows.slice(0, limit), more: rows.length > limit };
+  });
 
   app.post<{ Body: { name?: unknown } }>('/api/me/profile', { preHandler: requireUser }, async (req, reply) => {
     const u = currentUser(req)!;

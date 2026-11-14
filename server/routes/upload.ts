@@ -10,6 +10,7 @@ import { moveFs } from '../ops.ts';
 import { fail, randomId } from '../util.ts';
 import { handleFsError, invalidateUsage } from './fs.ts';
 import { audit } from '../audit.ts';
+import { assertUploadAllowed, forgetFolderSizes } from '../limits.ts';
 
 const WRITE_BUFFER = 1024 * 1024;
 const UPLOADS = internalPath('uploads');
@@ -137,7 +138,8 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
     fs.rmSync(statePath(s.id), { force: true });
     states.delete(s.id);
     const rel = dirRel ? `${dirRel}/${name}` : name;
-    setOwner(rel, s.userId);
+    setOwner(rel, s.userId, s.size);
+    forgetFolderSizes();
     audit(req, 'upload', { userId: s.userId, path: rel, bytes: s.size });
     invalidateUsage();
     return statEntry(rel, name);
@@ -168,6 +170,7 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
       if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0) throw new PathError(400, '파일 크기가 올바르지 않아요.');
       if (size > config.maxUploadSize) throw new PathError(413, '파일이 너무 커요.');
       assertCan(currentUser(req)!, dirRel, 'upload');
+      assertUploadAllowed(currentUser(req)!, dirRel, size as number);
       const dirAbs = absPath(dirRel);
       if (!fs.statSync(dirAbs).isDirectory()) throw new PathError(400, '올릴 곳이 폴더가 아니에요.');
       const disk = fs.statfsSync(config.filesRoot);

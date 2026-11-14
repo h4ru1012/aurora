@@ -28,6 +28,8 @@ export interface User {
   created_at: number;
   last_seen_at: number | null;
   invite_code: string | null;
+  download_daily: number | null;
+  upload_quota: number | null;
 }
 
 export interface Invite {
@@ -148,11 +150,15 @@ function addColumn(table: string, column: string, type: string): void {
 }
 addColumn('users', 'invite_code', 'TEXT');
 addColumn('invites', 'groups', "TEXT NOT NULL DEFAULT '[]'");
+// Limits per member (NULL = no limit): bytes per day to download, total bytes they may have uploaded.
+addColumn('users', 'download_daily', 'INTEGER');
+addColumn('users', 'upload_quota', 'INTEGER');
 // Per-folder permissions (older rows get the old behaviour: look + download).
 addColumn('user_folders', 'perms', `TEXT NOT NULL DEFAULT '${JSON.stringify(['list', 'open', 'download', 'zip'])}'`);
 addColumn('user_folders', 'own_only', 'INTEGER NOT NULL DEFAULT 0');
 // Who uploaded / created what (for "edit and delete only your own files").
 db.exec(`CREATE TABLE IF NOT EXISTS file_owners (path TEXT PRIMARY KEY, user_id INTEGER NOT NULL, at INTEGER NOT NULL)`);
+addColumn('file_owners', 'size', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('invite_uses', 'outcome', 'TEXT'); // 'rejected' | 'deleted' once the account is gone
 // Audit log: where and from what device.
 addColumn('activity', 'ip', 'TEXT');

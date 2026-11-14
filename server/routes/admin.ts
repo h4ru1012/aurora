@@ -68,13 +68,13 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
 
   app.get('/api/admin/users', async () => ({ users: users.all().map(publicUser) }));
 
-  app.patch<{ Params: { id: string }; Body: { role?: unknown; status?: unknown; name?: unknown; folders?: unknown; password?: unknown; groups?: unknown } }>(
+  app.patch<{ Params: { id: string }; Body: { role?: unknown; status?: unknown; name?: unknown; folders?: unknown; password?: unknown; groups?: unknown; downloadDailyGB?: unknown; uploadQuotaGB?: unknown } }>(
     '/api/admin/users/:id',
     async (req, reply) => {
       const me = currentUser(req)!;
       const target = users.byId(Number(req.params.id));
       if (!target) return fail(reply, 404, '회원을 찾을 수 없어요.');
-      const { role, status, name, folders, password, groups: groupIds } = req.body ?? {};
+      const { role, status, name, folders, password, groups: groupIds, downloadDailyGB, uploadQuotaGB } = req.body ?? {};
       const isSelf = target.id === me.id;
       const who = `${target.name} (@${target.username})`;
       const log = (action: string, detail: string) => audit(req, action, { detail: `${who} · ${detail}` });
@@ -98,6 +98,20 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         if (!n) return fail(reply, 400, '이름을 입력해 주세요.');
         db.prepare('UPDATE users SET name = ? WHERE id = ?').run(n, target.id);
         if (n !== target.name) log('member-edit', `이름 → ${n}`);
+      }
+      // Limits in GB; null / 0 = no limit.
+      const gb = (v: unknown) => (v === null || v === 0 || v === '' ? null : typeof v === 'number' && v > 0 && v <= 1_000_000 ? Math.round(v * 1024 ** 3) : undefined);
+      if (downloadDailyGB !== undefined) {
+        const b = gb(downloadDailyGB);
+        if (b === undefined) return fail(reply, 400, '하루 다운로드 제한은 GB 숫자로 적어 주세요.');
+        db.prepare('UPDATE users SET download_daily = ? WHERE id = ?').run(b, target.id);
+        log('member-limits', `하루 다운로드 ${b ? `${downloadDailyGB} GB` : '제한 없음'}`);
+      }
+      if (uploadQuotaGB !== undefined) {
+        const b = gb(uploadQuotaGB);
+        if (b === undefined) return fail(reply, 400, '업로드 할당량은 GB 숫자로 적어 주세요.');
+        db.prepare('UPDATE users SET upload_quota = ? WHERE id = ?').run(b, target.id);
+        log('member-limits', `업로드 할당량 ${b ? `${uploadQuotaGB} GB` : '제한 없음'}`);
       }
       if (groupIds !== undefined) {
         const ids = Array.isArray(groupIds) ? groupIds.filter((x): x is number => Number.isInteger(x)) : [];
@@ -252,7 +266,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       read: ['browse', 'view', 'download', 'zip', 'search'],
       write: ['upload', 'upload-cancel', 'mkdir', 'rename', 'move', 'delete', 'restore', 'purge'],
       share: ['share', 'share-edit', 'share-delete', 'share-view', 'share-download', 'share-zip', 'share-unlock', 'share-unlock-fail', 'browse-share'],
-      admin: ['member-approve', 'member-reject', 'member-role', 'member-status', 'member-edit', 'member-folders', 'member-password', 'member-delete', 'member-groups', 'group-create', 'group-edit', 'group-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'setup'],
+      admin: ['member-approve', 'member-reject', 'member-role', 'member-status', 'member-edit', 'member-folders', 'member-password', 'member-delete', 'member-groups', 'member-limits', 'group-create', 'group-edit', 'group-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'setup'],
       fail: ['login-fail', 'share-unlock-fail'],
     };
     const k = kinds[req.query.kind ?? ''];
