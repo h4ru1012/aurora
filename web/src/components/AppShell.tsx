@@ -164,7 +164,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </DropdownMenu>
       )}
       <nav className="grid gap-1">
-        <NavItem to="/files" icon={<HardDrive />} label="내 NAS" />
+        <NavItem to="/files" icon={<HardDrive />} label="스토리지" />
         <NavItem to="/recent" icon={<Clock />} label="최근 파일" />
         {hasAnywhere(user, 'share') && <NavItem to="/shares" icon={<Link2 />} label="공유 링크" />}
         {isAdmin && <NavItem to="/trash" icon={<Trash2 />} label="휴지통" />}

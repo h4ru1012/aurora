@@ -31,7 +31,7 @@ function SubfolderPicker({ open, onClose, onPick, taken }: { open: boolean; onCl
         </DialogHeader>
         <div className="flex min-w-0 flex-wrap items-center gap-1 text-sm">
           <button className="rounded-md px-1.5 py-0.5 text-text-2 hover:bg-hover" onClick={() => setDir('')}>
-            내 NAS
+            스토리지
           </button>
           {crumbs.map((c, i) => (
             <span key={i} className="flex items-center gap-1">

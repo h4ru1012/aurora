@@ -9,7 +9,7 @@ const defaults = {
   siteName: config.siteName,
   signupOpen: true,
   /** Big title on the login page; a line break splits it on wide screens. */
-  loginTitle: '내 NAS,\n어디서든.',
+  loginTitle: '내 스토리지,\n어디서든.',
   /** Shown on the login page (empty = nothing). */
   loginNotice: '',
   trashDays: config.trashDays,
