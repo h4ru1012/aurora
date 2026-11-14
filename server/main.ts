@@ -12,6 +12,8 @@ import { authRoutes } from './routes/auth.ts';
 import { cdnRoutes } from './routes/cdn.ts';
 import { fsRoutes } from './routes/fs.ts';
 import { shareRoutes } from './routes/share.ts';
+import { systemRoutes } from './routes/system.ts';
+import './settings.ts';
 import { purgeStaleUploads, uploadRoutes } from './routes/upload.ts';
 import { sendStatus } from './util.ts';
 
@@ -64,6 +66,7 @@ export async function buildApp() {
   await app.register(uploadRoutes);
   await app.register(shareRoutes);
   await app.register(cdnRoutes);
+  await app.register(systemRoutes);
 
   app.get('/healthz', async () => ({ ok: true }));
   // The static plugin answers "/" (a folder) with 403; the app decides where to go.

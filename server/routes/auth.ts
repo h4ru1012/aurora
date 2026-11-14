@@ -13,6 +13,7 @@ import {
   verifyPassword,
 } from '../auth.ts';
 import { config } from '../config.ts';
+import { getSettings } from '../settings.ts';
 import { db, type Invite } from '../db.ts';
 import { fail } from '../util.ts';
 
@@ -29,7 +30,14 @@ export function validPassword(p: unknown): p is string {
 export async function authRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/me', async (req) => {
     const u = currentUser(req);
-    return { user: u ? publicUser(u) : null, siteName: config.siteName };
+    const s = getSettings();
+    return {
+      user: u ? publicUser(u) : null,
+      siteName: config.siteName,
+      signupOpen: s.signupOpen,
+      loginNotice: s.loginNotice,
+      shareDefaultDays: s.shareDefaultDays,
+    };
   });
 
   app.post<{ Body: { username?: unknown; password?: unknown; remember?: unknown } }>(
@@ -82,6 +90,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
           return fail(reply, 400, '초대 코드가 맞지 않거나 이미 쓰였어요.');
         }
       }
+      if (!invite && !getSettings().signupOpen) return fail(reply, 403, '지금은 초대 코드가 있어야 가입할 수 있어요.');
       if (users.byUsername(username)) return fail(reply, 409, '이미 쓰고 있는 아이디예요.');
 
       const status = invite ? 'active' : 'pending';
