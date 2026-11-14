@@ -39,6 +39,11 @@ function RequireUser({ admin, children }: { admin?: boolean; children: ReactNode
   return <AppShell>{children}</AppShell>;
 }
 
+/** The 관리 page used to live at /manage. */
+function OldManageRoute() {
+  return <Navigate to={`/admin${useLocation().search}`} replace />;
+}
+
 function LoginRoute() {
   const { data, isLoading } = useMe();
   if (isLoading) return <Loading />;
@@ -61,8 +66,8 @@ export function App() {
       <Route path="/me" element={<RequireUser><MePage /></RequireUser>} />
       <Route path="/shares" element={<RequireUser><SharesPage /></RequireUser>} />
       <Route path="/trash" element={<RequireUser admin><TrashPage /></RequireUser>} />
-      <Route path="/manage" element={<RequireUser admin><ManagePage /></RequireUser>} />
-      <Route path="/admin" element={<Navigate to="/manage?tab=members" replace />} />
+      <Route path="/admin" element={<RequireUser admin><ManagePage /></RequireUser>} />
+      <Route path="/manage" element={<OldManageRoute />} />
       <Route path="*" element={<Navigate to="/files" replace />} />
     </Routes>
   );
