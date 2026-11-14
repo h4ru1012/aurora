@@ -85,6 +85,7 @@ interface Settings {
   blockWholeSite: boolean;
   discordWebhook: string;
   discordEvents: string[];
+  folderQuotas: Record<string, number>;
 }
 
 interface SessionRow {
@@ -356,6 +357,35 @@ function minutesInWords(m: number) {
   return d >= 365 ? `약 ${(d / 365).toFixed(d % 365 < 2 ? 0 : 1)}년 (${Math.round(d)}일)` : `${d.toFixed(d % 1 ? 1 : 0)}일`;
 }
 
+function FolderQuotas({ value, onChange }: { value: Record<string, number>; onChange: (v: Record<string, number>) => void }) {
+  const { data } = useQuery({ queryKey: ['admin-folders'], queryFn: () => api.get<{ folders: string[] }>('/api/admin/folders') });
+  const folders = [...new Set([...(data?.folders ?? []), ...Object.keys(value)])];
+  if (!folders.length) return <p className="text-sm text-muted-foreground">폴더가 없어요.</p>;
+  return (
+    <div className="grid max-w-md gap-1.5">
+      {folders.map((name) => (
+        <label key={name} className="flex items-center gap-3 rounded-lg px-1 py-0.5">
+          <span className="min-w-0 flex-1 truncate text-sm text-text-2">{name}</span>
+          <Input
+            inputMode="decimal"
+            placeholder="제한 없음"
+            value={value[name] ?? ''}
+            onChange={(e) => {
+              const v = e.target.value.replace(/[^\d.]/g, '');
+              const next = { ...value };
+              if (!v || Number(v) <= 0) delete next[name];
+              else next[name] = Number(v);
+              onChange(next);
+            }}
+            className="h-10 w-32 text-right"
+          />
+          <span className="w-6 text-sm text-muted-foreground">GB</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
 function SectionTitle({ icon, title }: { icon: ReactNode; title: string }) {
   return (
     <h3 className="flex items-center gap-2 pb-1 pt-6 text-sm font-semibold text-text-2 [&_svg]:size-4 [&_svg]:text-link">
@@ -455,6 +485,11 @@ function SettingsForm() {
               </button>
             ))}
           </div>
+        </Field>
+
+        <SectionTitle icon={<HardDrive />} title="폴더 용량 제한" />
+        <Field label="폴더별 최대 용량" hint="이 크기를 넘게 올리려 하면 막아요. 관리자도 똑같이 적용돼요. 비우면 제한 없음.">
+          <FolderQuotas value={f.folderQuotas} onChange={(v) => set('folderQuotas', v)} />
         </Field>
 
         <SectionTitle icon={<ShieldAlert />} title="보안" />

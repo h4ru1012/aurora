@@ -8,11 +8,12 @@ import { FileIcon } from '@/components/FileIcon';
 import { ConfirmDialog, copyText, errorMessage } from '@/components/dialogs';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/input';
-import { Badge, EmptyState, Skeleton } from '@/components/ui/misc';
-import { api, type Share, type TrashItem, type User } from '@/lib/api';
+import { Badge, EmptyState, Progress, Skeleton } from '@/components/ui/misc';
+import { api, type Share, type TrashItem, type Usage, type User } from '@/lib/api';
 import { queryClient, refreshFiles, usePageTitle, useUser, type MeResponse } from '@/lib/query';
 import { formatBytes, formatDate, relativeTime } from '@/lib/utils';
 import { permSummary } from '@/lib/perms';
+import { ActivityLog } from '@/components/ActivityLog';
 
 function PageHead({ title, sub, children }: { title: string; sub: string; children?: React.ReactNode }) {
   usePageTitle(title);
@@ -161,9 +162,26 @@ export function TrashPage() {
   );
 }
 
+function UsageBar({ label, used, limit, note }: { label: string; used: number; limit: number | null; note?: string }) {
+  const pct = limit ? Math.min(100, (used / limit) * 100) : 0;
+  return (
+    <div className="grid gap-1.5">
+      <div className="flex items-baseline justify-between gap-3 text-sm">
+        <span className="text-text-2">{label}</span>
+        <span className="tabular text-xs text-muted-foreground">
+          {formatBytes(used)} {limit ? `/ ${formatBytes(limit)}` : '· 제한 없음'}
+        </span>
+      </div>
+      {limit ? <Progress value={pct} tone={pct >= 90 ? 'danger' : 'primary'} /> : null}
+      {note && <p className="text-[11px] text-muted-foreground">{note}</p>}
+    </div>
+  );
+}
+
 export function MePage() {
   const user = useUser();
   const navigate = useNavigate();
+  const usage = useQuery({ queryKey: ['me-usage'], queryFn: () => api.get<Usage>('/api/me/usage'), refetchInterval: 60_000 });
   const [name, setName] = useState(user.name);
   const [pw, setPw] = useState({ current: '', next: '', confirm: '' });
   const saveName = useMutation({
@@ -214,11 +232,23 @@ export function MePage() {
               </Button>
             </div>
           </form>
+          {!!user.groups?.length && (
+            <div className="grid gap-2">
+              <span className="text-[13px] font-medium text-text-2">내 그룹</span>
+              <div className="flex flex-wrap gap-1.5">
+                {user.groups.map((g) => (
+                  <Badge key={g.id} tone="violet">
+                    {g.name}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+          )}
           {user.role !== 'admin' && (
             <div className="grid gap-2">
               <span className="text-[13px] font-medium text-text-2">내 폴더 권한</span>
               <div className="flex flex-wrap gap-1.5">
-                {user.folders?.length ? user.folders.map((f) => <Badge key={f.path}>{f.path} · {permSummary(f)}</Badge>) : <span className="text-sm text-muted-foreground">아직 없어요.</span>}
+                {(user.grants ?? user.folders)?.length ? (user.grants ?? user.folders)!.map((f) => <Badge key={f.path}>{f.path} · {permSummary(f)}</Badge>) : <span className="text-sm text-muted-foreground">아직 없어요.</span>}
               </div>
             </div>
           )}
@@ -246,6 +276,17 @@ export function MePage() {
           </form>
         </section>
       </div>
+      {user.role !== 'admin' && usage.data && (
+        <section className="glass mt-4 grid gap-4 rounded-2xl p-5">
+          <h2 className="font-semibold">사용량</h2>
+          <UsageBar label="오늘 내려받은 양" used={usage.data.downloadToday} limit={usage.data.downloadLimit} note="내려받기와 zip 합계예요. 한국 시간 자정에 다시 채워져요." />
+          <UsageBar label="내가 올린 파일" used={usage.data.uploaded} limit={usage.data.uploadQuota} />
+        </section>
+      )}
+      <section className="mt-4 grid gap-3">
+        <h2 className="font-semibold">내 활동 기록</h2>
+        <ActivityLog mine />
+      </section>
     </Page>
   );
 }

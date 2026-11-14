@@ -428,3 +428,20 @@ test('limits: daily download amount, member upload quota, folder size cap; usage
   assert.ok(mine.length && mine.every((r) => r.userId === id));
   assert.ok(mine.some((r) => r.action === 'download') && mine.some((r) => r.action === 'upload'));
 });
+
+test("a deleted member's id is never given to a new member (no inherited log or files)", async () => {
+  const signup = (u: string) =>
+    fetch(base + '/api/auth/signup', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: base, 'x-forwarded-for': '192.0.2.77' }, // its own IP (signup limit)
+      body: JSON.stringify({ username: u, name: u, password: 'reuse-pass1' }),
+    });
+  await signup('reuse1');
+  const first = (await admin.req('GET', '/api/admin/users')).json.users.find((x: { username: string }) => x.username === 'reuse1');
+  await admin.req('DELETE', `/api/admin/users/${first.id}`);
+  await signup('reuse2');
+  const second = (await admin.req('GET', '/api/admin/users')).json.users.find((x: { username: string }) => x.username === 'reuse2');
+  assert.ok(second.id > first.id);
+  const log = (await admin.req('GET', `/api/admin/activity?user=${first.id}`)).json.activity as { name: string }[];
+  assert.ok(log.length && log.every((r) => r.name === '(삭제된 회원)'));
+});

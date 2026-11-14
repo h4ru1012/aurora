@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { config } from './config.ts';
-import { db, DEFAULT_PERMS, PERMS, type Grant, type Perm, type User } from './db.ts';
+import { db, DEFAULT_PERMS, nextUserId, PERMS, type Grant, type Perm, type User } from './db.ts';
 import { sha256 } from './util.ts';
 import { clientInfo, userAgent } from './audit.ts';
 import { bumpGrants, effectiveGrants, groups } from './groups.ts';
@@ -77,8 +77,8 @@ export function ensureAdmin(log: { info: (m: string) => void; warn: (m: string) 
     return; // the setup wizard (/setup) creates it
   }
   db.prepare(
-    "INSERT INTO users (username, name, password_hash, role, status, created_at) VALUES (?, ?, ?, 'admin', 'active', ?)",
-  ).run(config.adminUsername, config.adminUsername, hashPassword(config.adminPassword), Date.now());
+    "INSERT INTO users (id, username, name, password_hash, role, status, created_at) VALUES (?, ?, ?, ?, 'admin', 'active', ?)",
+  ).run(nextUserId(), config.adminUsername, config.adminUsername, hashPassword(config.adminPassword), Date.now());
   log.info(`[alpha] 관리자 계정을 만들었어요: ${config.adminUsername}`);
 }
 
