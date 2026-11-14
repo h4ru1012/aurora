@@ -16,6 +16,7 @@ export interface MeResponse {
   user: User | null;
   siteName: string;
   signupOpen?: boolean;
+  emailRequired?: boolean;
   loginTitle?: string;
   setupRequired?: boolean;
   loginNotice?: string;

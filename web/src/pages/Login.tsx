@@ -8,9 +8,10 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input, Label } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { api, type User } from '@/lib/api';
+import { api, ApiError, type User } from '@/lib/api';
 import { queryClient, useMe, usePageTitle, type MeResponse } from '@/lib/query';
 import { cn } from '@/lib/utils';
+import { CodeStep } from '@/components/EmailCode';
 
 function PasswordInput(props: React.ComponentProps<typeof Input>) {
   const [show, setShow] = useState(false);
@@ -53,17 +54,41 @@ function SwitchLine({ question, action, onClick }: { question: string; action: s
 function LoginForm({ onSwitch }: { onSwitch: () => void }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [codeFor, setCodeFor] = useState<string | null | undefined>(undefined);
   const [remember, setRemember] = useState(true);
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const login = useMutation({
     mutationFn: () => api.post<{ user: User }>('/api/auth/login', { username, password, remember }),
+    onError: (err) => {
+      // Signed up but never typed the code: show the code step right here.
+      if (err instanceof ApiError && err.data.emailUnverified) setCodeFor((err.data.email as string | null) ?? null);
+    },
     onSuccess: ({ user }) => {
       queryClient.setQueryData<MeResponse>(['me'], (old) => ({ siteName: old?.siteName ?? 'Alpha', user }));
       const next = params.get('next');
       navigate(next && next.startsWith('/') && !next.startsWith('//') ? next : '/files', { replace: true });
     },
   });
+  if (codeFor !== undefined) {
+    return (
+      <div className="grid h-full content-center gap-3">
+        <CodeStep
+          email={codeFor}
+          onVerify={async (code) => {
+            await api.post('/api/auth/verify', { username, code });
+            setCodeFor(undefined);
+            login.mutate();
+          }}
+          onResend={() => api.post('/api/auth/resend', { username, password })}
+        />
+        <button type="button" className="text-xs text-muted-foreground hover:underline" onClick={() => (setCodeFor(undefined), login.reset())}>
+          돌아가기
+        </button>
+      </div>
+    );
+  }
+
   return (
     <form
       className="flex h-full flex-col gap-4"
@@ -93,18 +118,20 @@ function LoginForm({ onSwitch }: { onSwitch: () => void }) {
   );
 }
 
-function SignupForm({ onDone, inviteOnly }: { onDone: () => void; inviteOnly?: boolean }) {
+function SignupForm({ onDone, inviteOnly, emailRequired }: { onDone: () => void; inviteOnly?: boolean; emailRequired?: boolean }) {
   const fieldH = 'h-11 rounded-[11px] text-[14px]';
-  const [f, setF] = useState({ username: '', name: '', password: '', confirm: '', inviteCode: '' });
+  const [f, setF] = useState({ username: '', name: '', password: '', confirm: '', inviteCode: '', email: '' });
+  const [codeFor, setCodeFor] = useState<string | null>(null);
   const [agree, setAgree] = useState(false);
   const [localError, setLocalError] = useState<string>();
   const [pending, setPending] = useState(false);
   const navigate = useNavigate();
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   const signup = useMutation({
-    mutationFn: () => api.post<{ user: User | null; pending: boolean }>('/api/auth/signup', { ...f, agree }),
+    mutationFn: () => api.post<{ user: User | null; pending: boolean; emailSent?: boolean; email?: string | null }>('/api/auth/signup', { ...f, agree }),
     onSuccess: (r) => {
-      if (r.user) {
+      if (r.emailSent) setCodeFor(r.email ?? f.email);
+      else if (r.user) {
         queryClient.setQueryData<MeResponse>(['me'], (old) => ({ siteName: old?.siteName ?? 'Alpha', user: r.user }));
         navigate('/files', { replace: true });
       } else setPending(true);
@@ -113,11 +140,26 @@ function SignupForm({ onDone, inviteOnly }: { onDone: () => void; inviteOnly?: b
 
   const err = localError ?? (signup.error ? errorMessage(signup.error) : undefined);
 
+  if (codeFor && !pending) {
+    return (
+      <div className="grid h-full content-center">
+        <CodeStep
+          email={codeFor}
+          onVerify={async (code) => {
+            await api.post('/api/auth/verify', { username: f.username, code });
+            setPending(true);
+          }}
+          onResend={() => api.post('/api/auth/resend', { username: f.username, password: f.password })}
+        />
+      </div>
+    );
+  }
+
   if (pending) {
     return (
       <div className="grid h-full content-center justify-items-center gap-4 text-center">
         <CheckCircle2 className="size-12 text-ok" />
-        <div className="text-lg font-bold">가입 신청을 보냈어요.</div>
+        <div className="text-lg font-bold">{codeFor ? '이메일 인증까지 끝났어요.' : '가입 신청을 보냈어요.'}</div>
         <p className="max-w-[300px] text-sm leading-relaxed text-muted-foreground">관리자가 승인하면 알림 없이 바로 로그인돼요. 조금 뒤에 다시 들어와 주세요.</p>
         <Button variant="glass" onClick={onDone}>
           로그인 화면으로
@@ -136,6 +178,7 @@ function SignupForm({ onDone, inviteOnly }: { onDone: () => void; inviteOnly?: b
         if (f.password.length < 8) return setLocalError('비밀번호는 8자 이상이어야 해요.');
         if (f.password !== f.confirm) return setLocalError('비밀번호가 서로 달라요.');
         if (inviteOnly && !f.inviteCode.trim()) return setLocalError('지금은 초대 코드가 있어야 가입할 수 있어요.');
+        if (emailRequired && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.trim())) return setLocalError('이메일 주소를 확인해 주세요.');
         if (!agree) return setLocalError('이용약관과 개인정보 처리방침에 동의해 주세요.');
         signup.mutate();
       }}
@@ -144,6 +187,12 @@ function SignupForm({ onDone, inviteOnly }: { onDone: () => void; inviteOnly?: b
         <Label htmlFor="su-id">아이디</Label>
         <Input id="su-id" placeholder="영문 숫자 4~20자" autoComplete="username" autoCapitalize="none" value={f.username} onChange={set('username')} required className={fieldH} />
       </div>
+      {emailRequired && (
+        <div className="grid gap-1.5">
+          <Label htmlFor="su-email">이메일</Label>
+          <Input id="su-email" type="email" placeholder="인증 코드를 받을 주소" autoComplete="email" value={f.email} onChange={set('email')} required className={fieldH} />
+        </div>
+      )}
       <div className="grid gap-1.5">
         <Label htmlFor="su-name">이름</Label>
         <Input id="su-name" placeholder="관리자가 알아볼 수 있는 이름" autoComplete="name" value={f.name} onChange={set('name')} required className={fieldH} />
@@ -246,7 +295,7 @@ export function LoginPage() {
               {(
                 [
                   ['login', <LoginForm key="l" onSwitch={() => setTab('signup')} />],
-                  ['signup', <SignupForm key="s" inviteOnly={data?.signupOpen === false} onDone={() => setTab('login')} />],
+                  ['signup', <SignupForm key="s" inviteOnly={data?.signupOpen === false} emailRequired={data?.emailRequired} onDone={() => setTab('login')} />],
                 ] as const
               ).map(([value, form]) => (
                 <TabsContent

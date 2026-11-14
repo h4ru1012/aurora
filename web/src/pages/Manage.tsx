@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
+  Mail,
   FileText,
   Bell,
   Send,
@@ -37,7 +38,7 @@ import { Switch } from '@/components/ui/switch';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api } from '@/lib/api';
-import { queryClient, usePageTitle } from '@/lib/query';
+import { queryClient, usePageTitle, useUser } from '@/lib/query';
 import { cn, formatBytes, formatDate, relativeTime } from '@/lib/utils';
 import { ActivityLog } from '@/components/ActivityLog';
 import { countryName, describeUA, isLanIp } from '@/lib/ua';
@@ -98,6 +99,7 @@ interface Settings {
   legalDate: string;
   legalVersion: number;
   legalRequired: boolean;
+  emailVerification: boolean;
 }
 
 interface SessionRow {
@@ -398,6 +400,52 @@ function FolderQuotas({ value, onChange }: { value: Record<string, number>; onCh
   );
 }
 
+function MailSettings({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+  const me = useUser();
+  const { data: mail } = useQuery({ queryKey: ['admin-mail'], queryFn: () => api.get<{ configured: boolean; host: string | null; port: number; from: string | null }>('/api/admin/mail') });
+  const [to, setTo] = useState(me.email ?? '');
+  const [busy, setBusy] = useState(false);
+  return (
+    <>
+      <Field label="메일 서버" hint="NAS 컨테이너 환경 변수(SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM)로 정해요. 비밀번호를 화면에 두지 않으려고요.">
+        {mail?.configured ? (
+          <div className="grid gap-2 text-sm">
+            <span className="text-text-2">
+              {mail.host}:{mail.port} · 보내는 주소 {mail.from}
+            </span>
+            <div className="flex max-w-md gap-2">
+              <Input type="email" value={to} onChange={(e) => setTo(e.target.value)} placeholder="받을 주소" className="h-10" />
+              <Button
+                type="button"
+                variant="glass"
+                disabled={busy || !to.includes('@')}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    const r = await api.post<{ ok: boolean; message: string }>('/api/admin/mail/test', { to });
+                    (r.ok ? toast.success : toast.error)(r.message);
+                  } catch (e) {
+                    toast.error(errorMessage(e));
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                <Send /> 테스트 메일
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm text-warn-soft">아직 설정되지 않았어요. 설정하기 전에는 이메일 인증을 켤 수 없어요.</p>
+        )}
+      </Field>
+      <Field label="가입할 때 이메일 인증" hint="켜면 새 회원은 메일로 받은 8자리 코드를 넣어야 승인 대기에 올라가요. 이메일이 없는 기존 회원은 다음 로그인 때 등록해요. 관리자는 제외.">
+        <Switch checked={value} disabled={!mail?.configured} onCheckedChange={onChange} />
+      </Field>
+    </>
+  );
+}
+
 function SectionTitle({ icon, title }: { icon: ReactNode; title: string }) {
   return (
     <h3 className="flex items-center gap-2 pb-1 pt-6 text-sm font-semibold text-text-2 [&_svg]:size-4 [&_svg]:text-link">
@@ -511,6 +559,9 @@ function SettingsForm() {
             ))}
           </div>
         </Field>
+
+        <SectionTitle icon={<Mail />} title="이메일 인증" />
+        <MailSettings value={f.emailVerification} onChange={(v) => set('emailVerification', v)} />
 
         <SectionTitle icon={<FileText />} title="약관·개인정보 처리방침" />
         <Field label="운영자" hint="처리방침의 '개인정보 보호책임자'에 들어가요. 실명이 아니어도 돼요.">

@@ -15,6 +15,7 @@ import { formatBytes, formatDate, relativeTime } from '@/lib/utils';
 import { permSummary } from '@/lib/perms';
 import { ActivityLog } from '@/components/ActivityLog';
 import { WithdrawDialog } from '@/components/Legal';
+import { CodeStep } from '@/components/EmailCode';
 
 function PageHead({ title, sub, children }: { title: string; sub: string; children?: React.ReactNode }) {
   usePageTitle(title);
@@ -163,6 +164,77 @@ export function TrashPage() {
   );
 }
 
+function EmailRow() {
+  const user = useUser();
+  const [editing, setEditing] = useState(false);
+  const [email, setEmail] = useState('');
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const send = useMutation({
+    mutationFn: (to: string) => api.post<{ email?: string; sent: boolean }>('/api/me/email', { email: to }),
+    onSuccess: (r, to) => {
+      if (r.sent) setSentTo(r.email ?? to);
+      else {
+        toast.success('이메일을 저장했어요.');
+        setEditing(false);
+        void queryClient.invalidateQueries({ queryKey: ['me'] });
+      }
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const reset = () => {
+    setEditing(false);
+    setSentTo(null);
+    setEmail('');
+  };
+  return (
+    <div className="grid gap-2">
+      <span className="text-[13px] font-medium text-text-2">이메일</span>
+      {sentTo ? (
+        <div className="rounded-xl border border-border p-4">
+          <CodeStep
+            compact
+            email={sentTo}
+            onVerify={async (code) => {
+              const r = await api.post<{ user: User }>('/api/me/email/verify', { code });
+              queryClient.setQueryData<MeResponse>(['me'], (old) => (old ? { ...old, user: r.user } : old));
+              toast.success('이메일을 바꿨어요.');
+              reset();
+            }}
+            onResend={() => api.post('/api/me/email', { email: sentTo })}
+          />
+          <button type="button" className="mt-2 w-full text-xs text-muted-foreground hover:underline" onClick={reset}>
+            취소
+          </button>
+        </div>
+      ) : editing ? (
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send.mutate(email.trim());
+          }}
+        >
+          <Input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="새 이메일" className="h-11" autoFocus />
+          <Button type="submit" variant="glass" disabled={!email.includes('@') || send.isPending}>
+            코드 받기
+          </Button>
+          <Button type="button" variant="ghost" onClick={reset}>
+            취소
+          </Button>
+        </form>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className={user.email ? 'text-text-2' : 'text-muted-foreground'}>{user.email ?? '등록 안 함'}</span>
+          {user.email && (user.emailVerified ? <Badge tone="ok">인증됨</Badge> : <Badge tone="warn">인증 전</Badge>)}
+          <Button variant="ghost" size="sm" onClick={() => (setEditing(true), setEmail(user.email ?? ''))}>
+            {user.email ? '바꾸기' : '등록하기'}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function UsageBar({ label, used, limit, note }: { label: string; used: number; limit: number | null; note?: string }) {
   const pct = limit ? Math.min(100, (used / limit) * 100) : 0;
   return (
@@ -234,6 +306,7 @@ export function MePage() {
               </Button>
             </div>
           </form>
+          <EmailRow />
           {!!user.groups?.length && (
             <div className="grid gap-2">
               <span className="text-[13px] font-medium text-text-2">내 그룹</span>
