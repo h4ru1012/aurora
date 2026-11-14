@@ -192,3 +192,22 @@ export interface TrashItem {
   deleted_by: number | null;
   deleted_at: number;
 }
+
+/**
+ * A new member id that was never used before. SQLite would hand a deleted member's id to the next
+ * signup, and then that person would inherit the old member's activity log and file ownership.
+ */
+db.exec('CREATE TABLE IF NOT EXISTS id_seq (name TEXT PRIMARY KEY, value INTEGER NOT NULL)');
+export function nextUserId(): number {
+  const used = (sql: string) => (db.prepare(sql).get() as { n: number | null }).n ?? 0;
+  const last = Math.max(
+    (db.prepare("SELECT value FROM id_seq WHERE name = 'users'").get() as { value: number } | undefined)?.value ?? 0,
+    used('SELECT MAX(id) AS n FROM users'),
+    used('SELECT MAX(user_id) AS n FROM activity'),
+    used('SELECT MAX(user_id) AS n FROM invite_uses'),
+    used('SELECT MAX(user_id) AS n FROM file_owners'),
+  );
+  const id = last + 1;
+  db.prepare("INSERT INTO id_seq (name, value) VALUES ('users', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value").run(id);
+  return id;
+}

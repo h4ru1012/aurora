@@ -560,6 +560,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
 }
 
 function Crumbs({ rel }: { rel: string }) {
+  const user = useUser();
   const parts = rel ? rel.split('/') : [];
   return (
     <nav aria-label="경로" className="flex min-w-0 flex-wrap items-center gap-1 text-[13px] text-muted-foreground">
@@ -569,9 +570,13 @@ function Crumbs({ rel }: { rel: string }) {
       {parts.slice(0, -1).map((p, i) => (
         <span key={i} className="flex min-w-0 items-center gap-1">
           <ChevronRight className="size-3.5 shrink-0" />
-          <Link to={`/files/${encodePath(parts.slice(0, i + 1).join('/'))}`} className="max-w-[180px] truncate rounded-md px-1 py-0.5 hover:bg-hover hover:text-foreground">
-            {p}
-          </Link>
+          {capsAt(user, parts.slice(0, i + 1).join('/')).list ? (
+            <Link to={`/files/${encodePath(parts.slice(0, i + 1).join('/'))}`} className="max-w-[180px] truncate rounded-md px-1 py-0.5 hover:bg-hover hover:text-foreground">
+              {p}
+            </Link>
+          ) : (
+            <span className="max-w-[180px] truncate px-1 py-0.5">{p}</span>
+          )}
         </span>
       ))}
     </nav>

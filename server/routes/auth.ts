@@ -15,7 +15,7 @@ import {
 import { config } from '../config.ts';
 import { getSettings } from '../settings.ts';
 import { needsSetup } from './setup.ts';
-import { db, DEFAULT_PERMS, type Invite } from '../db.ts';
+import { db, DEFAULT_PERMS, nextUserId, type Invite } from '../db.ts';
 import { fail } from '../util.ts';
 import { audit } from '../audit.ts';
 import { BLOCKED_MESSAGE, isBlocked, recordLoginFailure } from '../blocks.ts';
@@ -116,8 +116,8 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       let id: number;
       try {
         const res = db
-          .prepare("INSERT INTO users (username, name, password_hash, role, status, created_at, invite_code) VALUES (?, ?, ?, 'user', 'pending', ?, ?)")
-          .run(username, displayName, hashPassword(password), Date.now(), invite?.code ?? null);
+          .prepare("INSERT INTO users (id, username, name, password_hash, role, status, created_at, invite_code) VALUES (?, ?, ?, ?, 'user', 'pending', ?, ?)")
+          .run(nextUserId(), username, displayName, hashPassword(password), Date.now(), invite?.code ?? null);
         id = Number(res.lastInsertRowid);
         if (invite) {
           db.prepare('UPDATE invites SET uses = uses + 1 WHERE code = ?').run(invite.code);

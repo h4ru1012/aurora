@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import { createSession, hashPassword, publicUser, users } from '../auth.ts';
 import { config } from '../config.ts';
-import { db } from '../db.ts';
+import { db, nextUserId } from '../db.ts';
 import { absPath, cleanName } from '../files.ts';
 import { updateSettings } from '../settings.ts';
 import { fail } from '../util.ts';
@@ -110,8 +110,8 @@ export async function setupRoutes(app: FastifyInstance): Promise<void> {
     } else {
       id = Number(
         db
-          .prepare("INSERT INTO users (username, name, password_hash, role, status, created_at) VALUES (?, ?, ?, 'admin', 'active', ?)")
-          .run(username, name, hashPassword(b.password), Date.now()).lastInsertRowid,
+          .prepare("INSERT INTO users (id, username, name, password_hash, role, status, created_at) VALUES (?, ?, ?, ?, 'admin', 'active', ?)")
+          .run(nextUserId(), username, name, hashPassword(b.password), Date.now()).lastInsertRowid,
       );
     }
     setupDone = true;

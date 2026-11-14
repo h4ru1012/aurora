@@ -203,7 +203,8 @@ function Row({ r }: { r: ActivityRow }) {
   );
 }
 
-export function ActivityLog() {
+/** The whole site's log (관리), or with `mine` just the logged-in member's own (내 정보). */
+export function ActivityLog({ mine = false }: { mine?: boolean } = {}) {
   const [kind, setKind] = useState('');
   const [user, setUser] = useState('');
   const [qInput, setQInput] = useState('');
@@ -213,9 +214,9 @@ export function ActivityLog() {
     return () => clearTimeout(t);
   }, [qInput]);
 
-  const { data: users } = useQuery({ queryKey: ['admin-users'], queryFn: () => api.get<{ users: User[] }>('/api/admin/users') });
+  const { data: users } = useQuery({ queryKey: ['admin-users'], queryFn: () => api.get<{ users: User[] }>('/api/admin/users'), enabled: !mine });
   const log = useInfiniteQuery({
-    queryKey: ['admin-activity', kind, user, q],
+    queryKey: ['admin-activity', mine, kind, user, q],
     initialPageParam: 0,
     queryFn: ({ pageParam }) => {
       const p = new URLSearchParams({ limit: '100' });
@@ -223,7 +224,7 @@ export function ActivityLog() {
       if (kind) p.set('kind', kind);
       if (user) p.set('user', user);
       if (q) p.set('q', q);
-      return api.get<{ activity: ActivityRow[]; more: boolean }>(`/api/admin/activity?${p}`);
+      return api.get<{ activity: ActivityRow[]; more: boolean }>(mine ? `/api/me/activity?${p}` : `/api/admin/activity?${p}`);
     },
     getNextPageParam: (last) => (last.more ? last.activity[last.activity.length - 1]?.id : undefined),
     refetchInterval: 30_000,
@@ -240,6 +241,7 @@ export function ActivityLog() {
 
   return (
     <div className="grid gap-3">
+      {!mine && (
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap gap-1 rounded-xl border border-border bg-white/[0.03] p-1">
           {KINDS.map((k) => (
@@ -283,6 +285,7 @@ export function ActivityLog() {
         </label>
         {log.isFetching && !log.isFetchingNextPage && <Spinner className="size-4" />}
       </div>
+      )}
 
       {log.isLoading ? (
         <Skeleton className="h-80 rounded-2xl" />
