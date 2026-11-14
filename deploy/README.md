@@ -17,8 +17,9 @@ services:
     container_name: alpha
     restart: unless-stopped
     env_file: .env
-    ports:
-      - "3100:3000"
+    network_mode: host
+    environment:
+      PORT: "3100"
     volumes:
       - ./db:/data/db
       - /volume2/ftp:/data/files
@@ -54,6 +55,8 @@ cd /volume1/docker/alpha && sudo docker compose pull && sudo docker compose up -
 ```
 
 ## 알아 둘 것
+
+- `network_mode: host` 는 꼭 필요해요. 브리지(`ports:`)로 켜면 Synology Docker 가 방문자 주소를 `172.x.0.1` 로 바꿔서 활동 기록 IP 가 다 같아지고, 로그인 실패 제한이 모두에게 걸려요.
 
 - `/volume2/ftp` 안에 `.alpha` 폴더가 생겨요 (휴지통, 올리는 중인 파일). 화면에는 안 보여요.
 - 웹에서 올린 파일은 컨테이너(root) 소유로 만들어져요. DSM 공유 폴더 권한(ACL)은 상속되니 보통은 문제없어요.

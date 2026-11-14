@@ -8,8 +8,11 @@ services:
     container_name: alpha
     restart: unless-stopped
     env_file: .env
-    ports:
-      - "3100:3000"                 # vidhost 가 3000 을 쓰고 있어서 3100
+    # NAS 네트워크에 바로 붙여요. 브리지(ports:) 방식이면 Synology Docker 가 방문자 주소를
+    # 172.x.0.1 로 바꿔 버려서, 진짜 IP 기록과 로그인 실패 제한이 제대로 안 돼요.
+    network_mode: host
+    environment:
+      PORT: "3100"                  # vidhost 가 3000 을 쓰고 있어서 3100
     volumes:
       - ./db:/data/db               # 데이터베이스, 썸네일
       - /volume2/ftp:/data/files    # Alpha 가 보여 주는 NAS 공유 폴더
