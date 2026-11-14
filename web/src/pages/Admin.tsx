@@ -35,7 +35,7 @@ import { Input, Label } from '@/components/ui/input';
 import { Badge, EmptyState, Skeleton } from '@/components/ui/misc';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, type Invite, type User } from '@/lib/api';
-import { queryClient, useUser } from '@/lib/query';
+import { queryClient, useUser, usePageTitle } from '@/lib/query';
 import { cn, formatBytes, formatDate, relativeTime } from '@/lib/utils';
 
 interface Stats {
@@ -355,9 +355,7 @@ export function AdminPage() {
   const [pwOf, setPwOf] = useState<User | null>(null);
   const [confirm, setConfirm] = useState<{ title: string; description?: string; label: string; run: () => Promise<unknown> } | null>(null);
 
-  useEffect(() => {
-    document.title = '회원 관리 · Alpha';
-  }, []);
+  usePageTitle('회원 관리');
 
   const pending = data?.users.filter((u) => u.status === 'pending') ?? [];
   const members = data?.users.filter((u) => u.status !== 'pending') ?? [];

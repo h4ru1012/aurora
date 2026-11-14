@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Copy, Link2, Lock, LogOut, RotateCcw, Trash2, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Avatar } from '@/components/AppShell';
@@ -10,13 +10,11 @@ import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/input';
 import { Badge, EmptyState, Skeleton } from '@/components/ui/misc';
 import { api, type Share, type TrashItem, type User } from '@/lib/api';
-import { queryClient, refreshFiles, useUser, type MeResponse } from '@/lib/query';
+import { queryClient, refreshFiles, usePageTitle, useUser, type MeResponse } from '@/lib/query';
 import { formatBytes, formatDate, relativeTime } from '@/lib/utils';
 
 function PageHead({ title, sub, children }: { title: string; sub: string; children?: React.ReactNode }) {
-  useEffect(() => {
-    document.title = `${title} · Alpha`;
-  }, [title]);
+  usePageTitle(title);
   return (
     <section className="mb-6 flex flex-wrap items-end gap-4">
       <div className="min-w-0 flex-1">

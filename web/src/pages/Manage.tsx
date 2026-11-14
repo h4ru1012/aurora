@@ -32,7 +32,7 @@ import { Badge, Progress, Skeleton } from '@/components/ui/misc';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api } from '@/lib/api';
-import { queryClient } from '@/lib/query';
+import { queryClient, usePageTitle } from '@/lib/query';
 import { cn, formatBytes, formatDate, relativeTime } from '@/lib/utils';
 
 interface System {
@@ -67,6 +67,7 @@ interface Settings {
   siteName: string;
   signupOpen: boolean;
   loginNotice: string;
+  loginTitle: string;
   trashDays: number;
   cdnEnabled: boolean;
   cdnFolder: string;
@@ -352,7 +353,16 @@ function SettingsForm() {
         <Field label="사이트 이름" hint="로고 옆, 브라우저 탭, zip 파일 이름에 쓰여요.">
           <Input value={f.siteName} onChange={(e) => set('siteName', e.target.value)} className="h-11 max-w-sm" />
         </Field>
-        <Field label="로그인 화면 안내" hint="로그인 화면 왼쪽에 보여 줄 짧은 글. 비우면 기본 문구가 나와요.">
+        <Field label="로그인 화면 제목" hint="로그인 화면 왼쪽의 큰 글씨. 줄을 바꾸면 넓은 화면에서 그대로 줄이 바뀌어요.">
+          <textarea
+            value={f.loginTitle}
+            onChange={(e) => set('loginTitle', e.target.value)}
+            rows={2}
+            maxLength={60}
+            className="w-full max-w-sm resize-none rounded-xl border border-border bg-input px-4 py-3 text-[15px] font-semibold outline-none focus-visible:border-primary/70 focus-visible:ring-4 focus-visible:ring-primary/15"
+          />
+        </Field>
+        <Field label="로그인 화면 안내" hint="제목 아래 작은 글씨. 비우면 기본 문구가 나와요.">
           <textarea
             value={f.loginNotice}
             onChange={(e) => set('loginNotice', e.target.value)}
@@ -479,9 +489,7 @@ function Sessions() {
 }
 
 export function ManagePage() {
-  useEffect(() => {
-    document.title = '관리 · Alpha';
-  }, []);
+  usePageTitle('관리');
   return (
     <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8">
       <section className="mb-6 flex flex-wrap items-end gap-4">

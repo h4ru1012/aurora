@@ -36,7 +36,7 @@ import { EmptyState, Skeleton } from '@/components/ui/misc';
 import { Tooltip } from '@/components/ui/tooltip';
 import { api, downloadZip, startDownload, urls, type Entry, type MediaInfo } from '@/lib/api';
 import { PREVIEWABLE } from '@/lib/kind';
-import { queryClient, refreshFiles, useUser } from '@/lib/query';
+import { queryClient, refreshFiles, useUser, usePageTitle } from '@/lib/query';
 import { filesFromDrop, uploads } from '@/lib/upload';
 import { cn, encodePath, formatBytes, parentOf, relativeTime } from '@/lib/utils';
 
@@ -566,9 +566,7 @@ export function FilesPage() {
   });
   const user = useUser();
   const title = rel ? rel.split('/').pop() : '내 NAS';
-  useEffect(() => {
-    document.title = `${title} · Alpha`;
-  }, [title]);
+  usePageTitle(title);
   return (
     <FileBrowser
       key={rel}
@@ -592,6 +590,7 @@ export function SearchPage() {
   const [params] = useSearchParams();
   const q = params.get('q') ?? '';
   const user = useUser();
+  usePageTitle(`“${q}” 검색`);
   const { data, isLoading } = useQuery({
     queryKey: ['search', q],
     queryFn: () => api.get<{ entries: Entry[] }>(`/api/fs/search?q=${encodeURIComponent(q)}`),
@@ -613,6 +612,7 @@ export function SearchPage() {
 
 export function RecentPage() {
   const user = useUser();
+  usePageTitle('최근 파일');
   const location = useLocation();
   const { data, isLoading } = useQuery({ queryKey: ['recent'], queryFn: () => api.get<{ entries: Entry[] }>('/api/fs/recent?limit=60') });
   return (

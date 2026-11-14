@@ -38,6 +38,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       siteName: config.siteName,
       signupOpen: s.signupOpen,
       loginNotice: s.loginNotice,
+      loginTitle: s.loginTitle,
       shareDefaultDays: s.shareDefaultDays,
     };
   });

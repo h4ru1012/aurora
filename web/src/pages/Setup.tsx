@@ -10,7 +10,7 @@ import { Input, Label } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/misc';
 import { Switch } from '@/components/ui/switch';
 import { api, type User } from '@/lib/api';
-import { queryClient } from '@/lib/query';
+import { queryClient, usePageTitle } from '@/lib/query';
 import { cn } from '@/lib/utils';
 
 interface SetupInfo {
@@ -47,6 +47,7 @@ export function SetupPage() {
   const navigate = useNavigate();
   const { data: info, isLoading } = useQuery({ queryKey: ['setup'], queryFn: () => api.get<SetupInfo>('/api/setup') });
   const [step, setStep] = useState(0);
+  usePageTitle('설치 마법사');
   const [error, setError] = useState<string>();
   const [f, setF] = useState({
     siteName: '',
