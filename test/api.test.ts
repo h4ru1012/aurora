@@ -63,6 +63,9 @@ before(async () => {
   }
   const r = await admin.req('POST', '/api/auth/login', { username: 'boss', password: 'boss-password' });
   assert.equal(r.status, 200);
+  // With a mail server e-mail verification is always on; its own test turns it back on.
+  assert.equal((await fetch(base + '/api/me').then((x) => x.json())).emailRequired, true);
+  assert.equal((await admin.req('PATCH', '/api/admin/settings', { emailVerification: false })).status, 200);
 });
 
 after(async () => {

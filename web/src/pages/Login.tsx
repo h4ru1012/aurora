@@ -191,6 +191,7 @@ function SignupForm({ onDone, inviteOnly, emailRequired }: { onDone: () => void;
         <div className="grid gap-1.5">
           <Label htmlFor="su-email">이메일</Label>
           <Input id="su-email" type="email" placeholder="인증 코드를 받을 주소" autoComplete="email" value={f.email} onChange={set('email')} required className={fieldH} />
+          <p className="text-xs text-muted-foreground">이 주소로 인증 코드를 보내요. 안 오면 스팸함도 확인해 주세요.</p>
         </div>
       )}
       <div className="grid gap-1.5">

@@ -38,7 +38,7 @@ import { Switch } from '@/components/ui/switch';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api } from '@/lib/api';
-import { queryClient, usePageTitle, useUser } from '@/lib/query';
+import { queryClient, useMe, usePageTitle, useUser } from '@/lib/query';
 import { cn, formatBytes, formatDate, relativeTime } from '@/lib/utils';
 import { ActivityLog } from '@/components/ActivityLog';
 import { countryName, describeUA, isLanIp } from '@/lib/ua';
@@ -400,8 +400,9 @@ function FolderQuotas({ value, onChange }: { value: Record<string, number>; onCh
   );
 }
 
-function MailSettings({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+function MailSettings() {
   const me = useUser();
+  const required = !!useMe().data?.emailRequired;
   const { data: mail } = useQuery({ queryKey: ['admin-mail'], queryFn: () => api.get<{ configured: boolean; host: string | null; port: number; from: string | null }>('/api/admin/mail') });
   const [to, setTo] = useState(me.email ?? '');
   const [busy, setBusy] = useState(false);
@@ -436,11 +437,11 @@ function MailSettings({ value, onChange }: { value: boolean; onChange: (v: boole
             </div>
           </div>
         ) : (
-          <p className="text-sm text-warn-soft">아직 설정되지 않았어요. 설정하기 전에는 이메일 인증을 켤 수 없어요.</p>
+          <p className="text-sm text-warn-soft">아직 설정되지 않았어요. 설정하면 이메일 인증이 저절로 켜져요.</p>
         )}
       </Field>
-      <Field label="가입할 때 이메일 인증" hint="켜면 새 회원은 메일로 받은 8자리 코드를 넣어야 승인 대기에 올라가요. 이메일이 없는 기존 회원은 다음 로그인 때 등록해요. 관리자는 제외.">
-        <Switch checked={value} disabled={!mail?.configured} onCheckedChange={onChange} />
+      <Field label="가입할 때 이메일 인증" hint="메일 서버가 연결돼 있으면 항상 켜져요. 새 회원은 메일로 받은 8자리 코드를 넣어야 승인 대기에 올라가요. 이메일이 없는 기존 회원은 다음 로그인 때 등록해요. 관리자는 제외.">
+        <p className={cn('text-sm', required ? 'text-ok-soft' : 'text-muted-foreground')}>{required ? '켜져 있어요.' : '꺼져 있어요. 메일 서버를 연결하면 켜져요.'}</p>
       </Field>
     </>
   );
@@ -561,7 +562,7 @@ function SettingsForm() {
         </Field>
 
         <SectionTitle icon={<Mail />} title="이메일 인증" />
-        <MailSettings value={f.emailVerification} onChange={(v) => set('emailVerification', v)} />
+        <MailSettings />
 
         <SectionTitle icon={<FileText />} title="약관·개인정보 처리방침" />
         <Field label="운영자" hint="처리방침의 '개인정보 보호책임자'에 들어가요. 실명이 아니어도 돼요.">

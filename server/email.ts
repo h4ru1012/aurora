@@ -26,8 +26,14 @@ const MAX_TRIES = 5;
 export const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 export const cleanEmail = (v: unknown) => (typeof v === 'string' ? v.trim().toLowerCase() : '');
 
-/** Verification is on (and possible: the mail server is set up). */
-export const emailRequired = () => getSettings().emailVerification && mailInfo().configured;
+/**
+ * Verification is on whenever a mail server is connected: there is no switch to forget.
+ * Only capture mode (tests, local trials) can turn it off with the `emailVerification` setting.
+ */
+export const emailRequired = () => {
+  const mail = mailInfo();
+  return mail.configured && (!mail.capture || getSettings().emailVerification);
+};
 
 /** A member who must still add / confirm an e-mail before using the site (admins exempt). */
 export const needsEmail = (u: User) => emailRequired() && u.role !== 'admin' && u.status === 'active' && !u.email_verified_at;

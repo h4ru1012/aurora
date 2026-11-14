@@ -45,8 +45,11 @@ const defaults = {
   legalVersion: 1,
   /** Members must agree (at signup, and again after a new version) before using the site. */
   legalRequired: true,
-  /** New members confirm their e-mail before the admin can approve them; members without one add it at login. */
-  emailVerification: false,
+  /**
+   * New members confirm their e-mail before the admin can approve them; members without one add it at login.
+   * Always on with a real mail server; this value only counts in mail capture mode (see emailRequired).
+   */
+  emailVerification: true,
 };
 
 export const WEBHOOK_RE = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
