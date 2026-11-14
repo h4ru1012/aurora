@@ -67,12 +67,12 @@ export async function buildApp() {
 
   app.get('/healthz', async () => ({ ok: true }));
 
-  const hasWeb = fs.existsSync(path.join(config.webDist, 'index.html'));
-  if (hasWeb) {
+  // Files are looked up per request, so a rebuild (new hashed names) works without a restart.
+  fs.mkdirSync(config.webDist, { recursive: true });
+  {
     await app.register(fastifyStatic, {
       root: config.webDist,
       prefix: '/',
-      wildcard: false,
       index: false,
       setHeaders(res, filePath) {
         // Vite puts a content hash in every asset name.
@@ -80,13 +80,24 @@ export async function buildApp() {
       },
     });
   }
-  const indexHtml = hasWeb ? fs.readFileSync(path.join(config.webDist, 'index.html'), 'utf8') : null;
+  const indexPath = path.join(config.webDist, 'index.html');
+  let indexCache: { mtime: number; html: string } | null = null;
+  const indexHtml = (): string | null => {
+    try {
+      const mtime = fs.statSync(indexPath).mtimeMs;
+      if (indexCache?.mtime !== mtime) indexCache = { mtime, html: fs.readFileSync(indexPath, 'utf8') };
+      return indexCache.html;
+    } catch {
+      return null;
+    }
+  };
 
   app.setNotFoundHandler((req, reply) => {
     if (req.url.startsWith('/api/')) return reply.code(404).send({ error: '없는 주소예요.' });
-    if (req.method === 'GET' && indexHtml && !req.url.startsWith('/c/') && !/\.[a-z0-9]{2,5}(\?|$)/i.test(req.url)) {
+    const html = req.method === 'GET' && !req.url.startsWith('/c/') && !/\.[a-z0-9]{2,5}(\?|$)/i.test(req.url) ? indexHtml() : null;
+    if (html) {
       // Client-side routes (/files/..., /admin, /s/<id>) all load the app.
-      return reply.type('text/html; charset=utf-8').header('cache-control', 'no-cache').send(indexHtml);
+      return reply.type('text/html; charset=utf-8').header('cache-control', 'no-cache').send(html);
     }
     return sendStatus(reply, 404);
   });
