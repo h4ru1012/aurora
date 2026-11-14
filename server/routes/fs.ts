@@ -8,6 +8,11 @@ import {
   absPath,
   allowedRoots,
   assertAccess,
+  assertCan,
+  assertChange,
+  ownedSet,
+  permsAt,
+  setOwner,
   cleanName,
   cleanRel,
   kindOf,
@@ -140,9 +145,19 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
     try {
       const rel = cleanRel(req.query.path);
       const u = user(req);
-      const entries = listDir(u, rel).map((e) => ({ ...e, cdn: e.kind === 'folder' ? null : cdnLink(e.path) }));
+      const here = permsAt(u, rel);
+      const list = listDir(u, rel);
+      // "Own files only": tell the UI which entries are theirs, so it only offers what will work.
+      const mine = here.ownOnly ? ownedSet(u.id, list.map((e) => e.path)) : null;
+      const entries = list.map((e) => ({
+        ...e,
+        cdn: e.kind === 'folder' ? null : cdnLink(e.path),
+        ...(mine ? { mine: mine.has(e.path) } : {}),
+        // A member's top level lists the granted folders, each with its own permissions.
+        ...(rel === '' && u.role !== 'admin' ? { perms: permsAt(u, e.path).perms, ownOnly: permsAt(u, e.path).ownOnly } : {}),
+      }));
       auditBrowse(req, rel);
-      return { path: rel, entries, canWrite: u.role === 'admin', cdn: cdnLink(`${rel}/x`) !== null || rel === config.cdnFolder };
+      return { path: rel, entries, perms: here.perms, ownOnly: here.ownOnly, cdn: cdnLink(`${rel}/x`) !== null || rel === config.cdnFolder };
     } catch (err) {
       return handleFsError(reply, err);
     }
@@ -164,9 +179,9 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
     try {
       const rel = cleanRel(req.query.path);
       const u = user(req);
-      assertAccess(u, rel);
       if (!rel) throw new PathError(400, '파일을 골라 주세요.');
       const download = req.query.dl === '1';
+      assertCan(u, rel, download ? 'download' : 'open');
       return sendFile(req, reply, absPath(rel), {
         download,
         // Opening (preview/play) and downloading are both logged, once per start (not per video seek).
@@ -180,7 +195,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Querystring: { path?: string; size?: string } }>('/api/fs/thumb', { preHandler: requireUser }, async (req, reply) => {
     try {
       const rel = cleanRel(req.query.path);
-      assertAccess(user(req), rel);
+      assertCan(user(req), rel, 'open');
       const want = Number(req.query.size) || 240;
       const size = THUMB_SIZES.find((s) => s >= want) ?? THUMB_SIZES[THUMB_SIZES.length - 1];
       const out = await thumbnail(absPath(rel), size);
@@ -195,7 +210,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Querystring: { path?: string } }>('/api/fs/info', { preHandler: requireUser }, async (req, reply) => {
     try {
       const rel = cleanRel(req.query.path);
-      assertAccess(user(req), rel);
+      assertCan(user(req), rel, 'open');
       const entry = statEntry(rel, rel.split('/').pop() ?? '');
       if (!entry) throw new PathError(404, '파일이나 폴더를 찾을 수 없어요.');
       const media = entry.kind === 'folder' ? {} : await mediaInfo(absPath(rel));
@@ -220,6 +235,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const u = user(req);
       const rels = relsFrom(req.body?.paths, u);
       if (rels.includes('')) throw new PathError(400, '최상위 전체는 묶을 수 없어요.');
+      for (const r of rels) assertCan(u, r, 'zip');
       for (const r of rels) fs.statSync(absPath(r)); // 404 now rather than a broken zip later
       const base = rels.length === 1 ? rels[0].split('/').pop()! : typeof req.body?.name === 'string' && req.body.name.trim() ? req.body.name.trim() : `${config.siteName}-${new Date().toISOString().slice(0, 10)}`;
       const token = randomId(24);
@@ -251,12 +267,14 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
 
   // ------------------------------------------------------------ writing (admins)
 
-  app.post<{ Body: { path?: unknown; name?: unknown } }>('/api/fs/mkdir', { preHandler: requireAdmin }, async (req, reply) => {
+  app.post<{ Body: { path?: unknown; name?: unknown } }>('/api/fs/mkdir', { preHandler: requireUser }, async (req, reply) => {
     try {
       const parent = cleanRel(req.body?.path);
       const name = cleanName(req.body?.name);
       const rel = parent ? `${parent}/${name}` : name;
+      assertCan(user(req), parent, 'edit');
       fs.mkdirSync(absPath(rel));
+      setOwner(rel, user(req).id);
       audit(req, 'mkdir', { path: rel });
       return reply.code(201).send({ entry: statEntry(rel, name) });
     } catch (err) {
@@ -264,10 +282,11 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.post<{ Body: { path?: unknown; name?: unknown } }>('/api/fs/rename', { preHandler: requireAdmin }, async (req, reply) => {
+  app.post<{ Body: { path?: unknown; name?: unknown } }>('/api/fs/rename', { preHandler: requireUser }, async (req, reply) => {
     try {
       const rel = cleanRel(req.body?.path);
       if (!rel) throw new PathError(400, '최상위는 이름을 바꿀 수 없어요.');
+      assertChange(user(req), rel, 'edit');
       const name = cleanName(req.body?.name);
       const parent = rel.split('/').slice(0, -1).join('/');
       const nextRel = parent ? `${parent}/${name}` : name;
@@ -285,11 +304,13 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.post<{ Body: { paths?: unknown; to?: unknown } }>('/api/fs/move', { preHandler: requireAdmin }, async (req, reply) => {
+  app.post<{ Body: { paths?: unknown; to?: unknown } }>('/api/fs/move', { preHandler: requireUser }, async (req, reply) => {
     try {
       const u = user(req);
       const rels = relsFrom(req.body?.paths, u);
       const dest = cleanRel(req.body?.to);
+      for (const r of rels) assertChange(u, r, 'edit');
+      assertCan(u, dest, 'edit');
       const moved = moveInto(rels, dest);
       for (let i = 0; i < rels.length; i++) if (rels[i] !== moved[i]) rewriteRefs(rels[i], moved[i]);
       for (let i = 0; i < rels.length; i++) audit(req, 'move', { path: moved[i], detail: `원래 위치: /${rels[i]}` });
@@ -299,10 +320,11 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.post<{ Body: { paths?: unknown } }>('/api/fs/delete', { preHandler: requireAdmin }, async (req, reply) => {
+  app.post<{ Body: { paths?: unknown } }>('/api/fs/delete', { preHandler: requireUser }, async (req, reply) => {
     try {
       const u = user(req);
       const rels = relsFrom(req.body?.paths, u);
+      for (const r of rels) assertChange(u, r, 'delete');
       const n = trashItems(rels, u.id);
       for (const r of rels) audit(req, 'delete', { path: r });
       invalidateUsage();
@@ -385,7 +407,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
 /** Keeps member permissions, favorites and share links pointing at a renamed/moved item. */
 function rewriteRefs(from: string, to: string): void {
   const like = `${from.replace(/[\\%_]/g, '\\$&')}/%`;
-  for (const table of ['user_folders', 'favorites', 'shares']) {
+  for (const table of ['user_folders', 'favorites', 'shares', 'file_owners']) {
     db.prepare(`UPDATE OR IGNORE ${table} SET path = ? || substr(path, ?) WHERE path = ? OR path LIKE ? ESCAPE '\\'`).run(
       to, from.length + 1, from, like,
     );

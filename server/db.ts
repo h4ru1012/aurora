@@ -4,6 +4,18 @@ import { DatabaseSync } from 'node:sqlite';
 import { config } from './config.ts';
 
 export type Role = 'admin' | 'user';
+
+/** What a member may do inside one folder (admins may do everything everywhere). */
+export const PERMS = ['list', 'open', 'download', 'zip', 'upload', 'edit', 'delete', 'share'] as const;
+export type Perm = (typeof PERMS)[number];
+/** One folder a member was given, with what they may do there. ownOnly: edit/delete only their own files. */
+export interface Grant {
+  path: string;
+  perms: Perm[];
+  ownOnly: boolean;
+}
+/** What members got before permissions were split up (and what invite codes give). */
+export const DEFAULT_PERMS: Perm[] = ['list', 'open', 'download', 'zip'];
 export type UserStatus = 'pending' | 'active' | 'disabled';
 
 export interface User {
@@ -133,6 +145,11 @@ function addColumn(table: string, column: string, type: string): void {
   if (!cols.some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
 }
 addColumn('users', 'invite_code', 'TEXT');
+// Per-folder permissions (older rows get the old behaviour: look + download).
+addColumn('user_folders', 'perms', `TEXT NOT NULL DEFAULT '${JSON.stringify(['list', 'open', 'download', 'zip'])}'`);
+addColumn('user_folders', 'own_only', 'INTEGER NOT NULL DEFAULT 0');
+// Who uploaded / created what (for "edit and delete only your own files").
+db.exec(`CREATE TABLE IF NOT EXISTS file_owners (path TEXT PRIMARY KEY, user_id INTEGER NOT NULL, at INTEGER NOT NULL)`);
 addColumn('invite_uses', 'outcome', 'TEXT'); // 'rejected' | 'deleted' once the account is gone
 // Audit log: where and from what device.
 addColumn('activity', 'ip', 'TEXT');

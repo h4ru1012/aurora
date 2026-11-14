@@ -15,7 +15,7 @@ import {
 import { config } from '../config.ts';
 import { getSettings } from '../settings.ts';
 import { needsSetup } from './setup.ts';
-import { db, type Invite } from '../db.ts';
+import { db, DEFAULT_PERMS, type Invite } from '../db.ts';
 import { fail } from '../util.ts';
 import { audit } from '../audit.ts';
 import { BLOCKED_MESSAGE, isBlocked, recordLoginFailure } from '../blocks.ts';
@@ -122,7 +122,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
           db.prepare('INSERT INTO invite_uses (code, user_id, username, name, used_at) VALUES (?, ?, ?, ?, ?)').run(
             invite.code, id, username, displayName, Date.now(),
           );
-          users.setFolders(id, JSON.parse(invite.folders) as string[]);
+          users.setFolders(id, (JSON.parse(invite.folders) as string[]).map((path) => ({ path, perms: [...DEFAULT_PERMS], ownOnly: false })));
         }
         db.exec('COMMIT');
       } catch (err) {

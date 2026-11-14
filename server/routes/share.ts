@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { burnPasswordCheck, currentUser, FailureLimiter, hashPassword, requireAdmin, verifyPassword } from '../auth.ts';
+import { burnPasswordCheck, currentUser, FailureLimiter, hashPassword, requireUser, verifyPassword } from '../auth.ts';
 import { config } from '../config.ts';
 import { db, type Share } from '../db.ts';
-import { absPath, cleanRel, kindOf, listPath, PathError, statEntry } from '../files.ts';
+import { absPath, assertCan, cleanRel, kindOf, listPath, PathError, statEntry } from '../files.ts';
 import { makeZip } from '../ops.ts';
 import { sendFile } from '../serve.ts';
 import { mediaInfo, thumbnail, THUMB_SIZES } from '../thumbs.ts';
@@ -34,6 +34,12 @@ function publicShare(s: Share) {
 const getShare = (id: string) =>
   ID_RE.test(id) ? (db.prepare('SELECT * FROM shares WHERE id = ?').get(id) as Share | undefined) : undefined;
 
+/** Admins manage every link; members only the ones they made. */
+const mayManage = (req: FastifyRequest, s: Share) => {
+  const u = currentUser(req);
+  return !!u && (u.role === 'admin' || s.created_by === u.id);
+};
+
 const alive = (s: Share | undefined): s is Share => !!s && (!s.expires_at || s.expires_at > Date.now());
 
 /** The cookie proves the visitor typed the password (bound to the current password hash). */
@@ -58,15 +64,22 @@ function innerRel(s: Share, sub: unknown): string {
 export async function shareRoutes(app: FastifyInstance): Promise<void> {
   // ------------------------------------------------------------- admins
 
-  app.get('/api/shares', { preHandler: requireAdmin }, async () => {
-    const rows = db.prepare('SELECT * FROM shares ORDER BY created_at DESC').all() as unknown as Share[];
+  // Admins see every link; members see (and manage) the links they made.
+  app.get('/api/shares', { preHandler: requireUser }, async (req) => {
+    const me = currentUser(req)!;
+    const rows = (
+      me.role === 'admin'
+        ? db.prepare('SELECT * FROM shares ORDER BY created_at DESC').all()
+        : db.prepare('SELECT * FROM shares WHERE created_by = ? ORDER BY created_at DESC').all(me.id)
+    ) as unknown as Share[];
     return { shares: rows.map(publicShare) };
   });
 
-  app.post<{ Body: { path?: unknown; days?: unknown; password?: unknown } }>('/api/shares', { preHandler: requireAdmin }, async (req, reply) => {
+  app.post<{ Body: { path?: unknown; days?: unknown; password?: unknown } }>('/api/shares', { preHandler: requireUser }, async (req, reply) => {
     try {
       const rel = cleanRel(req.body?.path);
       if (!rel) throw new PathError(400, '최상위 전체는 공유할 수 없어요.');
+      assertCan(currentUser(req)!, rel, 'share');
       const st = fs.statSync(absPath(rel));
       const days = req.body?.days;
       const d = typeof days === 'number' && days > 0 ? Math.min(days, 3650) : null;
@@ -84,9 +97,9 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.patch<{ Params: { id: string }; Body: { days?: unknown; password?: unknown } }>('/api/shares/:id', { preHandler: requireAdmin }, async (req, reply) => {
+  app.patch<{ Params: { id: string }; Body: { days?: unknown; password?: unknown } }>('/api/shares/:id', { preHandler: requireUser }, async (req, reply) => {
     const s = getShare(req.params.id);
-    if (!s) return fail(reply, 404, '공유 링크를 찾을 수 없어요.');
+    if (!s || !mayManage(req, s)) return fail(reply, 404, '공유 링크를 찾을 수 없어요.');
     const { days, password } = req.body ?? {};
     if (days !== undefined) {
       const d = typeof days === 'number' && days > 0 ? Math.min(days, 3650) : null;
@@ -101,8 +114,9 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
     return { share: publicShare(getShare(s.id)!) };
   });
 
-  app.delete<{ Params: { id: string } }>('/api/shares/:id', { preHandler: requireAdmin }, async (req) => {
+  app.delete<{ Params: { id: string } }>('/api/shares/:id', { preHandler: requireUser }, async (req, reply) => {
     const gone = getShare(req.params.id);
+    if (gone && !mayManage(req, gone)) return fail(reply, 404, '공유 링크를 찾을 수 없어요.');
     db.prepare('DELETE FROM shares WHERE id = ?').run(req.params.id);
     if (gone) audit(req, 'share-delete', { path: gone.path, detail: `/s/${gone.id}` });
     return { ok: true };
