@@ -1,0 +1,58 @@
+import type { ReactNode } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { AppShell } from '@/components/AppShell';
+import { Spinner } from '@/components/ui/misc';
+import { useMe } from '@/lib/query';
+import { AdminPage } from '@/pages/Admin';
+import { FilesPage, RecentPage, SearchPage } from '@/pages/Files';
+import { LoginPage } from '@/pages/Login';
+import { MePage, SharesPage, TrashPage } from '@/pages/Other';
+import { ShareViewPage } from '@/pages/ShareView';
+
+function Loading() {
+  return (
+    <div className="grid min-h-dvh place-items-center">
+      <Spinner />
+    </div>
+  );
+}
+
+function RequireUser({ admin, children }: { admin?: boolean; children: ReactNode }) {
+  const { data, isLoading, error } = useMe();
+  const location = useLocation();
+  if (isLoading) return <Loading />;
+  if (error) {
+    return (
+      <div className="grid min-h-dvh place-items-center px-6 text-center text-sm text-muted-foreground">
+        서버에 연결할 수 없어요. 잠시 후 새로고침해 주세요.
+      </div>
+    );
+  }
+  if (!data?.user) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
+  if (admin && data.user.role !== 'admin') return <Navigate to="/files" replace />;
+  return <AppShell>{children}</AppShell>;
+}
+
+function LoginRoute() {
+  const { data, isLoading } = useMe();
+  if (isLoading) return <Loading />;
+  if (data?.user) return <Navigate to="/files" replace />;
+  return <LoginPage />;
+}
+
+export function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginRoute />} />
+      <Route path="/s/:id" element={<ShareViewPage />} />
+      <Route path="/files/*" element={<RequireUser><FilesPage /></RequireUser>} />
+      <Route path="/search" element={<RequireUser><SearchPage /></RequireUser>} />
+      <Route path="/recent" element={<RequireUser><RecentPage /></RequireUser>} />
+      <Route path="/me" element={<RequireUser><MePage /></RequireUser>} />
+      <Route path="/shares" element={<RequireUser admin><SharesPage /></RequireUser>} />
+      <Route path="/trash" element={<RequireUser admin><TrashPage /></RequireUser>} />
+      <Route path="/admin" element={<RequireUser admin><AdminPage /></RequireUser>} />
+      <Route path="*" element={<Navigate to="/files" replace />} />
+    </Routes>
+  );
+}
