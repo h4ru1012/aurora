@@ -17,6 +17,7 @@ import { localOnlyUntilSetup, needsSetup, setupRoutes } from './routes/setup.ts'
 import './settings.ts';
 import { purgeStaleUploads, uploadRoutes } from './routes/upload.ts';
 import { sendStatus } from './util.ts';
+import { blockWholeSite, purgeOldFailures } from './blocks.ts';
 
 export async function buildApp() {
   const app = Fastify({
@@ -62,6 +63,7 @@ export async function buildApp() {
   });
 
   app.addHook('onRequest', localOnlyUntilSetup);
+  app.addHook('onRequest', blockWholeSite);
   await app.register(fastifyCookie);
   await app.register(authRoutes);
   await app.register(adminRoutes);
@@ -127,6 +129,7 @@ export async function buildApp() {
 function housekeeping(log: { info: (m: string) => void; warn: (m: string) => void }) {
   try {
     purgeExpiredSessions();
+    purgeOldFailures();
     const trash = purgeOldTrash();
     const uploads = purgeStaleUploads();
     db.prepare('DELETE FROM activity WHERE at < ?').run(Date.now() - 180 * 86_400_000);

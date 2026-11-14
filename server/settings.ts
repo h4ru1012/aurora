@@ -18,7 +18,20 @@ const defaults = {
   maxUploadGB: Math.round(config.maxUploadSize / 1024 ** 3),
   /** Default expiry (days) preselected for new share links; 0 = no expiry. */
   shareDefaultDays: 7,
+  /** Wrong passwords from one IP within the window → that IP is blocked until an admin lifts it. */
+  loginMaxFailures: 4,
+  loginFailWindowMinutes: 526_000,
+  /** false = LAN / Tailscale addresses are never blocked (so the owner can't lock themselves out at home). */
+  blockLan: false,
+  /** Blocked IPs see nothing at all (not just the login). */
+  blockWholeSite: false,
+  /** Discord webhook for activity alerts ('' = off) and which groups of events to send. */
+  discordWebhook: '',
+  discordEvents: ['fail', 'block', 'signup', 'write', 'share', 'admin'] as string[],
 };
+
+export const WEBHOOK_RE = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
+export const NOTIFY_GROUP_KEYS = ['login', 'fail', 'block', 'signup', 'read', 'write', 'share', 'admin'];
 export type Settings = typeof defaults;
 export const SETTING_KEYS = Object.keys(defaults) as (keyof Settings)[];
 
@@ -73,6 +86,8 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
       }
       case 'signupOpen':
       case 'cdnEnabled':
+      case 'blockLan':
+      case 'blockWholeSite':
         if (typeof v !== 'boolean') throw new Error('설정 값이 올바르지 않아요.');
         next[k] = v;
         break;
@@ -86,6 +101,29 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
         const n = int(v, 1, 10_000);
         if (n === null) throw new Error('업로드 최대 크기는 1GB 이상이에요.');
         next.maxUploadGB = n;
+        break;
+      }
+      case 'loginMaxFailures': {
+        const n = int(v, 1, 1000);
+        if (n === null) throw new Error('허용 횟수는 1 이상이에요.');
+        next.loginMaxFailures = n;
+        break;
+      }
+      case 'loginFailWindowMinutes': {
+        const n = int(v, 1, 10_000_000);
+        if (n === null) throw new Error('기간(분)이 올바르지 않아요.');
+        next.loginFailWindowMinutes = n;
+        break;
+      }
+      case 'discordWebhook': {
+        const s = str(v, 300) ?? '';
+        if (s && !WEBHOOK_RE.test(s)) throw new Error('디스코드 웹훅 주소가 아니에요. (https://discord.com/api/webhooks/… 형태)');
+        next.discordWebhook = s;
+        break;
+      }
+      case 'discordEvents': {
+        if (!Array.isArray(v) || v.some((x) => !NOTIFY_GROUP_KEYS.includes(x as string))) throw new Error('알림 종류가 올바르지 않아요.');
+        next.discordEvents = [...new Set(v as string[])];
         break;
       }
       case 'shareDefaultDays': {
@@ -105,7 +143,8 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
     }
   }
   const ins = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
-  for (const k of SETTING_KEYS) if (next[k] !== defaults[k] || current[k] !== next[k]) ins.run(k, JSON.stringify(next[k]));
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  for (const k of SETTING_KEYS) if (!same(next[k], defaults[k]) || !same(current[k], next[k])) ins.run(k, JSON.stringify(next[k]));
   current = next;
   apply(current);
   return current;

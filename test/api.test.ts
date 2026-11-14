@@ -262,3 +262,33 @@ test('invite list says who used a code, and 거부 when that signup was rejected
   const row = (await admin.req('GET', '/api/admin/invites')).json.invites.find((i: { code: string }) => i.code === code);
   assert.deepEqual(row.usedBy.map((u: { username: string; status: string }) => [u.username, u.status]), [['late2', 'rejected']]);
 });
+
+test('4 wrong passwords from one IP within the window block it until an admin lifts it; LAN is exempt', async () => {
+  const from = (ip: string) => ({ 'x-forwarded-for': ip });
+  const login = (password: string, h: Record<string, string>) =>
+    fetch(base + '/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json', origin: base, ...h }, body: JSON.stringify({ username: 'boss', password }) });
+
+  const bad = from('198.51.100.20');
+  for (let i = 1; i <= 3; i++) assert.equal((await login('wrong-pass', bad)).status, 401, `try ${i}`);
+  assert.equal((await login('wrong-pass', bad)).status, 403); // 4th → blocked
+  assert.equal((await login('boss-password', bad)).status, 403); // even the right password
+  assert.equal((await login('boss-password', from('198.51.100.21'))).status, 200); // other IPs are fine
+
+  const blocks = (await admin.req('GET', '/api/admin/blocks')).json.blocks as { ip: string; failures: number; usernames: string[] }[];
+  const b = blocks.find((x) => x.ip === '198.51.100.20')!;
+  assert.equal(b.failures, 4);
+  assert.deepEqual(b.usernames, ['boss']);
+  const log = (await admin.req('GET', '/api/admin/activity?kind=fail')).json.activity as { action: string }[];
+  assert.ok(log.length);
+
+  assert.equal((await admin.req('DELETE', `/api/admin/blocks/${encodeURIComponent('198.51.100.20')}`)).status, 200);
+  assert.equal((await login('boss-password', bad)).status, 200);
+
+  // LAN addresses never get blocked (owner can't lock themselves out at home).
+  for (let i = 0; i < 6; i++) await login('wrong-pass', from('192.168.0.50'));
+  assert.equal((await login('boss-password', from('192.168.0.50'))).status, 200);
+
+  // Discord webhook must be a real Discord webhook address.
+  assert.equal((await admin.req('PATCH', '/api/admin/settings', { discordWebhook: 'https://example.com/hook' })).status, 400);
+  assert.equal((await admin.req('PATCH', '/api/admin/settings', { discordEvents: ['nope'] })).status, 400);
+});
