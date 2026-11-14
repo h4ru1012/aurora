@@ -236,7 +236,7 @@ function Overview() {
   return (
     <div className="grid gap-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Metric to="/manage?tab=members" icon={<Users />} label="활성 회원" value={s.counts.users} sub={s.counts.pending ? `대기 ${s.counts.pending}` : undefined} tone="bg-primary/15 text-link" />
+        <Metric to="/admin?tab=members" icon={<Users />} label="활성 회원" value={s.counts.users} sub={s.counts.pending ? `대기 ${s.counts.pending}` : undefined} tone="bg-primary/15 text-link" />
         <Metric icon={<Laptop />} label="로그인된 기기" value={s.counts.sessions} tone="bg-accent-2/15 text-accent-2" />
         <Metric to="/shares" icon={<Link2 />} label="활성 공유 링크" value={s.counts.shares} tone="bg-ok/15 text-ok-soft" />
         <Metric to="/trash" icon={<Trash2 />} label="휴지통" value={s.counts.trash} sub={formatBytes(s.counts.trashBytes)} tone="bg-danger/15 text-danger-soft" />

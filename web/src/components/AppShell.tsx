@@ -167,7 +167,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         <NavItem to="/recent" icon={<Clock />} label="최근 파일" />
         {hasAnywhere(user, 'share') && <NavItem to="/shares" icon={<Link2 />} label="공유 링크" />}
         {isAdmin && <NavItem to="/trash" icon={<Trash2 />} label="휴지통" />}
-        {isAdmin && <NavItem to="/manage" icon={<Settings />} label="관리" badge={stats?.pending} />}
+        {isAdmin && <NavItem to="/admin" icon={<Settings />} label="관리" badge={stats?.pending} />}
       </nav>
       {!!favs?.favorites.length && (
         <div className="grid gap-1">
@@ -219,7 +219,7 @@ function UserMenu() {
           <UserRound /> 내 정보
         </DropdownMenuItem>
         {user.role === 'admin' && (
-          <DropdownMenuItem onSelect={() => navigate('/manage')}>
+          <DropdownMenuItem onSelect={() => navigate('/admin')}>
             <Settings /> 관리
           </DropdownMenuItem>
         )}
@@ -294,7 +294,7 @@ function MobileNav() {
       {item('/files', <HardDrive />, '파일')}
       {item('/recent', <Clock />, '최근')}
       {hasAnywhere(user, 'share') && item('/shares', <Link2 />, '공유')}
-      {user.role === 'admin' && item('/manage', <Settings />, '관리')}
+      {user.role === 'admin' && item('/admin', <Settings />, '관리')}
       {item('/me', <UserRound />, '내 정보')}
     </nav>
   );
