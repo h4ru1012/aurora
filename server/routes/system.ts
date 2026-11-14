@@ -13,6 +13,8 @@ import { fail, sha256 } from '../util.ts';
 import { invalidateUsage } from './fs.ts';
 import { purgeStaleUploads } from './upload.ts';
 import { audit } from '../audit.ts';
+import { listBlocks, unblock } from '../blocks.ts';
+import { sendTest } from '../notify.ts';
 
 const startedAt = Date.now();
 const version = (JSON.parse(fs.readFileSync(path.join(appRoot, 'package.json'), 'utf8')) as { version: string }).version;
@@ -119,12 +121,27 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
 
   app.get('/api/admin/settings', async () => ({ settings: getSettings() }));
 
+  app.get('/api/admin/blocks', async () => ({ blocks: listBlocks() }));
+
+  app.delete<{ Params: { ip: string } }>('/api/admin/blocks/:ip', async (req, reply) => {
+    if (!unblock(req.params.ip)) return fail(reply, 404, '차단된 IP 가 아니에요.');
+    audit(req, 'ip-unblock', { detail: req.params.ip });
+    return { ok: true };
+  });
+
+  app.post<{ Body: { webhook?: unknown } }>('/api/admin/notify/test', async (req) => {
+    const url = typeof req.body?.webhook === 'string' && req.body.webhook ? req.body.webhook.trim() : getSettings().discordWebhook;
+    const me = currentUser(req)!;
+    return sendTest(url, `${me.name} (@${me.username})`);
+  });
+
   app.patch<{ Body: Record<string, unknown> }>('/api/admin/settings', async (req, reply) => {
     try {
       const before = getSettings();
       const after = updateSettings(req.body ?? {});
-      const changed = (Object.keys(after) as (keyof typeof after)[]).filter((k) => before[k] !== after[k]);
-      if (changed.length) audit(req, 'settings', { detail: changed.map((k) => `${k}: ${String(before[k])} → ${String(after[k])}`).join(' · ').replace(/\n/g, ' ') });
+      const changed = (Object.keys(after) as (keyof typeof after)[]).filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]));
+      const show = (k: string, v: unknown) => (k === 'discordWebhook' ? (v ? '(설정됨)' : '(없음)') : Array.isArray(v) ? v.join(',') : String(v));
+      if (changed.length) audit(req, 'settings', { detail: changed.map((k) => `${k}: ${show(k, before[k])} → ${show(k, after[k])}`).join(' · ').replace(/\n/g, ' ') });
       return { settings: after };
     } catch (err) {
       return fail(reply, 400, (err as Error).message);

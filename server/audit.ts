@@ -1,7 +1,8 @@
 // Detailed activity log: who did what, when, from which IP / country / device.
 import { BlockList, isIP } from 'node:net';
 import type { FastifyRequest } from 'fastify';
-import { currentUser } from './auth.ts';
+import { currentUser, users } from './auth.ts';
+import { notify } from './notify.ts';
 import { db } from './db.ts';
 
 /** Cloudflare's published edge ranges (cloudflare.com/ips). Only these may tell us the visitor IP. */
@@ -52,9 +53,13 @@ export function audit(req: FastifyRequest | null, action: string, o: AuditOption
   try {
     const who = o.userId !== undefined ? o.userId : req ? (currentUser(req)?.id ?? null) : null;
     const where = req ? clientInfo(req) : { ip: null, country: null };
+    const at = Date.now();
+    const ua = req ? userAgent(req) : null;
     db.prepare('INSERT INTO activity (user_id, action, path, bytes, at, ip, country, ua, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
-      who, action, o.path ?? '', o.bytes ?? 0, Date.now(), where.ip, where.country, req ? userAgent(req) : null, o.detail?.slice(0, 500) ?? null,
+      who, action, o.path ?? '', o.bytes ?? 0, at, where.ip, where.country, ua, o.detail?.slice(0, 500) ?? null,
     );
+    const u = who ? users.byId(who) : undefined;
+    notify({ action, who: u ? `${u.name} (@${u.username})` : null, path: o.path, detail: o.detail, bytes: o.bytes, ip: where.ip, country: where.country, ua, at });
   } catch {
     // ignore
   }

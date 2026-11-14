@@ -18,11 +18,12 @@ import { needsSetup } from './setup.ts';
 import { db, type Invite } from '../db.ts';
 import { fail } from '../util.ts';
 import { audit } from '../audit.ts';
+import { BLOCKED_MESSAGE, isBlocked, recordLoginFailure } from '../blocks.ts';
+import { clientInfo } from '../audit.ts';
 
 export const USERNAME_RE = /^[A-Za-z0-9]{4,20}$/;
 export const MIN_PASSWORD = 8;
 
-const loginLimiter = new FailureLimiter(10, 15 * 60 * 1000);
 const signupLimiter = new FailureLimiter(5, 60 * 60 * 1000);
 
 export function validPassword(p: unknown): p is string {
@@ -47,7 +48,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   app.post<{ Body: { username?: unknown; password?: unknown; remember?: unknown } }>(
     '/api/auth/login',
     async (req, reply) => {
-      if (loginLimiter.isBlocked(req.ip)) return fail(reply, 429, '로그인 시도가 너무 많아요. 잠시 후 다시 해 주세요.');
+      if (isBlocked(clientInfo(req).ip)) return fail(reply, 403, BLOCKED_MESSAGE);
       const { username, password, remember } = req.body ?? {};
       if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) {
         return fail(reply, 400, '아이디와 비밀번호를 입력해 주세요.');
@@ -55,8 +56,12 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       const u = users.byUsername(username.trim());
       const ok = u ? verifyPassword(password, u.password_hash) : (burnPasswordCheck(password), false);
       if (!u || !ok) {
-        loginLimiter.recordFailure(req.ip);
         audit(req, 'login-fail', { userId: u?.id ?? null, detail: `아이디: ${username.trim().slice(0, 40)}` });
+        const r = recordLoginFailure(req, username.trim());
+        if (r.blocked) {
+          audit(req, 'ip-blocked', { userId: null, detail: `${clientInfo(req).ip} · ${r.failures}번 틀림` });
+          return fail(reply, 403, BLOCKED_MESSAGE);
+        }
         return fail(reply, 401, '아이디나 비밀번호가 맞지 않아요.');
       }
       // Status is only revealed after a correct password.
@@ -80,6 +85,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   app.post<{ Body: { username?: unknown; name?: unknown; password?: unknown; inviteCode?: unknown } }>(
     '/api/auth/signup',
     async (req, reply) => {
+      if (isBlocked(clientInfo(req).ip)) return fail(reply, 403, BLOCKED_MESSAGE);
       if (signupLimiter.isBlocked(req.ip)) return fail(reply, 429, '가입 시도가 너무 많아요. 나중에 다시 해 주세요.');
       const { username, name, password, inviteCode } = req.body ?? {};
       if (typeof username !== 'string' || !USERNAME_RE.test(username)) {
