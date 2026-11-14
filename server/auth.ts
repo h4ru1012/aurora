@@ -8,7 +8,12 @@ import { bumpGrants, effectiveGrants, groups } from './groups.ts';
 import { getSettings } from './settings.ts';
 import { needsEmail, pendingEmail } from './email.ts';
 
-const SESSION_COOKIE = 'alpha_session';
+const SESSION_COOKIE = 'aurora_session';
+/** Name from before the rename: still read so nobody gets logged out (it simply expires). */
+const LEGACY_COOKIE = 'alpha_session';
+
+/** This browser's login token (new cookie, or the old one). */
+export const sessionToken = (req: FastifyRequest): string | undefined => req.cookies[SESSION_COOKIE] ?? req.cookies[LEGACY_COOKIE];
 const REMEMBER_MS = 30 * 24 * 60 * 60 * 1000; // "로그인 상태 유지"
 const SHORT_MS = 12 * 60 * 60 * 1000;
 
@@ -106,14 +111,15 @@ export function createSession(reply: FastifyReply, userId: number, remember: boo
 }
 
 export function destroySession(req: FastifyRequest, reply: FastifyReply): void {
-  const token = req.cookies[SESSION_COOKIE];
+  const token = sessionToken(req);
   if (token) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
   reply.clearCookie(SESSION_COOKIE, { path: '/' });
+  reply.clearCookie(LEGACY_COOKIE, { path: '/' });
 }
 
 /** Ends every session of a user (password change, disable, delete). */
 export function destroyUserSessions(userId: number, exceptReq?: FastifyRequest): void {
-  const keep = exceptReq?.cookies[SESSION_COOKIE];
+  const keep = exceptReq ? sessionToken(exceptReq) : undefined;
   if (keep) db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(userId, sha256(keep));
   else db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
 }
@@ -124,7 +130,7 @@ const cache = new WeakMap<FastifyRequest, User | null>();
 export function currentUser(req: FastifyRequest): User | null {
   if (cache.has(req)) return cache.get(req)!;
   let user: User | null = null;
-  const token = req.cookies[SESSION_COOKIE];
+  const token = sessionToken(req);
   if (token) {
     const row = db
       .prepare('SELECT u.*, s.last_seen_at AS session_seen FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?')

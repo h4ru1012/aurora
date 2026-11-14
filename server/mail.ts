@@ -63,7 +63,7 @@ ${foot ? `<p style="font-size:12px;color:#8a8ba0;margin-top:24px">${esc(foot)}</
 export async function sendMail(to: string, subject: string, body: { html: string; text: string }): Promise<void> {
   const info = mailInfo();
   const res = await getTransport().sendMail({
-    from: { name: config.siteName, address: info.from ?? 'alpha@localhost' },
+    from: { name: config.siteName, address: info.from ?? 'aurora@localhost' },
     to,
     subject: `[${config.siteName}] ${subject}`,
     html: body.html,

@@ -2,19 +2,19 @@
 
 순서: **NAS → 설치 마법사(LAN) → 라즈베리파이 nginx → Cloudflare DNS**
 
-이미지는 `main` 에 push 할 때마다 GitHub Actions가 `ghcr.io/h4ru1012/alpha:latest` 로 만들어요.
+이미지는 `main` 에 push 할 때마다 GitHub Actions가 `ghcr.io/h4ru1012/aurora:latest` 로 만들어요.
 NAS는 vidhost 때 `docker login ghcr.io` 를 해 둬서 그대로 받을 수 있어요.
 
 ## 1. NAS (SSH: `ssh -p 2020 haru@192.168.219.200`)
 
 ```bash
-sudo mkdir -p /volume1/docker/alpha && cd /volume1/docker/alpha
+sudo mkdir -p /volume1/docker/aurora && cd /volume1/docker/aurora
 sudo tee docker-compose.yml > /dev/null <<'EOF'
 services:
-  alpha:
-    image: ghcr.io/h4ru1012/alpha:latest
+  aurora:
+    image: ghcr.io/h4ru1012/aurora:latest
     pull_policy: always
-    container_name: alpha
+    container_name: aurora
     restart: unless-stopped
     env_file: .env
     network_mode: host
@@ -28,7 +28,7 @@ sudo tee .env > /dev/null <<'EOF'
 PUBLIC_URL=https://ftp.h4ru.xyz
 TRUST_PROXY=192.168.219.199
 EOF
-sudo docker compose up -d && sleep 3 && sudo docker logs alpha --tail 15
+sudo docker compose up -d && sleep 3 && sudo docker logs aurora --tail 15
 ```
 
 로그에 `처음 실행이에요. LAN에서 …/setup 을 열어` 가 보이면 성공이에요.
@@ -51,13 +51,13 @@ sudo docker compose up -d && sleep 3 && sudo docker logs alpha --tail 15
 ## 업데이트
 
 ```bash
-cd /volume1/docker/alpha && sudo docker compose pull && sudo docker compose up -d
+cd /volume1/docker/aurora && sudo docker compose pull && sudo docker compose up -d
 ```
 
 ## 알아 둘 것
 
 - `network_mode: host` 는 꼭 필요해요. 브리지(`ports:`)로 켜면 Synology Docker 가 방문자 주소를 `172.x.0.1` 로 바꿔서 활동 기록 IP 가 다 같아지고, 로그인 실패 제한이 모두에게 걸려요.
 
-- `/volume2/ftp` 안에 `.alpha` 폴더가 생겨요 (휴지통, 올리는 중인 파일). 화면에는 안 보여요.
+- `/volume2/ftp` 안에 `.aurora` 폴더가 생겨요 (휴지통, 올리는 중인 파일). 화면에는 안 보여요.
 - 웹에서 올린 파일은 컨테이너(root) 소유로 만들어져요. DSM 공유 폴더 권한(ACL)은 상속되니 보통은 문제없어요.
-- 데이터베이스·썸네일은 `/volume1/docker/alpha/db` 에 있어요. 백업은 이 폴더만 챙기면 돼요.
+- 데이터베이스·썸네일은 `/volume1/docker/aurora/db` 에 있어요. 백업은 이 폴더만 챙기면 돼요.

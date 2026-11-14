@@ -56,7 +56,7 @@ npm run typecheck
 - 이용약관·개인정보 처리방침: 기본 초안(관리 → 설정에서 수정, 운영자·연락처 칸), /terms /privacy 공개 페이지, 가입 시 동의 필수(버전·시각 기록), 동의 안 한 회원은 로그인하면 동의 화면(서버도 차단, 관리자 제외), '다시 동의 받기'로 버전 올림, 내 정보에서 회원 탈퇴. 테스트 18개
 
 - 이메일 인증: 가입 화면에서 8자리 코드(10분, 5번 틀리면 새 코드), 인증해야 관리자 승인 가능, 이메일 없는 기존 회원은 로그인하면 등록, 내 정보에서 이메일 변경. 메일은 SMTP(MailPlus) 환경 변수(SMTP_HOST/PORT/USER/PASS, MAIL_FROM, SMTP_TLS_NAME). 관리 → 설정에서 켜기·테스트 메일. 테스트 19개
-- 이름 Aurora 로 변경(화면·패키지·문서). GitHub 저장소·이미지·NAS 컨테이너 이름은 아직 alpha
+- 이름 aurora(소문자)로 전부 변경: 화면·패키지·문서·쿠키·DB(aurora.db, 옛 alpha.db 자동 이전)·.aurora 폴더(.alpha 자동 이전)·localStorage. 남은 것: GitHub 저장소·PC 폴더·NAS 이전 → HANDOFF.md
 
 ## 남은 것 (순서대로)
 5. vidhost 영상 기능(HLS 변환, 임베드) 을 CDN 쪽으로 합치기 — 나중에

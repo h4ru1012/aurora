@@ -32,7 +32,7 @@ interface Running {
   doneBytes: number;
 }
 
-const RESUME_KEY = 'alpha:uploads';
+const RESUME_KEY = 'aurora:uploads';
 const fingerprint = (f: File, dir: string, sub: string[]) => `${dir}|${sub.join('/')}|${f.name}|${f.size}|${f.lastModified}`;
 
 function readResume(): Record<string, string> {

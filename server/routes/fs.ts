@@ -72,7 +72,7 @@ async function computeUsage() {
       return;
     }
     for (const e of entries) {
-      if (/^(\.alpha|@eaDir|#recycle|#snapshot)$/i.test(e.name)) continue;
+      if (/^(\.aurora|\.alpha|@eaDir|#recycle|#snapshot)$/i.test(e.name)) continue;
       const p = path.join(abs, e.name);
       if (e.isDirectory()) await walk(p, depth + 1);
       else if (e.isFile()) {
@@ -121,7 +121,7 @@ function recentFiles(user: User, limit: number): Entry[] {
     }
     for (const e of entries) {
       if (budget-- <= 0) return;
-      if (/^(\.alpha|@eaDir|#recycle|#snapshot|\.DS_Store|Thumbs\.db|desktop\.ini)$/i.test(e.name)) continue;
+      if (/^(\.aurora|\.alpha|@eaDir|#recycle|#snapshot|\.DS_Store|Thumbs\.db|desktop\.ini)$/i.test(e.name)) continue;
       const childRel = rel ? `${rel}/${e.name}` : e.name;
       if (!canAccess(user, childRel)) continue;
       if (e.isDirectory()) walk(childRel, depth + 1);

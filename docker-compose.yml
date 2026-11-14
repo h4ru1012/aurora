@@ -1,11 +1,11 @@
-# NAS(Container Manager)용. 이 파일과 .env 를 같은 폴더(/volume2/docker/alpha)에 두세요.
+# NAS(Container Manager)용. 이 파일과 .env 를 같은 폴더(/volume1/docker/aurora)에 두세요.
 services:
-  alpha:
-    # GitHub Actions 가 만들어 둔 이미지 (h4ru1012/alpha 에 올리면 자동 빌드).
-    image: ghcr.io/h4ru1012/alpha:latest
+  aurora:
+    # GitHub Actions 가 만들어 둔 이미지 (h4ru1012/aurora 에 올리면 자동 빌드).
+    image: ghcr.io/h4ru1012/aurora:latest
     # 프로젝트를 "빌드" 할 때마다 최신 이미지를 받아요.
     pull_policy: always
-    container_name: alpha
+    container_name: aurora
     restart: unless-stopped
     env_file: .env
     # NAS 네트워크에 바로 붙여요. 브리지(ports:) 방식이면 Synology Docker 가 방문자 주소를
@@ -15,4 +15,4 @@ services:
       PORT: "3100"                  # vidhost 가 3000 을 쓰고 있어서 3100
     volumes:
       - ./db:/data/db               # 데이터베이스, 썸네일
-      - /volume2/ftp:/data/files    # Aurora 가 보여 주는 NAS 공유 폴더
+      - /volume2/ftp:/data/files    # aurora 가 보여 주는 NAS 공유 폴더

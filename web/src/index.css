@@ -153,31 +153,31 @@
 }
 
 /* Tailwind 4 positions with the `translate` property, so these transforms don't fight it. */
-@keyframes alpha-fade {
+@keyframes aurora-fade {
   from {
     opacity: 0;
   }
 }
-@keyframes alpha-pop {
+@keyframes aurora-pop {
   from {
     opacity: 0;
     transform: scale(0.97);
   }
 }
-@keyframes alpha-rise {
+@keyframes aurora-rise {
   from {
     opacity: 0;
     transform: translateY(10px);
   }
 }
 @utility anim-fade {
-  animation: alpha-fade 150ms ease-out;
+  animation: aurora-fade 150ms ease-out;
 }
 @utility anim-pop {
-  animation: alpha-pop 150ms ease-out;
+  animation: aurora-pop 150ms ease-out;
 }
 @utility anim-rise {
-  animation: alpha-rise 200ms ease-out;
+  animation: aurora-rise 200ms ease-out;
 }
 @media (prefers-reduced-motion: reduce) {
   *,

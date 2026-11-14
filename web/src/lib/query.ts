@@ -34,7 +34,7 @@ export function useUser(): User {
   return data.user;
 }
 
-window.addEventListener('alpha:logged-out', () => {
+window.addEventListener('aurora:logged-out', () => {
   queryClient.setQueryData<MeResponse>(['me'], (old) => (old ? { ...old, user: null } : old));
 });
 

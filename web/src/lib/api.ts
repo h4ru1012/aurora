@@ -1,4 +1,4 @@
-// Typed client for the Aurora server API.
+// Typed client for the aurora server API.
 
 export type Role = 'admin' | 'user';
 
@@ -135,7 +135,7 @@ export async function request<T>(method: string, url: string, body?: Json): Prom
   }
   if (!res.ok) {
     const message = typeof data.error === 'string' ? data.error : res.status === 413 ? '파일이 너무 커요.' : `문제가 생겼어요 (${res.status}).`;
-    if (res.status === 401 && !url.startsWith('/api/auth/') && !url.startsWith('/api/s/')) window.dispatchEvent(new Event('alpha:logged-out'));
+    if (res.status === 401 && !url.startsWith('/api/auth/') && !url.startsWith('/api/s/')) window.dispatchEvent(new Event('aurora:logged-out'));
     throw new ApiError(res.status, message, data);
   }
   return data as T;
