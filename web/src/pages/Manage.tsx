@@ -86,6 +86,10 @@ interface Settings {
   discordWebhook: string;
   discordEvents: string[];
   folderQuotas: Record<string, number>;
+  speedDownloadMBps: number;
+  speedUploadMBps: number;
+  speedShareMBps: number;
+  speedLimitViewing: boolean;
 }
 
 interface SessionRow {
@@ -485,6 +489,35 @@ function SettingsForm() {
               </button>
             ))}
           </div>
+        </Field>
+
+        <SectionTitle icon={<Gauge />} title="속도 제한" />
+        <Field label="기본 속도" hint="회원마다 따로 정하지 않았을 때 적용돼요. 비우면 제한 없음. 관리자는 제한되지 않아요. 여러 개를 동시에 받거나 올려도 합쳐서 이 속도예요.">
+          <div className="grid max-w-md gap-1.5">
+            {(
+              [
+                ['speedDownloadMBps', '회원 다운로드'],
+                ['speedUploadMBps', '회원 업로드'],
+                ['speedShareMBps', '공유 링크 방문자 다운로드 (IP 마다)'],
+              ] as const
+            ).map(([k, label]) => (
+              <label key={k} className="flex items-center gap-3 rounded-lg px-1 py-0.5">
+                <span className="min-w-0 flex-1 truncate text-sm text-text-2">{label}</span>
+                <Input
+                  inputMode="decimal"
+                  placeholder="제한 없음"
+                  value={f[k] || ''}
+                  onChange={(e) => set(k, Number(e.target.value.replace(/[^\d.]/g, '')) || 0)}
+                  className="h-10 w-28 text-right"
+                />
+                <span className="w-10 text-sm text-muted-foreground">MB/s</span>
+              </label>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">참고: 1 MB/s ≈ 8 Mbps. 영상 1080p 재생은 보통 1~2 MB/s 면 충분해요.</p>
+        </Field>
+        <Field label="열어 보기·재생에도 적용" hint="끄면 미리보기와 영상 재생은 빠르게 돼요. 켜면 속도가 낮을 때 영상이 끊길 수 있어요.">
+          <Switch checked={f.speedLimitViewing} onCheckedChange={(v) => set('speedLimitViewing', v)} />
         </Field>
 
         <SectionTitle icon={<HardDrive />} title="폴더 용량 제한" />
