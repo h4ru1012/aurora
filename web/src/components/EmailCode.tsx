@@ -61,7 +61,10 @@ export function CodeStep({
         ) : (
           '가입할 때 넣은 이메일로 8자리 인증 코드를 보냈어요.'
         )}{' '}
-        10분 안에 넣어 주세요. 안 보이면 스팸함도 확인해 주세요.
+        10분 안에 넣어 주세요.
+      </p>
+      <p className="rounded-xl border border-border bg-input px-3 py-2.5 text-center text-[13px] leading-relaxed text-text-2">
+        메일이 안 보이면 <b className="text-warn-soft">스팸함(정크 메일)</b>도 꼭 확인해 주세요.
       </p>
       <div className="grid gap-1.5">
         <Label htmlFor="email-code" className="sr-only">

@@ -58,6 +58,7 @@ npm run typecheck
 - 이메일 인증: 가입 화면에서 8자리 코드(10분, 5번 틀리면 새 코드), 인증해야 관리자 승인 가능, 이메일 없는 기존 회원은 로그인하면 등록, 내 정보에서 이메일 변경. 메일은 SMTP(MailPlus) 환경 변수(SMTP_HOST/PORT/USER/PASS, MAIL_FROM, SMTP_TLS_NAME). 관리 → 설정에서 켜기·테스트 메일. 테스트 19개
 - 이름 aurora(소문자)로 전부 변경: 화면·패키지·문서·쿠키·DB(aurora.db, 옛 alpha.db 자동 이전)·.aurora 폴더(.alpha 자동 이전)·localStorage. GitHub 저장소(h4ru1012/aurora)·PC 폴더(`E:\claude\aurora`)도 끝
 - NAS 를 aurora 로 옮김 (2026-11-14): Container Manager 프로젝트 `aurora`, `/volume1/docker/aurora`, 이미지 `ghcr.io/h4ru1012/aurora:latest`. 메일(MailPlus SMTP) 환경 변수도 넣었고 운영에서 이메일 인증이 켜져서 잘 됨
+- 2026-11-14 밤: 초대 코드 모양 `XXXX-XXXX-XXXX-XXXX`(대문자·숫자 랜덤, 옛 코드도 그대로 쓸 수 있음). 이메일 인증은 스위치를 없애고 메일 서버가 연결돼 있으면 항상 켜짐(`emailVerification` 설정은 메일 캡처 모드=테스트·로컬에서만 끌 수 있음). 메일 디자인을 사이트처럼 다크로(`server/mail.ts` 의 shell). 가입 화면·코드 입력 화면에 스팸함 확인 안내
 
 ## 남은 것 (순서대로)
 5. vidhost 영상 기능(HLS 변환, 임베드) 을 CDN 쪽으로 합치기 — 나중에

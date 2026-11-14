@@ -16,6 +16,8 @@ export const mailInfo = () => ({
   host: env.SMTP_HOST ?? null,
   port: Number(env.SMTP_PORT || (env.SMTP_SECURE === 'true' ? 465 : 587)),
   from: env.MAIL_FROM || env.SMTP_USER || null,
+  /** Mails go to files instead of a server (tests, trying things locally). */
+  capture: !!capture,
 });
 
 let transport: Transporter | null = null;
@@ -46,16 +48,31 @@ function getTransport(): Transporter {
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
+// The site's "glass dark" look, as far as mail programs allow: no blur there, so the card is a solid
+// dark panel with the brand glow painted as a gradient. Every colour is inline (mail strips <style>).
+const P = 'font-size:14px;line-height:1.7;margin:0 0 12px;color:#c3c9d4';
+const SMALL = 'font-size:12px;line-height:1.6;color:#9aa3b2';
+
+function shell(title: string, inner: string, foot?: string): string {
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"></head>
+<body style="margin:0;padding:0;background:#07080d;font-family:-apple-system,'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif;color:#f4f5f7">
+<div style="background:#07080d;background-image:linear-gradient(160deg,#1a1740 0%,#0b0c14 45%,#07080d 100%);padding:36px 16px">
+<div style="max-width:520px;margin:0 auto;background:#141722;background-image:linear-gradient(140deg,rgba(90,79,207,0.30) 0%,rgba(91,127,230,0.08) 38%,rgba(20,23,34,0) 65%);border:1px solid #2a2e42;border-radius:18px;padding:32px">
+<div style="font-weight:700;font-size:15px;color:#aba4f2;margin-bottom:22px">${esc(config.siteName)}</div>
+<h1 style="font-size:20px;line-height:1.4;margin:0 0 16px;color:#f4f5f7">${esc(title)}</h1>
+${inner}
+${foot ? `<div style="border-top:1px solid #2a2e42;margin-top:26px;padding-top:16px;${SMALL}">${esc(foot)}</div>` : ''}
+</div></div></body></html>`;
+}
+
 function layout(title: string, lines: string[], button?: { label: string; url: string }, foot?: string): { html: string; text: string } {
-  const html = `<!doctype html><html lang="ko"><body style="margin:0;background:#f4f4f8;font-family:-apple-system,'Segoe UI','Noto Sans KR',sans-serif;color:#1f2030">
-<div style="max-width:520px;margin:32px auto;background:#fff;border-radius:16px;padding:32px;border:1px solid #e6e6ef">
-<div style="font-weight:700;font-size:15px;color:#5a4fcf;margin-bottom:20px">${esc(config.siteName)}</div>
-<h1 style="font-size:20px;margin:0 0 16px">${esc(title)}</h1>
-${lines.map((l) => `<p style="font-size:14px;line-height:1.7;margin:0 0 12px;color:#3c3d52">${esc(l)}</p>`).join('\n')}
-${button ? `<p style="margin:24px 0"><a href="${esc(button.url)}" style="display:inline-block;background:#5a4fcf;color:#fff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:10px">${esc(button.label)}</a></p>
-<p style="font-size:12px;color:#8a8ba0;word-break:break-all">버튼이 안 되면 이 주소를 복사해 열어 주세요: ${esc(button.url)}</p>` : ''}
-${foot ? `<p style="font-size:12px;color:#8a8ba0;margin-top:24px">${esc(foot)}</p>` : ''}
-</div></body></html>`;
+  const html = shell(
+    title,
+    `${lines.map((l) => `<p style="${P}">${esc(l)}</p>`).join('\n')}
+${button ? `<p style="margin:24px 0"><a href="${esc(button.url)}" style="display:inline-block;background:#5a4fcf;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:12px">${esc(button.label)}</a></p>
+<p style="${SMALL};word-break:break-all">버튼이 안 되면 이 주소를 복사해 열어 주세요: ${esc(button.url)}</p>` : ''}`,
+    foot,
+  );
   const text = [config.siteName, '', title, '', ...lines, ...(button ? ['', `${button.label}: ${button.url}`] : []), ...(foot ? ['', foot] : [])].join('\n');
   return { html, text };
 }
@@ -91,14 +108,12 @@ export function mailError(err: unknown): string {
 export function codeMail(name: string, code: string, purpose: 'signup' | 'change', minutes: number) {
   const pretty = `${code.slice(0, 4)} ${code.slice(4)}`;
   const intro = purpose === 'signup' ? `${name} 님, ${config.siteName} 가입 화면에 아래 인증 코드를 넣어 주세요.` : `${name} 님, 이메일을 바꾸려면 아래 인증 코드를 넣어 주세요.`;
-  const html = `<!doctype html><html lang="ko"><body style="margin:0;background:#f4f4f8;font-family:-apple-system,'Segoe UI','Noto Sans KR',sans-serif;color:#1f2030">
-<div style="max-width:520px;margin:32px auto;background:#fff;border-radius:16px;padding:32px;border:1px solid #e6e6ef">
-<div style="font-weight:700;font-size:15px;color:#5a4fcf;margin-bottom:20px">${esc(config.siteName)}</div>
-<h1 style="font-size:20px;margin:0 0 16px">이메일 인증 코드</h1>
-<p style="font-size:14px;line-height:1.7;margin:0 0 20px;color:#3c3d52">${esc(intro)}</p>
-<div style="font-size:34px;font-weight:700;letter-spacing:6px;text-align:center;background:#f1f0fc;color:#3f35a8;border-radius:12px;padding:18px 0;font-family:ui-monospace,Menlo,Consolas,monospace">${pretty}</div>
-<p style="font-size:12px;color:#8a8ba0;margin-top:24px">이 코드는 ${minutes}분 동안 쓸 수 있어요. 요청한 적이 없다면 이 메일은 무시해 주세요. 코드는 다른 사람에게 알려 주지 마세요.</p>
-</div></body></html>`;
+  const html = shell(
+    '이메일 인증 코드',
+    `<p style="${P};margin-bottom:20px">${esc(intro)}</p>
+<div style="font-size:34px;font-weight:700;letter-spacing:6px;text-align:center;background:#1c1f30;border:1px solid #3a3f5c;color:#ffffff;border-radius:14px;padding:18px 0;font-family:ui-monospace,Menlo,Consolas,monospace">${pretty}</div>`,
+    `이 코드는 ${minutes}분 동안 쓸 수 있어요. 요청한 적이 없다면 이 메일은 무시해 주세요. 코드는 다른 사람에게 알려 주지 마세요.`,
+  );
   const text = `${config.siteName}\n\n이메일 인증 코드: ${pretty}\n\n${intro}\n이 코드는 ${minutes}분 동안 쓸 수 있어요. 요청한 적이 없다면 이 메일은 무시해 주세요.`;
   return { html, text };
 }

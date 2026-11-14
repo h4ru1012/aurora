@@ -45,7 +45,7 @@ SMTP_PASS: (그 계정 비밀번호)
 MAIL_FROM: noreply@h4ru.xyz
 SMTP_TLS_NAME: h4ru.xyz
 ```
-켜고 끄기는 관리 → 설정 → 이메일 인증. 집 IP 라 Gmail 등에서 스팸/거부될 수 있음(SPF·DKIM 확인).
+스위치는 없앴어요: 메일 서버가 연결돼 있으면 이메일 인증은 항상 켜져요(로컬은 `MAIL_CAPTURE_DIR` 일 때만 설정값 `emailVerification` 으로 끌 수 있음). 집 IP 라 Gmail 등에서 스팸/거부될 수 있음(SPF·DKIM 확인).
 
 ## 3. 이 세션에서 만든 것 (요약, 자세한 건 PROGRESS.md)
 회원(가입→이메일 8자리 코드→관리자 승인, 초대 코드, 그룹), 폴더별 세부 권한(목록/열기/받기/zip/올리기/수정/삭제/공유 + 본인 것만, 하위 폴더·숨기기), 파일 탐색·미리보기·업로드(이어 올리기)·zip·휴지통, 공유 링크(기한·비번), CDN 공개 폴더, 관리 페이지(개요·설정·접속 기기·활동 기록), 자세한 활동 로그(IP·국가·기기, Cloudflare 진짜 IP), 디스코드 웹훅 알림, 로그인 실패 IP 차단(526000분 안에 4번, LAN 제외, DB 저장), 하루 다운로드·업로드 할당량·폴더 용량, 속도 제한(회원별, 공유 방문자 IP별), 설치 마법사(LAN 에서만), 이용약관·처리방침(동의 게이트, 재동의, 탈퇴), 메인 컬러 #5A4FCF.
@@ -85,6 +85,7 @@ npm run typecheck && npm test   # 테스트 19개 (실제 서버를 띄워서 �
 npm run build
 npm start                 # .env 의 PORT=3100, 로컬 관리자 계정은 .env 참고
 ```
+브라우저 미리보기: `E:\claude\.claude\launch.json` 의 `aurora` (npm --prefix aurora start, 메일 캡처 켜짐).
 메일 없이 이메일 인증을 확인하려면 `MAIL_CAPTURE_DIR=data/mail` 을 붙여서 켜면 메일이 파일로 저장돼요.
 
 ## 7. 다른 계정에서 시작하는 법
