@@ -189,7 +189,7 @@ export function LoginPage() {
             className="pointer-events-none absolute inset-0 opacity-90"
             style={{
               background:
-                'radial-gradient(420px 320px at 0% 0%, rgba(124,108,255,0.32), transparent 70%), radial-gradient(380px 300px at 100% 100%, rgba(34,211,238,0.18), transparent 70%)',
+                'radial-gradient(420px 320px at 0% 0%, rgba(90,79,207,0.38), transparent 70%), radial-gradient(380px 300px at 100% 100%, rgba(91,127,230,0.16), transparent 70%)',
             }}
           />
           <Logo name={data?.siteName} className="relative [&>span:first-child]:size-11 [&>span:first-child]:rounded-[13px] [&>span:last-child]:text-xl" />

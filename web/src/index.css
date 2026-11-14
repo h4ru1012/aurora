@@ -13,7 +13,7 @@
   --foreground: #f4f5f7;
   --text-2: #c3c9d4;
   --muted-foreground: #9aa3b2;
-  --link: #b7acff;
+  --link: #aba4f2;
 
   --glass: rgba(22, 25, 36, 0.6);
   --glass-strong: rgba(22, 25, 36, 0.75);
@@ -23,12 +23,16 @@
   --input: rgba(255, 255, 255, 0.05);
   --hover: rgba(255, 255, 255, 0.05);
 
-  --primary: #7c6cff;
-  --primary-2: #5b4df0;
+  /* Brand: #5A4FCF and its neighbours (used for gradients, charts, file icons). */
+  --primary: #5a4fcf;
+  --primary-light: #7d74e6;
+  --primary-2: #4237b0;
+  --brand-blue: #5b7fe6;
+  --brand-violet: #8a5ad8;
   --primary-foreground: #ffffff;
-  --accent-2: #22d3ee;
-  --selected: rgba(124, 108, 255, 0.14);
-  --selected-ring: rgba(124, 108, 255, 0.35);
+  --accent-2: #8aa6f5;
+  --selected: rgba(90, 79, 207, 0.18);
+  --selected-ring: rgba(90, 79, 207, 0.45);
 
   --ok: #34d399;
   --ok-soft: #6ee7b7;
@@ -37,15 +41,15 @@
   --danger: #f43f5e;
   --danger-soft: #fda4af;
 
-  --ring: rgba(124, 108, 255, 0.6);
+  --ring: rgba(125, 116, 230, 0.7);
   --radius: 14px;
   --shadow-float: 0 20px 50px rgba(0, 0, 0, 0.55);
-  --glow: 0 8px 24px rgba(124, 108, 255, 0.35);
+  --glow: 0 8px 24px rgba(90, 79, 207, 0.45);
 
   --page-bg:
-    radial-gradient(900px 600px at 0% 0%, rgba(124, 108, 255, 0.22), transparent 60%),
-    radial-gradient(800px 600px at 100% 10%, rgba(34, 211, 238, 0.14), transparent 60%),
-    radial-gradient(700px 500px at 60% 100%, rgba(236, 72, 153, 0.12), transparent 60%),
+    radial-gradient(900px 600px at 0% 0%, rgba(90, 79, 207, 0.26), transparent 60%),
+    radial-gradient(800px 600px at 100% 10%, rgba(91, 127, 230, 0.13), transparent 60%),
+    radial-gradient(700px 500px at 60% 100%, rgba(138, 90, 216, 0.12), transparent 60%),
     #07080d;
 }
 
@@ -65,6 +69,9 @@
   --color-hover: var(--hover);
   --color-primary: var(--primary);
   --color-primary-2: var(--primary-2);
+  --color-primary-light: var(--primary-light);
+  --color-brand-blue: var(--brand-blue);
+  --color-brand-violet: var(--brand-violet);
   --color-primary-foreground: var(--primary-foreground);
   --color-accent-2: var(--accent-2);
   --color-selected: var(--selected);
@@ -102,7 +109,7 @@
     word-break: keep-all;
   }
   ::selection {
-    background: rgba(124, 108, 255, 0.4);
+    background: rgba(90, 79, 207, 0.45);
   }
   /* Thin, quiet scrollbars */
   * {
@@ -134,11 +141,11 @@
 }
 
 @utility bg-primary-gradient {
-  background: linear-gradient(135deg, var(--primary), var(--primary-2));
+  background: linear-gradient(135deg, var(--primary-light), var(--primary) 45%, var(--primary-2));
 }
 
 @utility bg-logo-gradient {
-  background: linear-gradient(135deg, var(--primary), var(--accent-2));
+  background: linear-gradient(135deg, var(--primary-light), var(--primary) 50%, var(--brand-blue));
 }
 
 @utility tabular {
