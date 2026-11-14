@@ -291,8 +291,8 @@ function InviteList() {
                 {i.usedBy.map((u) => (
                   <span key={`${u.username}-${u.usedAt}`} className="inline-flex items-center gap-1 rounded-md border border-border bg-white/[0.04] px-1.5 py-0.5 text-text-2" title={new Date(u.usedAt).toLocaleString('ko-KR')}>
                     {u.name} <span className="text-muted-foreground">@{u.username}</span>
-                    <span className={u.status === 'active' ? 'text-ok-soft' : u.status === 'pending' ? 'text-warn-soft' : 'text-muted-foreground'}>
-                      · {u.status === 'active' ? '승인됨' : u.status === 'pending' ? '대기' : u.status === 'disabled' ? '정지' : '삭제됨'}
+                    <span className={u.status === 'active' ? 'text-ok-soft' : u.status === 'pending' ? 'text-warn-soft' : u.status === 'rejected' ? 'text-danger-soft' : 'text-muted-foreground'}>
+                      · {u.status === 'active' ? '승인됨' : u.status === 'pending' ? '대기' : u.status === 'disabled' ? '정지' : u.status === 'rejected' ? '거부' : '삭제됨'}
                     </span>
                   </span>
                 ))}

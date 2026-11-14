@@ -201,7 +201,7 @@ export function LoginPage() {
               <span className="md:hidden">{loginTitle.replace(/\n/g, ' ')}</span>
               <span className="hidden whitespace-pre-line md:inline">{loginTitle}</span>
             </h1>
-            <p className="mt-3 hidden max-w-[320px] whitespace-pre-line text-[15px] leading-relaxed text-muted-foreground md:block">
+            <p className="mt-2 max-w-[320px] whitespace-pre-line text-sm leading-relaxed text-muted-foreground md:mt-3 md:text-[15px]">
               {data?.loginNotice || '사진, 영상, 문서를 어디서든 보고 내려받으세요. 관리자가 승인한 사람만 들어올 수 있어요.'}
             </p>
           </div>

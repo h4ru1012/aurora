@@ -26,12 +26,12 @@ function cleanFolders(input: unknown): string[] {
 function publicInvite(i: Invite) {
   const usedBy = db
     .prepare(
-      `SELECT iu.user_id AS id, iu.username, iu.name, iu.used_at AS usedAt, u.status
+      `SELECT iu.user_id AS id, iu.username, iu.name, iu.used_at AS usedAt, u.status, iu.outcome
        FROM invite_uses iu LEFT JOIN users u ON u.id = iu.user_id WHERE iu.code = ? ORDER BY iu.used_at`,
     )
-    .all(i.code) as { id: number | null; username: string; name: string; usedAt: number; status: string | null }[];
+    .all(i.code) as { id: number | null; username: string; name: string; usedAt: number; status: string | null; outcome: string | null }[];
   return {
-    usedBy: usedBy.map((x) => ({ ...x, status: x.status ?? 'deleted' })),
+    usedBy: usedBy.map(({ outcome, ...x }) => ({ ...x, status: x.status ?? outcome ?? 'rejected' })),
     code: i.code,
     createdAt: i.created_at,
     expiresAt: i.expires_at,
@@ -97,6 +97,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     const target = users.byId(Number(req.params.id));
     if (!target) return fail(reply, 404, '회원을 찾을 수 없어요.');
     if (target.id === me.id) return fail(reply, 400, '내 계정은 지울 수 없어요.');
+    db.prepare('UPDATE invite_uses SET outcome = ? WHERE user_id = ?').run(target.status === 'pending' ? 'rejected' : 'deleted', target.id);
     db.prepare('DELETE FROM users WHERE id = ?').run(target.id); // sessions + folders cascade
     audit(req, target.status === 'pending' ? 'member-reject' : 'member-delete', { detail: `${target.name} (@${target.username})` });
     return { ok: true };

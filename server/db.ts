@@ -133,6 +133,7 @@ function addColumn(table: string, column: string, type: string): void {
   if (!cols.some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
 }
 addColumn('users', 'invite_code', 'TEXT');
+addColumn('invite_uses', 'outcome', 'TEXT'); // 'rejected' | 'deleted' once the account is gone
 // Audit log: where and from what device.
 addColumn('activity', 'ip', 'TEXT');
 addColumn('activity', 'country', 'TEXT');
