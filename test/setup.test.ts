@@ -69,5 +69,5 @@ test('before setup only the local network gets in; wizard creates the admin once
   // After setup the site is open to everyone again (login page), and the wizard is closed.
   assert.equal((await fetch(base + '/login', { headers: { 'x-forwarded-for': '8.8.8.8' } })).status, 200);
   assert.equal((await post('/api/setup', { ...body, username: 'thief1' })).status, 409);
-  assert.equal((await post('/api/auth/signup', { username: 'guest1', name: 'g', password: 'guest-pass' })).status, 403);
+  assert.equal((await post('/api/auth/signup', { agree: true, username: 'guest1', name: 'g', password: 'guest-pass' })).status, 403);
 });

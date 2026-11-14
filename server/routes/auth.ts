@@ -22,6 +22,7 @@ import { BLOCKED_MESSAGE, isBlocked, recordLoginFailure } from '../blocks.ts';
 import { clientInfo } from '../audit.ts';
 import { groups } from '../groups.ts';
 import { usageOf } from '../limits.ts';
+import { legalDocs } from '../legal.ts';
 
 export const USERNAME_RE = /^[A-Za-z0-9]{4,20}$/;
 export const MIN_PASSWORD = 8;
@@ -84,18 +85,45 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true };
   });
 
-  app.post<{ Body: { username?: unknown; name?: unknown; password?: unknown; inviteCode?: unknown } }>(
+  // Public: anyone can read the terms and privacy policy (login page links here).
+  app.get('/api/legal', async () => legalDocs());
+
+  app.post<{ Body: { version?: unknown } }>('/api/me/consent', { preHandler: requireUser }, async (req, reply) => {
+    const u = currentUser(req)!;
+    const v = getSettings().legalVersion;
+    if (req.body?.version !== v) return fail(reply, 409, '약관이 방금 바뀌었어요. 새로 고쳐서 다시 읽어 주세요.');
+    db.prepare('UPDATE users SET terms_version = ?, terms_agreed_at = ? WHERE id = ?').run(v, Date.now(), u.id);
+    audit(req, 'consent', { detail: `이용약관·개인정보 처리방침 버전 ${v}` });
+    return { user: publicUser(users.byId(u.id)!) };
+  });
+
+  // A member deletes their own account (their uploaded files stay).
+  app.post<{ Body: { password?: unknown } }>('/api/me/withdraw', { preHandler: requireUser }, async (req, reply) => {
+    const u = currentUser(req)!;
+    if (u.role === 'admin') return fail(reply, 400, '관리자는 스스로 탈퇴할 수 없어요. 다른 관리자에게 부탁하거나 관리자 권한을 먼저 넘겨 주세요.');
+    if (typeof req.body?.password !== 'string' || !verifyPassword(req.body.password, u.password_hash)) {
+      return fail(reply, 400, '비밀번호가 맞지 않아요.');
+    }
+    audit(req, 'withdraw', { detail: `${u.name} (@${u.username})` });
+    db.prepare('UPDATE invite_uses SET outcome = ? WHERE user_id = ?').run('deleted', u.id);
+    db.prepare('DELETE FROM users WHERE id = ?').run(u.id); // sessions, folders, groups cascade
+    destroySession(req, reply);
+    return { ok: true };
+  });
+
+  app.post<{ Body: { username?: unknown; name?: unknown; password?: unknown; inviteCode?: unknown; agree?: unknown } }>(
     '/api/auth/signup',
     async (req, reply) => {
       if (isBlocked(clientInfo(req).ip)) return fail(reply, 403, BLOCKED_MESSAGE);
       if (signupLimiter.isBlocked(req.ip)) return fail(reply, 429, '가입 시도가 너무 많아요. 나중에 다시 해 주세요.');
-      const { username, name, password, inviteCode } = req.body ?? {};
+      const { username, name, password, inviteCode, agree } = req.body ?? {};
       if (typeof username !== 'string' || !USERNAME_RE.test(username)) {
         return fail(reply, 400, '아이디는 영문과 숫자 4~20자로 만들어 주세요.');
       }
       const displayName = typeof name === 'string' ? name.trim().slice(0, 40) : '';
       if (!displayName) return fail(reply, 400, '이름을 입력해 주세요.');
       if (!validPassword(password)) return fail(reply, 400, `비밀번호는 ${MIN_PASSWORD}자 이상이어야 해요.`);
+      if (getSettings().legalRequired && agree !== true) return fail(reply, 400, '이용약관과 개인정보 처리방침에 동의해 주세요.');
 
       // An invite code lets someone apply while open signup is off and pre-selects their folders.
       // Either way the admin approves every new member.
@@ -116,8 +144,8 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       let id: number;
       try {
         const res = db
-          .prepare("INSERT INTO users (id, username, name, password_hash, role, status, created_at, invite_code) VALUES (?, ?, ?, ?, 'user', 'pending', ?, ?)")
-          .run(nextUserId(), username, displayName, hashPassword(password), Date.now(), invite?.code ?? null);
+          .prepare("INSERT INTO users (id, username, name, password_hash, role, status, created_at, invite_code, terms_version, terms_agreed_at) VALUES (?, ?, ?, ?, 'user', 'pending', ?, ?, ?, ?)")
+          .run(nextUserId(), username, displayName, hashPassword(password), Date.now(), invite?.code ?? null, agree === true ? getSettings().legalVersion : null, agree === true ? Date.now() : null);
         id = Number(res.lastInsertRowid);
         if (invite) {
           db.prepare('UPDATE invites SET uses = uses + 1 WHERE code = ?').run(invite.code);
