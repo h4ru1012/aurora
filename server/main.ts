@@ -66,6 +66,8 @@ export async function buildApp() {
   await app.register(cdnRoutes);
 
   app.get('/healthz', async () => ({ ok: true }));
+  // The static plugin answers "/" (a folder) with 403; the app decides where to go.
+  app.get('/', async (_req, reply) => reply.redirect('/files'));
 
   // Files are looked up per request, so a rebuild (new hashed names) works without a restart.
   fs.mkdirSync(config.webDist, { recursive: true });
