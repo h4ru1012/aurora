@@ -80,7 +80,8 @@ export function createSession(reply: FastifyReply, userId: number, remember: boo
     path: '/',
     httpOnly: true,
     sameSite: 'lax',
-    secure: config.secureCookies,
+    // https through the proxy → Secure; plain http on the LAN (setup wizard) still works.
+    secure: reply.request.protocol === 'https',
     // Without "remember", a browser-session cookie (gone when the browser closes).
     ...(remember ? { maxAge: ttl / 1000 } : {}),
   });
