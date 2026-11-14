@@ -6,6 +6,7 @@ import { db, type Invite, type Role, type UserStatus } from '../db.ts';
 import { cleanRel, isHiddenName, PathError } from '../files.ts';
 import { fail, randomId } from '../util.ts';
 import { validPassword } from './auth.ts';
+import { audit } from '../audit.ts';
 
 const ROLES: Role[] = ['admin', 'user'];
 const STATUSES: UserStatus[] = ['pending', 'active', 'disabled'];
@@ -23,7 +24,14 @@ function cleanFolders(input: unknown): string[] {
 }
 
 function publicInvite(i: Invite) {
+  const usedBy = db
+    .prepare(
+      `SELECT iu.user_id AS id, iu.username, iu.name, iu.used_at AS usedAt, u.status
+       FROM invite_uses iu LEFT JOIN users u ON u.id = iu.user_id WHERE iu.code = ? ORDER BY iu.used_at`,
+    )
+    .all(i.code) as { id: number | null; username: string; name: string; usedAt: number; status: string | null }[];
   return {
+    usedBy: usedBy.map((x) => ({ ...x, status: x.status ?? 'deleted' })),
     code: i.code,
     createdAt: i.created_at,
     expiresAt: i.expires_at,
@@ -46,28 +54,39 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       if (!target) return fail(reply, 404, '회원을 찾을 수 없어요.');
       const { role, status, name, folders, password } = req.body ?? {};
       const isSelf = target.id === me.id;
+      const who = `${target.name} (@${target.username})`;
+      const log = (action: string, detail: string) => audit(req, action, { detail: `${who} · ${detail}` });
 
       if (role !== undefined) {
         if (!ROLES.includes(role as Role)) return fail(reply, 400, '권한이 올바르지 않아요.');
         if (isSelf && role !== 'admin') return fail(reply, 400, '내 관리자 권한은 내려놓을 수 없어요.');
         db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role as string, target.id);
+        if (role !== target.role) log('member-role', role === 'admin' ? '관리자로' : '회원으로');
       }
       if (status !== undefined) {
         if (!STATUSES.includes(status as UserStatus)) return fail(reply, 400, '상태가 올바르지 않아요.');
         if (isSelf && status !== 'active') return fail(reply, 400, '내 계정은 정지할 수 없어요.');
         db.prepare('UPDATE users SET status = ? WHERE id = ?').run(status as string, target.id);
         if (status !== 'active') destroyUserSessions(target.id);
+        if (status !== target.status)
+          log(target.status === 'pending' && status === 'active' ? 'member-approve' : 'member-status', status === 'active' ? (target.status === 'pending' ? '승인' : '정지 풀기') : '정지');
       }
       if (name !== undefined) {
         const n = typeof name === 'string' ? name.trim().slice(0, 40) : '';
         if (!n) return fail(reply, 400, '이름을 입력해 주세요.');
         db.prepare('UPDATE users SET name = ? WHERE id = ?').run(n, target.id);
+        if (n !== target.name) log('member-edit', `이름 → ${n}`);
       }
-      if (folders !== undefined) users.setFolders(target.id, cleanFolders(folders));
+      if (folders !== undefined) {
+        const list = cleanFolders(folders);
+        users.setFolders(target.id, list);
+        log('member-folders', list.length ? list.join(', ') : '없음');
+      }
       if (password !== undefined) {
         if (!validPassword(password)) return fail(reply, 400, '비밀번호는 8자 이상이어야 해요.');
         db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), target.id);
         if (!isSelf) destroyUserSessions(target.id);
+        log('member-password', '비밀번호 새로 정함');
       }
       return { user: publicUser(users.byId(target.id)!) };
     },
@@ -79,6 +98,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     if (!target) return fail(reply, 404, '회원을 찾을 수 없어요.');
     if (target.id === me.id) return fail(reply, 400, '내 계정은 지울 수 없어요.');
     db.prepare('DELETE FROM users WHERE id = ?').run(target.id); // sessions + folders cascade
+    audit(req, target.status === 'pending' ? 'member-reject' : 'member-delete', { detail: `${target.name} (@${target.username})` });
     return { ok: true };
   });
 
@@ -102,11 +122,13 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       code, me.id, now, d ? now + d * 86_400_000 : null, uses, JSON.stringify(list),
     );
     const row = db.prepare('SELECT * FROM invites WHERE code = ?').get(code) as unknown as Invite;
+    audit(req, 'invite-create', { detail: `${code} · ${uses}명 · ${d ? `${d}일` : '무기한'}${list.length ? ` · ${list.join(', ')}` : ''}` });
     return reply.code(201).send({ invite: publicInvite(row) });
   });
 
   app.delete<{ Params: { code: string } }>('/api/admin/invites/:code', async (req) => {
-    db.prepare('DELETE FROM invites WHERE code = ?').run(req.params.code);
+    const r = db.prepare('DELETE FROM invites WHERE code = ?').run(req.params.code);
+    if (r.changes) audit(req, 'invite-delete', { detail: req.params.code });
     return { ok: true };
   });
 
@@ -119,21 +141,57 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     return {
       members: one("SELECT COUNT(*) AS n FROM users WHERE status != 'pending'"),
       pending: one("SELECT COUNT(*) AS n FROM users WHERE status = 'pending'"),
-      downloadsToday: one("SELECT COUNT(*) AS n FROM activity WHERE action = 'download' AND at >= ?", dayStart.getTime()),
-      bytesToday: one("SELECT COALESCE(SUM(bytes), 0) AS n FROM activity WHERE action = 'download' AND at >= ?", dayStart.getTime()),
+      downloadsToday: one("SELECT COUNT(*) AS n FROM activity WHERE action IN ('download', 'zip', 'share-download', 'share-zip') AND at >= ?", dayStart.getTime()),
+      bytesToday: one("SELECT COALESCE(SUM(bytes), 0) AS n FROM activity WHERE action IN ('download', 'zip', 'share-download', 'share-zip') AND at >= ?", dayStart.getTime()),
       activeShares: one('SELECT COUNT(*) AS n FROM shares WHERE expires_at IS NULL OR expires_at > ?', Date.now()),
     };
   });
 
-  app.get<{ Querystring: { limit?: string } }>('/api/admin/activity', async (req) => {
+  /**
+   * Activity log, newest first. Filters: user (id, or "guest" for visitors), kind (a group of actions),
+   * q (path / detail / IP / name), before (id, for "더 보기").
+   */
+  app.get<{ Querystring: { limit?: string; before?: string; user?: string; kind?: string; q?: string } }>('/api/admin/activity', async (req) => {
     const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500);
+    const where: string[] = [];
+    const args: (string | number)[] = [];
+    const before = Number(req.query.before);
+    if (before > 0) {
+      where.push('a.id < ?');
+      args.push(before);
+    }
+    if (req.query.user === 'guest') where.push('a.user_id IS NULL');
+    else if (Number(req.query.user) > 0) {
+      where.push('a.user_id = ?');
+      args.push(Number(req.query.user));
+    }
+    const kinds: Record<string, string[]> = {
+      auth: ['login', 'login-fail', 'logout', 'signup', 'password', 'profile'],
+      read: ['browse', 'view', 'download', 'zip', 'search'],
+      write: ['upload', 'upload-cancel', 'mkdir', 'rename', 'move', 'delete', 'restore', 'purge'],
+      share: ['share', 'share-edit', 'share-delete', 'share-view', 'share-download', 'share-zip', 'share-unlock', 'share-unlock-fail', 'browse-share'],
+      admin: ['member-approve', 'member-reject', 'member-role', 'member-status', 'member-edit', 'member-folders', 'member-password', 'member-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'setup'],
+      fail: ['login-fail', 'share-unlock-fail'],
+    };
+    const k = kinds[req.query.kind ?? ''];
+    if (k) {
+      where.push(`a.action IN (${k.map(() => '?').join(',')})`);
+      args.push(...k);
+    }
+    const q = (req.query.q ?? '').trim().slice(0, 100);
+    if (q) {
+      where.push("(a.path LIKE ? ESCAPE '\\' OR a.detail LIKE ? ESCAPE '\\' OR a.ip LIKE ? ESCAPE '\\' OR u.name LIKE ? ESCAPE '\\' OR u.username LIKE ? ESCAPE '\\')");
+      const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
+      args.push(like, like, like, like, like);
+    }
     const rows = db
       .prepare(
-        `SELECT a.id, a.action, a.path, a.bytes, a.at, u.username, u.name
-         FROM activity a LEFT JOIN users u ON u.id = a.user_id ORDER BY a.at DESC LIMIT ?`,
+        `SELECT a.id, a.action, a.path, a.bytes, a.at, a.ip, a.country, a.ua, a.detail, a.user_id AS userId, u.username, u.name
+         FROM activity a LEFT JOIN users u ON u.id = a.user_id
+         ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY a.id DESC LIMIT ?`,
       )
-      .all(limit);
-    return { activity: rows };
+      .all(...args, limit + 1) as { id: number }[];
+    return { activity: rows.slice(0, limit), more: rows.length > limit };
   });
 
   /** Top-level folders, for the permission picker. */

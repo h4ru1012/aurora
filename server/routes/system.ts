@@ -12,6 +12,7 @@ import { getSettings, updateSettings } from '../settings.ts';
 import { fail, sha256 } from '../util.ts';
 import { invalidateUsage } from './fs.ts';
 import { purgeStaleUploads } from './upload.ts';
+import { audit } from '../audit.ts';
 
 const startedAt = Date.now();
 const version = (JSON.parse(fs.readFileSync(path.join(appRoot, 'package.json'), 'utf8')) as { version: string }).version;
@@ -120,7 +121,11 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
 
   app.patch<{ Body: Record<string, unknown> }>('/api/admin/settings', async (req, reply) => {
     try {
-      return { settings: updateSettings(req.body ?? {}) };
+      const before = getSettings();
+      const after = updateSettings(req.body ?? {});
+      const changed = (Object.keys(after) as (keyof typeof after)[]).filter((k) => before[k] !== after[k]);
+      if (changed.length) audit(req, 'settings', { detail: changed.map((k) => `${k}: ${String(before[k])} → ${String(after[k])}`).join(' · ').replace(/\n/g, ' ') });
+      return { settings: after };
     } catch (err) {
       return fail(reply, 400, (err as Error).message);
     }
@@ -131,10 +136,13 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
     const mine = req.cookies['alpha_session'] ? sha256(req.cookies['alpha_session']) : '';
     const rows = db
       .prepare(
-        `SELECT s.token_hash, s.created_at, s.expires_at, u.id AS user_id, u.username, u.name, u.role
-         FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.expires_at > ? ORDER BY s.created_at DESC`,
+        `SELECT s.token_hash, s.created_at, s.expires_at, s.ip, s.country, s.ua, s.last_seen_at, u.id AS user_id, u.username, u.name, u.role
+         FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.expires_at > ? ORDER BY COALESCE(s.last_seen_at, s.created_at) DESC`,
       )
-      .all(Date.now()) as { token_hash: string; created_at: number; expires_at: number; user_id: number; username: string; name: string; role: string }[];
+      .all(Date.now()) as {
+      token_hash: string; created_at: number; expires_at: number; ip: string | null; country: string | null; ua: string | null;
+      last_seen_at: number | null; user_id: number; username: string; name: string; role: string;
+    }[];
     return {
       sessions: rows.map((r) => ({
         id: r.token_hash.slice(0, 16),
@@ -144,6 +152,10 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
         role: r.role,
         createdAt: r.created_at,
         expiresAt: r.expires_at,
+        lastSeenAt: r.last_seen_at ?? r.created_at,
+        ip: r.ip,
+        country: r.country,
+        ua: r.ua,
         current: r.token_hash === mine,
       })),
     };
@@ -151,7 +163,11 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
 
   app.delete<{ Params: { id: string } }>('/api/admin/sessions/:id', async (req, reply) => {
     if (!/^[0-9a-f]{16}$/.test(req.params.id)) return fail(reply, 400, '세션이 올바르지 않아요.');
+    const s = db
+      .prepare('SELECT u.name, u.username, s.ip FROM sessions s JOIN users u ON u.id = s.user_id WHERE substr(s.token_hash, 1, 16) = ?')
+      .get(req.params.id) as { name: string; username: string; ip: string | null } | undefined;
     db.prepare('DELETE FROM sessions WHERE substr(token_hash, 1, 16) = ?').run(req.params.id);
+    if (s) audit(req, 'session-end', { detail: `${s.name} (@${s.username})${s.ip ? ` · ${s.ip}` : ''}` });
     return { ok: true };
   });
 
@@ -159,11 +175,13 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
   app.post('/api/admin/sessions/revoke-others', async (req) => {
     const mine = req.cookies['alpha_session'] ? sha256(req.cookies['alpha_session']) : '';
     const r = db.prepare('DELETE FROM sessions WHERE token_hash != ?').run(mine);
+    audit(req, 'session-end-all', { detail: `${r.changes}개 기기` });
     return { removed: Number(r.changes) };
   });
 
   app.post<{ Body: { action?: unknown } }>('/api/admin/maintenance', async (req, reply) => {
     const me = currentUser(req)!;
+    if (typeof req.body?.action === 'string') audit(req, 'maintenance', { detail: req.body.action });
     switch (req.body?.action) {
       case 'thumbs': {
         const dir = path.join(config.dataDir, 'thumbs');

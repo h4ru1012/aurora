@@ -2,14 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { currentUser, requireAdmin } from '../auth.ts';
 import { config } from '../config.ts';
-import { logActivity } from '../db.ts';
 import { absPath, cleanName, cleanRel, freeName, internalPath, PathError, statEntry } from '../files.ts';
 import { moveFs } from '../ops.ts';
 import { fail, randomId } from '../util.ts';
 import { handleFsError, invalidateUsage } from './fs.ts';
+import { audit } from '../audit.ts';
 
 const WRITE_BUFFER = 1024 * 1024;
 const UPLOADS = internalPath('uploads');
@@ -105,7 +105,7 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
   const writing = new Set<string>();
   const finishing = new Map<string, Promise<unknown>>();
 
-  function finalize(s: UploadState & { doneSet: Set<number> }) {
+  function finalize(s: UploadState & { doneSet: Set<number> }, req: FastifyRequest) {
     let dirRel = s.dir;
     for (const part of s.sub) {
       dirRel = dirRel ? `${dirRel}/${part}` : part;
@@ -127,16 +127,16 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
     fs.rmSync(statePath(s.id), { force: true });
     states.delete(s.id);
     const rel = dirRel ? `${dirRel}/${name}` : name;
-    logActivity(s.userId, 'upload', rel, s.size);
+    audit(req, 'upload', { userId: s.userId, path: rel, bytes: s.size });
     invalidateUsage();
     return statEntry(rel, name);
   }
 
-  function finishOnce(s: UploadState & { doneSet: Set<number> }) {
+  function finishOnce(s: UploadState & { doneSet: Set<number> }, req: FastifyRequest) {
     const running = finishing.get(s.id);
     if (running) return running;
     const p = Promise.resolve()
-      .then(() => finalize(s))
+      .then(() => finalize(s, req))
       .finally(() => finishing.delete(s.id));
     finishing.set(s.id, p);
     return p;
@@ -181,7 +181,7 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
       save(s);
       // Empty file: nothing to send.
       if (size === 0) {
-        const entry = await finishOnce(s);
+        const entry = await finishOnce(s, req);
         return reply.code(201).send({ id, chunkSize: s.chunkSize, done: [0], received: 0, complete: true, entry });
       }
       return reply.code(201).send({ id, chunkSize: s.chunkSize, done: [], received: 0, complete: false });
@@ -197,7 +197,7 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
     const body = { id: s.id, size: s.size, chunkSize: s.chunkSize, done: [...s.doneSet], received: received(s), complete };
     if (complete) {
       try {
-        return { ...body, entry: await finishOnce(s) };
+        return { ...body, entry: await finishOnce(s, req) };
       } catch (err) {
         return handleFsError(reply, err);
       }
@@ -242,7 +242,7 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
     const complete = s.doneSet.size === chunkCount(s);
     if (!complete) return { received: received(s), complete };
     try {
-      const entry = await finishOnce(s);
+      const entry = await finishOnce(s, req);
       return { received: s.size, complete, entry };
     } catch (err) {
       return handleFsError(reply, err);
@@ -252,6 +252,7 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
   app.delete<{ Params: { id: string } }>('/api/uploads/:id', async (req, reply) => {
     if (!load(req.params.id)) return fail(reply, 404, '업로드를 찾을 수 없어요.');
     forget(req.params.id);
+    audit(req, 'upload-cancel');
     return { ok: true };
   });
 }

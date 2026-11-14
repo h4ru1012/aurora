@@ -15,6 +15,7 @@ export interface User {
   status: UserStatus;
   created_at: number;
   last_seen_at: number | null;
+  invite_code: string | null;
 }
 
 export interface Invite {
@@ -114,7 +115,35 @@ db.exec(`
     color   TEXT NOT NULL DEFAULT 'violet',
     PRIMARY KEY (user_id, path)
   );
+
+  -- Who signed up with which invite code (kept even if that account is later rejected).
+  CREATE TABLE IF NOT EXISTS invite_uses (
+    code     TEXT NOT NULL,
+    user_id  INTEGER,
+    username TEXT NOT NULL,
+    name     TEXT NOT NULL,
+    used_at  INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS invite_uses_code ON invite_uses(code);
 `);
+
+/** Adds a column to an existing table (databases made by older versions). */
+function addColumn(table: string, column: string, type: string): void {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+  if (!cols.some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+}
+addColumn('users', 'invite_code', 'TEXT');
+// Audit log: where and from what device.
+addColumn('activity', 'ip', 'TEXT');
+addColumn('activity', 'country', 'TEXT');
+addColumn('activity', 'ua', 'TEXT');
+addColumn('activity', 'detail', 'TEXT');
+db.exec('CREATE INDEX IF NOT EXISTS activity_user ON activity(user_id, at)');
+// Logged-in devices.
+addColumn('sessions', 'ip', 'TEXT');
+addColumn('sessions', 'country', 'TEXT');
+addColumn('sessions', 'ua', 'TEXT');
+addColumn('sessions', 'last_seen_at', 'INTEGER');
 
 export interface Share {
   id: string;
@@ -135,10 +164,4 @@ export interface TrashItem {
   size: number;
   deleted_by: number | null;
   deleted_at: number;
-}
-
-export function logActivity(userId: number | null, action: string, relPath: string, bytes = 0): void {
-  db.prepare('INSERT INTO activity (user_id, action, path, bytes, at) VALUES (?, ?, ?, ?, ?)').run(
-    userId, action, relPath, bytes, Date.now(),
-  );
 }
