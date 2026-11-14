@@ -28,6 +28,9 @@ export interface User {
   grants?: Grant[] | null;
   downloadDaily?: number | null;
   uploadQuota?: number | null;
+  /** bytes/s: null = site default, 0 = no limit */
+  speedDown?: number | null;
+  speedUp?: number | null;
 }
 
 export interface Entry {
@@ -189,4 +192,7 @@ export interface Usage {
   downloadLimit: number | null;
   uploaded: number;
   uploadQuota: number | null;
+  /** Speeds that apply to me in bytes/s (null = no limit). */
+  speedDown: number | null;
+  speedUp: number | null;
 }

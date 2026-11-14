@@ -281,6 +281,10 @@ export function MePage() {
           <h2 className="font-semibold">사용량</h2>
           <UsageBar label="오늘 내려받은 양" used={usage.data.downloadToday} limit={usage.data.downloadLimit} note="내려받기와 zip 합계예요. 한국 시간 자정에 다시 채워져요." />
           <UsageBar label="내가 올린 파일" used={usage.data.uploaded} limit={usage.data.uploadQuota} />
+          <p className="text-sm text-text-2">
+            속도 · 다운로드 {usage.data.speedDown ? `${+(usage.data.speedDown / 1024 / 1024).toFixed(2)} MB/s` : '제한 없음'} · 업로드{' '}
+            {usage.data.speedUp ? `${+(usage.data.speedUp / 1024 / 1024).toFixed(2)} MB/s` : '제한 없음'}
+          </p>
         </section>
       )}
       <section className="mt-4 grid gap-3">

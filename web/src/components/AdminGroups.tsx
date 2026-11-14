@@ -80,22 +80,69 @@ export function MemberGroupsDialog({ user, onClose }: { user: User | null; onClo
 const GB = 1024 ** 3;
 const toGB = (b: number | null | undefined) => (b ? String(+(b / GB).toFixed(3)) : '');
 
-/** Member → 용량 제한. */
+const MBs = 1024 * 1024;
+type SpeedMode = 'default' | 'none' | 'set';
+const speedMode = (b: number | null | undefined): SpeedMode => (b === null || b === undefined ? 'default' : b === 0 ? 'none' : 'set');
+
+function SpeedRow({ label, mode, value, onMode, onValue }: { label: string; mode: SpeedMode; value: string; onMode: (m: SpeedMode) => void; onValue: (v: string) => void }) {
+  return (
+    <div className="grid gap-2">
+      <Label>{label}</Label>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {(
+          [
+            ['default', '기본값 따르기'],
+            ['none', '제한 없음'],
+            ['set', '직접 정하기'],
+          ] as const
+        ).map(([m, text]) => (
+          <button
+            type="button"
+            key={m}
+            onClick={() => onMode(m)}
+            className={cn('h-9 rounded-lg border border-border px-3 text-[13px] font-semibold text-text-2 hover:bg-hover', mode === m && 'border-primary/50 bg-selected text-foreground')}
+          >
+            {text}
+          </button>
+        ))}
+        {mode === 'set' && (
+          <span className="flex items-center gap-2">
+            <Input inputMode="decimal" value={value} onChange={(e) => onValue(e.target.value.replace(/[^\d.]/g, ''))} className="h-9 w-24 text-right" autoFocus />
+            <span className="text-sm text-muted-foreground">MB/s</span>
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Member → 용량·속도 제한. */
 export function LimitsDialog({ user, onClose }: { user: User | null; onClose: () => void }) {
   const [down, setDown] = useState('');
   const [up, setUp] = useState('');
+  const [dMode, setDMode] = useState<SpeedMode>('default');
+  const [uMode, setUMode] = useState<SpeedMode>('default');
+  const [dSpeed, setDSpeed] = useState('');
+  const [uSpeed, setUSpeed] = useState('');
   useEffect(() => {
     setDown(toGB(user?.downloadDaily));
     setUp(toGB(user?.uploadQuota));
+    setDMode(speedMode(user?.speedDown));
+    setUMode(speedMode(user?.speedUp));
+    setDSpeed(user?.speedDown ? String(+(user.speedDown / MBs).toFixed(2)) : '');
+    setUSpeed(user?.speedUp ? String(+(user.speedUp / MBs).toFixed(2)) : '');
   }, [user]);
+  const speedValue = (m: SpeedMode, v: string) => (m === 'default' ? null : m === 'none' ? 0 : Number(v) || null);
   const save = useMutation({
     mutationFn: () =>
       api.patch(`/api/admin/users/${user!.id}`, {
         downloadDailyGB: down.trim() ? Number(down) : null,
         uploadQuotaGB: up.trim() ? Number(up) : null,
+        speedDownMBps: speedValue(dMode, dSpeed),
+        speedUpMBps: speedValue(uMode, uSpeed),
       }),
     onSuccess: () => {
-      toast.success('용량 제한을 바꿨어요.');
+      toast.success('제한을 바꿨어요.');
       refresh();
       onClose();
     },
@@ -106,7 +153,7 @@ export function LimitsDialog({ user, onClose }: { user: User | null; onClose: ()
     <Dialog open={!!user} onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{user?.name} 님의 용량 제한</DialogTitle>
+          <DialogTitle>{user?.name} 님의 용량·속도 제한</DialogTitle>
           <DialogDescription>비워 두면 제한이 없어요. 관리자에게는 적용되지 않아요.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
@@ -126,6 +173,11 @@ export function LimitsDialog({ user, onClose }: { user: User | null; onClose: ()
             </div>
             <p className="text-xs text-muted-foreground">지운 파일은 세지 않아요.</p>
           </div>
+          <div className="grid gap-4 border-t border-border pt-4">
+            <SpeedRow label="다운로드 속도" mode={dMode} value={dSpeed} onMode={setDMode} onValue={setDSpeed} />
+            <SpeedRow label="업로드 속도" mode={uMode} value={uSpeed} onMode={setUMode} onValue={setUSpeed} />
+            <p className="text-xs text-muted-foreground">'기본값 따르기'는 관리 → 설정 → 속도 제한을 따라요.</p>
+          </div>
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>
@@ -141,7 +193,13 @@ export function LimitsDialog({ user, onClose }: { user: User | null; onClose: ()
 }
 
 export function limitSummary(u: User): string | null {
-  const parts = [u.downloadDaily ? `하루 ${formatBytes(u.downloadDaily, 0)}` : '', u.uploadQuota ? `올리기 ${formatBytes(u.uploadQuota, 0)}` : ''].filter(Boolean);
+  const sp = (b: number | null | undefined, what: string) => (b === 0 ? `${what} 무제한` : b ? `${what} ${+(b / 1024 / 1024).toFixed(2)} MB/s` : '');
+  const parts = [
+    u.downloadDaily ? `하루 ${formatBytes(u.downloadDaily, 0)}` : '',
+    u.uploadQuota ? `올리기 ${formatBytes(u.uploadQuota, 0)}` : '',
+    sp(u.speedDown, '↓'),
+    sp(u.speedUp, '↑'),
+  ].filter(Boolean);
   return parts.length ? parts.join(' · ') : null;
 }
 

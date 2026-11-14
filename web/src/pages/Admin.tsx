@@ -578,7 +578,7 @@ function MemberMenu({
               <UsersRound /> 그룹
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => onLimits(u)}>
-              <Gauge /> 용량 제한
+              <Gauge /> 용량·속도 제한
             </DropdownMenuItem>
           </>
         )}
