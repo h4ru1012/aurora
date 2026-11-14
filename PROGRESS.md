@@ -1,0 +1,41 @@
+# Alpha 진행 상황
+
+웹 NAS(WebFTP v2 계획, `E:\claude\webftp\HANDOFF.md`) + CDN 을 한 프로젝트로. 이름은 임시로 "Alpha".
+
+## 스택
+- 서버: Node 24+ (TypeScript 그대로 실행), Fastify 5, node:sqlite, sharp, exifr, yazl, ffmpeg/ffprobe(썸네일·영상 정보)
+- 화면: React 19 + Vite 8 + Tailwind 4 + shadcn 스타일 컴포넌트(radix-ui) + Lucide, react-query, react-router 7
+- 패키지는 모두 최신 (@types/node 26: Node 26 이 LTS)
+- 디자인: WebFTP 유리(glass) 다크. 색은 전부 `web/src/index.css` 의 CSS 변수라 테마 교체 가능
+
+## 실행 (로컬)
+```
+npm install
+npm run build        # 화면 빌드 → web/dist
+npm start            # .env 의 PORT (지금 3100), ADMIN_USERNAME/ADMIN_PASSWORD 로 첫 관리자 생성
+npm run dev:server   # 서버 개발 모드 / npm run dev:web 화면 개발 모드(5173, /api 프록시는 PORT)
+npm run typecheck
+```
+테스트 데이터: `data/files/` (사진, 영상, 문서, CDN 폴더)
+
+## 끝난 것
+- 서버 전부 (`server/`), 타입 검사 통과, curl 로 기본 동작 확인
+  - auth: 로그인(상태 유지 30일/브라우저 세션), 가입 → 승인 대기, 초대 코드(승인 없이 + 폴더 자동 부여), 비밀번호/이름 변경, 실패 횟수 제한
+  - admin: 회원 목록·승인·거절·권한·정지·삭제·폴더 권한·비번 재설정, 초대 코드, 통계, 활동 기록, 최상위 폴더 목록
+  - fs: 목록, 전체 검색, 최근 파일, 파일(Range, 안전한 inline 타입), 썸네일(webp 캐시), 사진 EXIF/영상 정보, zip(일회용 토큰 → 스트리밍), 새 폴더·이름 변경·이동·휴지통(+복원/비우기, 30일 자동 삭제), 즐겨찾기, 저장 공간(종류별, 백그라운드 계산)
+  - upload: vidhost 방식 이어 올리기 + 병렬 조각 (16MB, Cloudflare 100MB 제한 아래), 폴더 통째 업로드(sub 경로), 수정 날짜 유지
+  - share: `/s/<id>` 링크 (1/7/30일/무기한, 비밀번호), 방문자용 목록·파일·썸네일·zip
+  - cdn: `<FILES_ROOT>/CDN/*` → `/c/<경로>` 공개 (캐시 4시간, CORS *), `CDN_URL` 로 별도 도메인 가능
+- 화면 (`web/src/`): UI 기본 컴포넌트, AppShell(사이드바·검색 Ctrl K·회원 메뉴·모바일 하단 바·서랍 메뉴), 업로드 패널, 미리보기(사진/영상/음악/PDF/텍스트, 이전·다음, 정보, 공유), 파일 목록/격자·정렬·선택 바·끌어 놓기, 로그인/가입, 회원 관리
+
+## 남은 것 (순서대로)
+1. `web/src/pages/` 에 Shares(공유 링크 목록), Trash(휴지통), Me(내 정보·비번 변경·로그아웃), ShareView(`/s/:id` 방문자 화면) 만들기
+2. `web/src/App.tsx`(라우터: /login, /files/*, /search, /recent, /shares, /trash, /admin, /me, /s/:id, 로그인 안 했으면 /login?next=) + `web/src/main.tsx`(QueryClientProvider, TooltipProvider, sonner Toaster, index.css)
+3. `npm run typecheck` 고치기 → `npm run build` → 브라우저(데스크톱 + 모바일 390px)로 확인
+4. 테스트 (`test/`, node --test, vidhost 방식: 실제 서버 띄워서), Dockerfile + docker-compose(NAS: FILES_ROOT=/data/files, DATA_DIR=/data/db), GitHub Actions
+5. vidhost 영상 기능(HLS 변환, 임베드) 을 CDN 쪽으로 합치기 — 나중에
+
+## 정할 것 (사용자)
+- 프로젝트 이름, 도메인 (예: 앱 ftp.h4ru.xyz, CDN 은 cdn.h4ru.xyz DNS-only 로 큰 파일이 Cloudflare 를 안 거치게)
+- 디자인 기본값을 유리 다크로 해 뒀음 (vidhost 같은 흑백도 변수만 바꾸면 됨)
+- GitHub 저장소 만들기 (아직 안 함, 로컬 git 만)
