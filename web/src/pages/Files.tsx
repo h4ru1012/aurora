@@ -259,7 +259,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
       }}
     >
       <section className="mb-6 flex flex-wrap items-end gap-4">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-full sm:basis-0">
           {crumbs}
           <h1 className="mt-1 truncate text-[26px] font-bold tracking-tight sm:text-[28px]">{title}</h1>
         </div>
