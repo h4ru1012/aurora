@@ -111,7 +111,7 @@ export function ShareViewPage() {
       <>
         <section className="mb-5 flex flex-wrap items-end gap-4">
           <div className="min-w-0 flex-1">
-            {s.isDir && (
+            {s.isDir && sub && (
               <nav className="flex flex-wrap items-center gap-1 text-[13px] text-muted-foreground">
                 <button className="rounded-md px-1 hover:bg-hover hover:text-foreground" onClick={() => setSub('')}>
                   {s.name}
