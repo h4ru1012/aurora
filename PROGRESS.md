@@ -48,6 +48,7 @@ npm run typecheck
 5. vidhost 영상 기능(HLS 변환, 임베드) 을 CDN 쪽으로 합치기 — 나중에
 
 ## 정할 것 (사용자)
-- 프로젝트 이름, 도메인 (예: 앱 ftp.h4ru.xyz, CDN 은 cdn.h4ru.xyz DNS-only 로 큰 파일이 Cloudflare 를 안 거치게)
-- 디자인 기본값을 유리 다크로 해 뒀음 (vidhost 같은 흑백도 변수만 바꾸면 됨)
-- GitHub 저장소 만들기 (아직 안 함, 로컬 git 만)
+- 프로젝트 이름 (지금 'Alpha', 사이트 이름은 관리 → 설정에서 따로 바꿀 수 있음)
+- CDN 을 별도 도메인으로 뺄지 (예: cdn.h4ru.xyz 를 DNS-only 로 → 큰 파일이 Cloudflare 100MB·캐시 정책을 안 거침, CDN_URL 설정)
+- 디자인: 지금 유리 다크 (vidhost 같은 흑백도 CSS 변수만 바꾸면 됨)
+- 화면 문구: texts/alpha-texts.csv 로 뽑아 둠 (441개)
