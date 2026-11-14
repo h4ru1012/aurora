@@ -262,7 +262,7 @@ export function SetupPage() {
                     </span>
                   </div>
                 </div>
-                <Toggle icon={<UserPlus />} title="누구나 가입 신청" desc={f.signupOpen ? '가입하면 내가 승인해야 들어와요.' : '초대 코드가 있는 사람만 가입해요.'} checked={f.signupOpen} onChange={(v) => set('signupOpen', v)} />
+                <Toggle icon={<UserPlus />} title="누구나 가입 신청" desc={f.signupOpen ? '누구나 가입 신청할 수 있어요. 내가 승인해야 들어와요.' : '초대 코드가 있는 사람만 가입 신청할 수 있어요. 승인은 똑같이 필요해요.'} checked={f.signupOpen} onChange={(v) => set('signupOpen', v)} />
                 <Toggle icon={<Globe />} title="CDN 공개 폴더" desc="이 폴더의 파일은 로그인 없이 링크로 열려요." checked={f.cdnEnabled} onChange={(v) => set('cdnEnabled', v)}>
                   {f.cdnEnabled && <Input value={f.cdnFolder} onChange={(e) => set('cdnFolder', e.target.value)} className="mt-3 h-10 text-sm" aria-label="CDN 폴더 이름" />}
                 </Toggle>

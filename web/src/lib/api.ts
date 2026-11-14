@@ -11,6 +11,7 @@ export interface User {
   status: 'pending' | 'active' | 'disabled';
   createdAt: number;
   lastSeenAt: number | null;
+  inviteCode?: string | null;
   folders: string[] | null;
 }
 
@@ -55,6 +56,8 @@ export interface Invite {
   maxUses: number;
   uses: number;
   folders: string[];
+  /** Who signed up with it; status 'deleted' when that account is gone (e.g. rejected). */
+  usedBy: { id: number | null; username: string; name: string; usedAt: number; status: string }[];
 }
 
 export interface TrashItem {
@@ -136,4 +139,19 @@ export function startDownload(url: string) {
 export async function downloadZip(paths: string[]) {
   const { url } = await api.post<{ url: string }>('/api/fs/zip', { paths });
   startDownload(url);
+}
+
+export interface ActivityRow {
+  id: number;
+  action: string;
+  path: string;
+  bytes: number;
+  at: number;
+  ip: string | null;
+  country: string | null;
+  ua: string | null;
+  detail: string | null;
+  userId: number | null;
+  username: string | null;
+  name: string | null;
 }

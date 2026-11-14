@@ -1,6 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
-  Activity,
   Check,
   Copy,
   Download,
@@ -18,10 +17,6 @@ import {
   Users,
   Hourglass,
   X,
-  Upload,
-  FolderPlus,
-  Pencil,
-  FolderInput,
 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
@@ -37,6 +32,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, type Invite, type User } from '@/lib/api';
 import { queryClient, useUser, usePageTitle } from '@/lib/query';
 import { cn, formatBytes, formatDate, relativeTime } from '@/lib/utils';
+import { Link } from 'react-router-dom';
 
 interface Stats {
   members: number;
@@ -123,7 +119,7 @@ function FoldersDialog({ user, onClose }: { user: User | null; onClose: () => vo
 
 function ApproveDialog({ user, onClose }: { user: User | null; onClose: () => void }) {
   const [folders, setFolders] = useState<string[]>([]);
-  useEffect(() => setFolders([]), [user]);
+  useEffect(() => setFolders(user?.folders ?? []), [user]);
   const approve = useMutation({
     mutationFn: () => api.patch(`/api/admin/users/${user!.id}`, { status: 'active', folders }),
     onSuccess: () => {
@@ -138,7 +134,10 @@ function ApproveDialog({ user, onClose }: { user: User | null; onClose: () => vo
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{user?.name} 님 승인</DialogTitle>
-          <DialogDescription>볼 수 있게 할 폴더를 골라 주세요. 나중에 바꿀 수 있어요.</DialogDescription>
+          <DialogDescription>
+            볼 수 있게 할 폴더를 골라 주세요. 나중에 바꿀 수 있어요.
+            {user?.inviteCode && ` 초대 코드(${user.inviteCode})에 정해 둔 폴더가 미리 골라져 있어요.`}
+          </DialogDescription>
         </DialogHeader>
         <FolderPicker value={folders} onChange={setFolders} />
         <DialogFooter>
@@ -212,7 +211,7 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
       <DialogContent className="max-w-[480px]">
         <DialogHeader>
           <DialogTitle>초대 코드 만들기</DialogTitle>
-          <DialogDescription>이 코드로 가입하면 승인 없이 바로 들어와요.</DialogDescription>
+          <DialogDescription>이 코드가 있으면 가입 신청을 할 수 있어요. 들어오려면 내가 승인해야 하고, 고른 폴더는 승인할 때 미리 골라져 있어요.</DialogDescription>
         </DialogHeader>
         {created ? (
           <div className="grid gap-4">
@@ -270,46 +269,6 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
   );
 }
 
-const ACTION: Record<string, { label: string; icon: ReactNode }> = {
-  download: { label: '내려받음', icon: <Download /> },
-  upload: { label: '올림', icon: <Upload /> },
-  delete: { label: '휴지통으로', icon: <Trash2 /> },
-  mkdir: { label: '폴더 만듦', icon: <FolderPlus /> },
-  rename: { label: '이름 바꿈', icon: <Pencil /> },
-  move: { label: '옮김', icon: <FolderInput /> },
-  share: { label: '공유 링크', icon: <Link2 /> },
-};
-
-function ActivityList() {
-  const { data, isLoading } = useQuery({
-    queryKey: ['admin-activity'],
-    queryFn: () => api.get<{ activity: { id: number; action: string; path: string; bytes: number; at: number; username: string | null; name: string | null }[] }>('/api/admin/activity?limit=150'),
-    refetchInterval: 30_000,
-  });
-  if (isLoading) return <Skeleton className="h-64 rounded-2xl" />;
-  if (!data?.activity.length) return <div className="glass rounded-2xl"><EmptyState icon={<Activity />} title="아직 기록이 없어요." /></div>;
-  return (
-    <ul className="glass divide-y divide-border/60 overflow-hidden rounded-2xl">
-      {data.activity.map((a) => (
-        <li key={a.id} className="flex items-center gap-3 px-4 py-3 text-sm">
-          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-muted-foreground [&_svg]:size-4">{ACTION[a.action]?.icon ?? <Activity />}</span>
-          <div className="min-w-0 flex-1">
-            <div className="truncate">
-              <span className="font-semibold">{a.name ?? '공유 링크 방문자'}</span>
-              <span className="text-muted-foreground"> · {ACTION[a.action]?.label ?? a.action}</span>
-            </div>
-            <div className="truncate text-xs text-muted-foreground">/{a.path}</div>
-          </div>
-          <div className="tabular shrink-0 text-right text-xs text-muted-foreground">
-            {relativeTime(a.at)}
-            {a.bytes > 0 && <div>{formatBytes(a.bytes)}</div>}
-          </div>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 function InviteList() {
   const { data } = useQuery({ queryKey: ['admin-invites'], queryFn: () => api.get<{ invites: Invite[] }>('/api/admin/invites') });
   const del = useMutation({ mutationFn: (code: string) => api.del(`/api/admin/invites/${encodeURIComponent(code)}`), onSuccess: refresh });
@@ -326,6 +285,19 @@ function InviteList() {
             </Badge>
             <span className="text-xs text-muted-foreground">{i.expiresAt ? `${formatDate(i.expiresAt)}까지` : '기한 없음'}</span>
             {!!i.folders.length && <span className="truncate text-xs text-muted-foreground">· {i.folders.join(', ')}</span>}
+            {!!i.usedBy.length && (
+              <span className="flex w-full flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                쓴 사람:
+                {i.usedBy.map((u) => (
+                  <span key={`${u.username}-${u.usedAt}`} className="inline-flex items-center gap-1 rounded-md border border-border bg-white/[0.04] px-1.5 py-0.5 text-text-2" title={new Date(u.usedAt).toLocaleString('ko-KR')}>
+                    {u.name} <span className="text-muted-foreground">@{u.username}</span>
+                    <span className={u.status === 'active' ? 'text-ok-soft' : u.status === 'pending' ? 'text-warn-soft' : 'text-muted-foreground'}>
+                      · {u.status === 'active' ? '승인됨' : u.status === 'pending' ? '대기' : u.status === 'disabled' ? '정지' : '삭제됨'}
+                    </span>
+                  </span>
+                ))}
+              </span>
+            )}
             <span className="ml-auto flex gap-1">
               {!expired && (
                 <Button variant="ghost" size="icon-sm" onClick={() => void copyText(i.code, '초대 코드')}>
@@ -401,6 +373,13 @@ export function AdminPage() {
                   <div className="truncate text-xs text-muted-foreground">
                     @{u.username} · {relativeTime(u.createdAt)} 신청
                   </div>
+                  {u.inviteCode && (
+                    <div className="mt-1">
+                      <Badge tone="violet">
+                        <Ticket className="size-3" /> 초대 코드 {u.inviteCode}
+                      </Badge>
+                    </div>
+                  )}
                 </div>
                 <div className="flex gap-2">
                   <Button
@@ -431,7 +410,9 @@ export function AdminPage() {
         <TabsList className="mb-4 inline-grid w-full max-w-[420px]">
           <TabsTrigger value="members">회원</TabsTrigger>
           <TabsTrigger value="invites">초대 코드</TabsTrigger>
-          <TabsTrigger value="activity">활동 기록</TabsTrigger>
+          <Link to="/manage?tab=activity" className="grid h-10 place-items-center rounded-lg text-sm font-semibold text-muted-foreground hover:text-foreground">
+            활동 기록
+          </Link>
         </TabsList>
         <TabsContent value="members" className="outline-none">
           {isLoading ? (
@@ -500,9 +481,6 @@ export function AdminPage() {
         </TabsContent>
         <TabsContent value="invites" className="outline-none">
           <InviteList />
-        </TabsContent>
-        <TabsContent value="activity" className="outline-none">
-          <ActivityList />
         </TabsContent>
       </Tabs>
 
