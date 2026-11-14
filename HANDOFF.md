@@ -12,14 +12,14 @@
 
 ## 2. 지금 하던 일 (이어서 할 것, 순서대로)
 
-### ① alpha → aurora 이름 바꾸기 — NAS 옮기기만 남음
+### ① alpha → aurora 이름 바꾸기 — 끝 (2026-11-14)
 - [x] 코드 안 이름 전부: 쿠키 `aurora_session`(옛 `alpha_session` 도 만료까지 읽음), DB `aurora.db`(첫 실행 때 `alpha.db` 를 자동으로 옮김), 파일 폴더 안 `.aurora`(옛 `.alpha` 자동으로 옮김), 공유 쿠키 `aurora_s_`, localStorage `aurora:*`(옛 값 자동 이전), 화면 기본 이름 `aurora`, 로그 `[aurora]`, docker-compose·deploy 문서
 - [x] 테스트 19개 통과 (`npm test`)
 - [x] 커밋·push (3c4375f)
 - [x] GitHub 저장소 이름 → `h4ru1012/aurora`, remote 바꿈. 이미지 빌드 성공(56f67c1) → `ghcr.io/h4ru1012/aurora:latest` 있음. NAS 이전 가능
 - [x] PC 폴더 이름: `E:\claude\aurora` 로 바꿈. 새 폴더에서 typecheck·테스트 19개 통과 확인 (2026-11-14)
 - [x] 메모리 파일: `C:\Users\haru\.claude\projects\E--claude\memory\project_aurora.md` (+ `MEMORY.md` 한 줄)
-- [ ] NAS 옮기기 (사용자가 직접. 아래 4번 참고)
+- [x] NAS 옮기기: 사용자가 Container Manager 로 직접 함 (옛 프로젝트 삭제 → 폴더 이름 변경 → 새 프로젝트 `aurora`). 운영 사이트 정상
 
 ### ② 약관 새로 쓰기 — 사용자 답 기다리는 중
 사용자가 다른 사이트(RailteyNAS)의 면책조항을 참고로 줬어요. **그대로 베끼지 말고** 우리 말로 새로 써요. 가져올 것 / 피할 것은 정리해서 사용자에게 이미 설명함:
@@ -35,8 +35,8 @@
   7. 말투 "~해요" vs "~합니다"
 - 운영자 정보: 이름 **하루**, 연락처 **haru@h4ru.xyz** → 사용자가 관리 → 설정에서 넣기로 함 (DB 값이라 코드로 못 넣음)
 
-### ③ 메일(MailPlus) 연결 — 사용자가 NAS 에서 할 일
-이메일 인증(8자리 코드)은 코드가 다 됐어요. NAS 컨테이너 환경 변수에 SMTP 를 넣어야 켜져요(비밀번호는 여기에만):
+### ③ 메일(MailPlus) 연결 — 끝 (2026-11-14)
+사용자가 NAS compose 에 아래 값을 넣었고, 운영에서 이메일 인증(8자리 코드)이 잘 돼요(비밀번호는 NAS 에만):
 ```yaml
 SMTP_HOST: 127.0.0.1
 SMTP_PORT: "587"
@@ -45,15 +45,16 @@ SMTP_PASS: (그 계정 비밀번호)
 MAIL_FROM: noreply@h4ru.xyz
 SMTP_TLS_NAME: h4ru.xyz
 ```
-그다음 관리 → 설정 → 이메일 인증 → 테스트 메일 → 켜기. 집 IP 라 Gmail 등에서 스팸/거부될 수 있음(SPF·DKIM 확인).
+켜고 끄기는 관리 → 설정 → 이메일 인증. 집 IP 라 Gmail 등에서 스팸/거부될 수 있음(SPF·DKIM 확인).
 
 ## 3. 이 세션에서 만든 것 (요약, 자세한 건 PROGRESS.md)
 회원(가입→이메일 8자리 코드→관리자 승인, 초대 코드, 그룹), 폴더별 세부 권한(목록/열기/받기/zip/올리기/수정/삭제/공유 + 본인 것만, 하위 폴더·숨기기), 파일 탐색·미리보기·업로드(이어 올리기)·zip·휴지통, 공유 링크(기한·비번), CDN 공개 폴더, 관리 페이지(개요·설정·접속 기기·활동 기록), 자세한 활동 로그(IP·국가·기기, Cloudflare 진짜 IP), 디스코드 웹훅 알림, 로그인 실패 IP 차단(526000분 안에 4번, LAN 제외, DB 저장), 하루 다운로드·업로드 할당량·폴더 용량, 속도 제한(회원별, 공유 방문자 IP별), 설치 마법사(LAN 에서만), 이용약관·처리방침(동의 게이트, 재동의, 탈퇴), 메인 컬러 #5A4FCF.
 
 ## 4. NAS 쪽 (사용자가 직접 함 — 명령만 알려 주기)
-- 지금: Container Manager 프로젝트 `alpha`, 폴더 `/volume1/docker/alpha` (db 폴더 안에 alpha.db), 파일 `/volume2/ftp`, `network_mode: host`, `PORT: "3100"`, `PUBLIC_URL: https://ftp.h4ru.xyz`, `TRUST_PROXY: 192.168.219.199`
-- **문제 있었음**: Container Manager 가 `4c2e…_alpha` 같은 임시 이름 컨테이너로 꼬여서 중지가 안 됨 → SSH 로 정리해야 함. 사용자가 실행했는지 아직 확인 못 함.
-- **aurora 로 옮길 때 SSH 명령** (저장소 이름을 바꾸고 새 이미지가 만들어진 뒤에):
+- 지금: Container Manager 프로젝트 `aurora`, 폴더 `/volume1/docker/aurora` (volumes `./db:/data/db`), 이미지 `ghcr.io/h4ru1012/aurora:latest`(`pull_policy: always`), SMTP 환경 변수 있음, 파일 `/volume2/ftp`, `network_mode: host`, `PORT: "3100"`, `PUBLIC_URL: https://ftp.h4ru.xyz`, `TRUST_PROXY: 192.168.219.199`
+- **문제 있었음**: Container Manager 가 `4c2e…_alpha` 같은 임시 이름 컨테이너로 꼬여서 중지가 안 됨 → SSH 로 정리해야 함. aurora 로 옮길 때는 GUI 만으로 잘 됐음.
+- 업데이트: main 에 push → 이미지 빌드가 끝나면 Container Manager → 프로젝트 `aurora` → 작업 → 빌드.
+- (지난 일, 참고용) **aurora 로 옮길 때 SSH 명령**. 실제로는 GUI 로 했음:
   ```bash
   ssh -p 2020 haru@192.168.219.200
   ```
