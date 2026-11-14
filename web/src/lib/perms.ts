@@ -29,7 +29,7 @@ const NONE: Caps = { list: false, open: false, download: false, zip: false, uplo
 
 export function grantFor(user: User, rel: string): Grant | null {
   let best: Grant | null = null;
-  for (const g of user.folders ?? []) {
+  for (const g of user.grants ?? user.folders ?? []) {
     if ((rel === g.path || rel.startsWith(g.path + '/')) && (!best || g.path.length > best.path.length)) best = g;
   }
   return best;
@@ -54,10 +54,11 @@ export function canChange(user: User, e: Entry, perm: 'edit' | 'delete'): boolea
 
 /** "목록·열기·받기" */
 export function permSummary(g: Grant): string {
+  if (!g.perms.length) return '숨김';
   if (PRESETS[3].perms.every((p) => g.perms.includes(p))) return g.ownOnly ? '모두 (수정·삭제는 본인 것만)' : '모두';
   const s = PERM_INFO.filter((i) => g.perms.includes(i.perm)).map((i) => i.short).join('·') || '없음';
   return g.ownOnly && (g.perms.includes('edit') || g.perms.includes('delete')) ? `${s} (본인 것만)` : s;
 }
 
 /** Does the user have this permission anywhere? (e.g. show "공유 링크" in the menu) */
-export const hasAnywhere = (user: User, perm: Perm) => user.role === 'admin' || (user.folders ?? []).some((g) => g.perms.includes(perm));
+export const hasAnywhere = (user: User, perm: Perm) => user.role === 'admin' || (user.grants ?? user.folders ?? []).some((g) => g.perms.includes(perm));
