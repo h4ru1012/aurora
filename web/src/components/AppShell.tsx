@@ -25,6 +25,7 @@ import { Logo } from './FileIcon';
 import { UploadPanel } from './UploadPanel';
 import { Button } from './ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu';
+import { capsAt, hasAnywhere } from '@/lib/perms';
 
 interface ShellApi {
   /** Folder that "업로드" puts files into (the folder being viewed). */
@@ -129,8 +130,9 @@ function NavItem({ to, icon, label, badge, end }: { to: string; icon: ReactNode;
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const user = useUser();
   const { data: me } = useMe();
-  const { pick } = useShell();
+  const { pick, uploadDir } = useShell();
   const isAdmin = user.role === 'admin';
+  const canUploadHere = capsAt(user, uploadDir).upload;
   const { data: favs } = useQuery({ queryKey: ['favorites'], queryFn: () => api.get<{ favorites: { path: string; color: string }[] }>('/api/favorites') });
   const { data: stats } = useQuery({
     queryKey: ['admin-stats'],
@@ -144,7 +146,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       <Link to="/files" className="px-2 pt-1 outline-none">
         <Logo name={me?.siteName} />
       </Link>
-      {isAdmin && (
+      {canUploadHere && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="primary" size="lg" className="w-full">
@@ -164,7 +166,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       <nav className="grid gap-1">
         <NavItem to="/files" icon={<HardDrive />} label="내 NAS" />
         <NavItem to="/recent" icon={<Clock />} label="최근 파일" />
-        {isAdmin && <NavItem to="/shares" icon={<Link2 />} label="공유 링크" />}
+        {hasAnywhere(user, 'share') && <NavItem to="/shares" icon={<Link2 />} label="공유 링크" />}
         {isAdmin && <NavItem to="/trash" icon={<Trash2 />} label="휴지통" />}
         {isAdmin && <NavItem to="/admin" icon={<Users />} label="회원 관리" badge={stats?.pending} />}
         {isAdmin && <NavItem to="/manage" icon={<Settings />} label="관리" />}
@@ -293,7 +295,7 @@ function MobileNav() {
     <nav className="floating fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-40 flex gap-1 rounded-[22px] p-1.5 lg:hidden">
       {item('/files', <HardDrive />, '파일')}
       {item('/recent', <Clock />, '최근')}
-      {user.role === 'admin' && item('/shares', <Link2 />, '공유')}
+      {hasAnywhere(user, 'share') && item('/shares', <Link2 />, '공유')}
       {user.role === 'admin' && item('/admin', <Users />, '회원')}
       {item('/me', <UserRound />, '내 정보')}
     </nav>

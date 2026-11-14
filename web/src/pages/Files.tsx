@@ -39,6 +39,7 @@ import { PREVIEWABLE } from '@/lib/kind';
 import { queryClient, refreshFiles, useUser, usePageTitle } from '@/lib/query';
 import { filesFromDrop, uploads } from '@/lib/upload';
 import { cn, encodePath, formatBytes, parentOf, relativeTime } from '@/lib/utils';
+import { canChange, capsAt } from '@/lib/perms';
 
 type SortKey = 'name' | 'mtime' | 'size' | 'kind';
 type View = 'list' | 'grid';
@@ -99,10 +100,9 @@ interface BrowserProps {
   /** Search/recent: show where each file lives. */
   showLocation?: boolean;
   empty: ReactNode;
-  canWrite: boolean;
 }
 
-function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation, empty, canWrite }: BrowserProps) {
+function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation, empty }: BrowserProps) {
   const navigate = useNavigate();
   const user = useUser();
   const { pick, setUploadDir } = useShell();
@@ -128,17 +128,25 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
   useEffect(() => setSelected(new Set()), [dir, entries === undefined]);
 
   const sorted = useMemo(() => (entries ? (showLocation ? entries : sortEntries(entries, sortKey, sortDir === 'desc')) : []), [entries, sortKey, sortDir, showLocation]);
-  const previewable = useMemo(() => sorted.filter((e) => PREVIEWABLE.includes(e.kind)), [sorted]);
+  // What this user may do: in this folder (toolbar) and per entry (menus).
+  const here = dir !== undefined ? capsAt(user, dir) : null;
+  const capsOf = (e: Entry) => capsAt(user, e.path);
+  const previewable = useMemo(() => sorted.filter((e) => PREVIEWABLE.includes(e.kind) && capsAt(user, e.path).open), [sorted, user]);
+  const picked = sorted.filter((e) => selected.has(e.path));
+  const pickedOneFile = picked.length === 1 && picked[0].kind !== 'folder';
+  const canPickedDownload = picked.length > 0 && (pickedOneFile ? capsOf(picked[0]).download : picked.every((e) => capsOf(e).zip));
+  const canPickedMove = picked.length > 0 && picked.every((e) => canChange(user, e, 'edit'));
+  const canPickedDelete = picked.length > 0 && picked.every((e) => canChange(user, e, 'delete'));
   const favs = useQuery({ queryKey: ['favorites'], queryFn: () => api.get<{ favorites: { path: string; color: string }[] }>('/api/favorites') });
   const favSet = new Set(favs.data?.favorites.map((f) => f.path));
 
   const open = (e: Entry) => {
-    if (e.kind === 'folder') navigate(`/files/${encodePath(e.path)}`);
-    else {
-      const i = previewable.findIndex((p) => p.path === e.path);
-      if (i >= 0) setPreview(i);
-      else startDownload(urls.file(e.path, true));
-    }
+    if (e.kind === 'folder') return navigate(`/files/${encodePath(e.path)}`);
+    const c = capsOf(e);
+    const i = previewable.findIndex((p) => p.path === e.path);
+    if (i >= 0) setPreview(i);
+    else if (c.download) startDownload(urls.file(e.path, true));
+    else toast.error(c.open ? '이 파일은 미리 볼 수 없고, 내려받을 권한도 없어요.' : '이 파일을 열어 볼 권한이 없어요.');
   };
 
   const toggle = (path: string, on?: boolean) =>
@@ -186,12 +194,16 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" onClick={(ev) => ev.stopPropagation()}>
-        <DropdownMenuItem onSelect={() => open(e)}>
-          {e.kind === 'folder' ? <FolderOpen /> : <Eye />} 열기
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => void download([e.path])}>
-          <Download /> {e.kind === 'folder' ? 'zip 으로 내려받기' : '내려받기'}
-        </DropdownMenuItem>
+        {(e.kind === 'folder' || capsOf(e).open) && (
+          <DropdownMenuItem onSelect={() => open(e)}>
+            {e.kind === 'folder' ? <FolderOpen /> : <Eye />} 열기
+          </DropdownMenuItem>
+        )}
+        {(e.kind === 'folder' ? capsOf(e).zip : capsOf(e).download) && (
+          <DropdownMenuItem onSelect={() => void download([e.path])}>
+            <Download /> {e.kind === 'folder' ? 'zip 으로 내려받기' : '내려받기'}
+          </DropdownMenuItem>
+        )}
         {showLocation && (
           <DropdownMenuItem onSelect={() => navigate(`/files/${encodePath(parentOf(e.path))}`)}>
             <FolderOpen /> 있는 폴더로 가기
@@ -207,18 +219,24 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
             <Globe /> CDN 링크 복사
           </DropdownMenuItem>
         )}
-        {canWrite && (
+        {(capsOf(e).share || canChange(user, e, 'edit')) && <DropdownMenuSeparator />}
+        {capsOf(e).share && (
+          <DropdownMenuItem onSelect={() => setDialog({ type: 'share', entry: e })}>
+            <Link2 /> 공유 링크 만들기
+          </DropdownMenuItem>
+        )}
+        {canChange(user, e, 'edit') && (
           <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => setDialog({ type: 'share', entry: e })}>
-              <Link2 /> 공유 링크 만들기
-            </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setDialog({ type: 'rename', entry: e })}>
               <Pencil /> 이름 바꾸기
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setDialog({ type: 'move', paths: [e.path] })}>
               <FolderInput /> 옮기기
             </DropdownMenuItem>
+          </>
+        )}
+        {canChange(user, e, 'delete') && (
+          <>
             <DropdownMenuSeparator />
             <DropdownMenuItem danger onSelect={() => setDialog({ type: 'delete', paths: [e.path] })}>
               <Trash2 /> 휴지통으로
@@ -232,7 +250,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
   const meta = (e: Entry) =>
     e.kind === 'folder' ? (e.count !== undefined ? `${e.count}개 항목` : '폴더') : formatBytes(e.size);
 
-  const canDrop = canWrite && dir !== undefined && !(dir === '' && user.role !== 'admin');
+  const canDrop = !!here?.upload;
 
   return (
     <div
@@ -264,15 +282,15 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
           <h1 className="mt-1 truncate text-[26px] font-bold tracking-tight sm:text-[28px]">{title}</h1>
         </div>
         <div className="flex items-center gap-2">
-          {canWrite && dir !== undefined && (
-            <>
-              <Button variant="glass" onClick={() => setDialog({ type: 'mkdir' })}>
-                <FolderPlus /> <span className="hidden sm:inline">새 폴더</span>
-              </Button>
-              <Button variant="primary" className="lg:hidden" onClick={() => pick('files')}>
-                <Upload /> <span className="hidden sm:inline">업로드</span>
-              </Button>
-            </>
+          {here?.edit && (
+            <Button variant="glass" onClick={() => setDialog({ type: 'mkdir' })}>
+              <FolderPlus /> <span className="hidden sm:inline">새 폴더</span>
+            </Button>
+          )}
+          {here?.upload && (
+            <Button variant="primary" className="lg:hidden" onClick={() => pick('files')}>
+              <Upload /> <span className="hidden sm:inline">업로드</span>
+            </Button>
           )}
           {!showLocation && (
             <DropdownMenu>
@@ -372,7 +390,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
                     <Checkbox checked={isSel} onCheckedChange={(c) => toggle(e.path, c === true)} aria-label={`${e.name} 선택`} />
                   </span>
                   <span className="flex min-w-0 items-center gap-3 py-2 pl-2">
-                    <FileIcon kind={e.kind} name={e.name} thumb={hasThumb(e) ? urls.thumb(e.path, 240) : null} />
+                    <FileIcon kind={e.kind} name={e.name} thumb={hasThumb(e) && capsOf(e).open ? urls.thumb(e.path, 240) : null} />
                     <span className="min-w-0">
                       <span className="block truncate text-[14px] font-medium">{e.name}</span>
                       <span className="block truncate text-xs text-muted-foreground sm:hidden">
@@ -406,7 +424,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
                 )}
               >
                 <div className="relative aspect-[4/3] overflow-hidden bg-white/[0.02]">
-                  {hasThumb(e) ? (
+                  {hasThumb(e) && capsOf(e).open ? (
                     <img src={urls.thumb(e.path, 480)} alt="" loading="lazy" decoding="async" className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" onError={(ev) => (ev.currentTarget.style.visibility = 'hidden')} />
                   ) : (
                     <div className="grid size-full place-items-center">
@@ -437,23 +455,25 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
       {selected.size > 0 && (
         <div className="anim-rise floating fixed bottom-[calc(max(12px,env(safe-area-inset-bottom))+80px)] left-1/2 z-40 flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-1 rounded-2xl p-1.5 pl-4 lg:bottom-6">
           <span className="tabular mr-2 whitespace-nowrap text-sm font-semibold">{selected.size}개 선택</span>
-          <Button variant="ghost" size="sm" onClick={() => void download([...selected])}>
-            <Download /> <span className="hidden sm:inline">{selected.size === 1 ? '내려받기' : 'zip 다운로드'}</span>
-          </Button>
-          {canWrite && (
-            <>
-              <Button variant="ghost" size="sm" onClick={() => setDialog({ type: 'move', paths: [...selected] })}>
-                <FolderInput /> <span className="hidden sm:inline">이동</span>
-              </Button>
-              {selected.size === 1 && (
-                <Button variant="ghost" size="sm" onClick={() => setDialog({ type: 'share', entry: sorted.find((e) => selected.has(e.path))! })}>
-                  <Link2 /> <span className="hidden sm:inline">공유</span>
-                </Button>
-              )}
-              <Button variant="danger-ghost" size="sm" onClick={() => setDialog({ type: 'delete', paths: [...selected] })}>
-                <Trash2 /> <span className="hidden sm:inline">삭제</span>
-              </Button>
-            </>
+          {canPickedDownload && (
+            <Button variant="ghost" size="sm" onClick={() => void download([...selected])}>
+              <Download /> <span className="hidden sm:inline">{pickedOneFile ? '내려받기' : 'zip 다운로드'}</span>
+            </Button>
+          )}
+          {canPickedMove && (
+            <Button variant="ghost" size="sm" onClick={() => setDialog({ type: 'move', paths: [...selected] })}>
+              <FolderInput /> <span className="hidden sm:inline">이동</span>
+            </Button>
+          )}
+          {picked.length === 1 && capsOf(picked[0]).share && (
+            <Button variant="ghost" size="sm" onClick={() => setDialog({ type: 'share', entry: picked[0] })}>
+              <Link2 /> <span className="hidden sm:inline">공유</span>
+            </Button>
+          )}
+          {canPickedDelete && (
+            <Button variant="danger-ghost" size="sm" onClick={() => setDialog({ type: 'delete', paths: [...selected] })}>
+              <Trash2 /> <span className="hidden sm:inline">삭제</span>
+            </Button>
           )}
           <Button variant="ghost" size="icon-sm" onClick={() => setSelected(new Set())}>
             <X />
@@ -479,7 +499,8 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
           onIndex={setPreview}
           onClose={() => setPreview(null)}
           src={fsPreviewSource}
-          extra={canWrite ? (e) => <SharePanel path={e.path} compact /> : undefined}
+          extra={(e) => (capsOf(e).share ? <SharePanel path={e.path} compact /> : null)}
+          canDownload={(e) => capsOf(e).download}
         />
       )}
 
@@ -562,7 +583,7 @@ export function FilesPage() {
   const rel = (params['*'] ?? '').split('/').filter(Boolean).join('/');
   const { data, isLoading, error } = useQuery({
     queryKey: ['list', rel],
-    queryFn: () => api.get<{ entries: Entry[]; canWrite: boolean }>(`/api/fs/list?path=${encodeURIComponent(rel)}`),
+    queryFn: () => api.get<{ entries: Entry[]; perms: string[] }>(`/api/fs/list?path=${encodeURIComponent(rel)}`),
   });
   const user = useUser();
   const title = rel ? rel.split('/').pop() : '내 NAS';
@@ -576,10 +597,9 @@ export function FilesPage() {
       loading={isLoading}
       error={error ? errorMessage(error) : undefined}
       dir={rel}
-      canWrite={!!data?.canWrite}
       empty={
         <EmptyState icon={<FolderOpen />} title={rel ? '빈 폴더예요.' : '아직 볼 수 있는 폴더가 없어요.'}>
-          {data?.canWrite ? '파일을 끌어다 놓거나 업로드 버튼을 눌러 올려 보세요.' : rel ? undefined : '관리자가 폴더를 열어 주면 여기에 보여요.'}
+          {data?.perms.includes('upload') ? '파일을 끌어다 놓거나 업로드 버튼을 눌러 올려 보세요.' : rel ? undefined : '관리자가 폴더를 열어 주면 여기에 보여요.'}
         </EmptyState>
       }
     />
@@ -589,7 +609,6 @@ export function FilesPage() {
 export function SearchPage() {
   const [params] = useSearchParams();
   const q = params.get('q') ?? '';
-  const user = useUser();
   usePageTitle(`“${q}” 검색`);
   const { data, isLoading } = useQuery({
     queryKey: ['search', q],
@@ -604,14 +623,12 @@ export function SearchPage() {
       entries={data?.entries}
       loading={isLoading}
       showLocation
-      canWrite={user.role === 'admin'}
       empty={<EmptyState icon={<SearchX />} title="찾는 파일이 없어요.">다른 낱말로 찾아보세요.</EmptyState>}
     />
   );
 }
 
 export function RecentPage() {
-  const user = useUser();
   usePageTitle('최근 파일');
   const location = useLocation();
   const { data, isLoading } = useQuery({ queryKey: ['recent'], queryFn: () => api.get<{ entries: Entry[] }>('/api/fs/recent?limit=60') });
@@ -623,7 +640,6 @@ export function RecentPage() {
       entries={data?.entries}
       loading={isLoading}
       showLocation
-      canWrite={user.role === 'admin'}
       empty={<EmptyState icon={<Clock />} title="최근 파일이 없어요." />}
     />
   );

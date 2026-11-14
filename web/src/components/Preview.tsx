@@ -42,7 +42,7 @@ function TextView({ url }: { url: string }) {
   );
 }
 
-function Stage({ entry, src }: { entry: Entry; src: PreviewSource }) {
+function Stage({ entry, src, download }: { entry: Entry; src: PreviewSource; download: boolean }) {
   const [failed, setFailed] = useState(false);
   const [useThumb, setUseThumb] = useState(false);
   useEffect(() => {
@@ -53,12 +53,14 @@ function Stage({ entry, src }: { entry: Entry; src: PreviewSource }) {
   const cantPlay = (
     <div className="grid place-items-center gap-4 text-center">
       <FileIcon kind={entry.kind} name={entry.name} size="lg" />
-      <p className="max-w-xs text-sm text-muted-foreground">브라우저에서 바로 열 수 없는 형식이에요. 내려받아서 보세요.</p>
-      <Button variant="primary" asChild>
-        <a href={src.file(entry.path, true)}>
-          <Download /> 내려받기
-        </a>
-      </Button>
+      <p className="max-w-xs text-sm text-muted-foreground">브라우저에서 바로 열 수 없는 형식이에요.{download ? ' 내려받아서 보세요.' : ''}</p>
+      {download && (
+        <Button variant="primary" asChild>
+          <a href={src.file(entry.path, true)}>
+            <Download /> 내려받기
+          </a>
+        </Button>
+      )}
     </div>
   );
 
@@ -183,6 +185,7 @@ export function Preview({
   onClose,
   src,
   extra,
+  canDownload,
 }: {
   items: Entry[];
   index: number;
@@ -191,7 +194,10 @@ export function Preview({
   src: PreviewSource;
   /** Extra controls under the info (e.g. share link for admins). */
   extra?: (entry: Entry) => ReactNode;
+  /** Whether the download button shows (permissions); default yes. */
+  canDownload?: (entry: Entry) => boolean;
 }) {
+  const mayDownload = (e: Entry) => canDownload?.(e) ?? true;
   const entry = items[index];
   const [showInfo, setShowInfo] = useState(() => window.innerWidth >= 1100);
   const strip = useRef<HTMLDivElement>(null);
@@ -241,11 +247,13 @@ export function Preview({
             <Info />
             <span className="sr-only">정보</span>
           </Button>
-          <Button variant="glass" asChild>
-            <a href={src.file(entry.path, true)}>
-              <Download /> <span className="hidden sm:inline">내려받기</span>
-            </a>
-          </Button>
+          {mayDownload(entry) && (
+            <Button variant="glass" asChild>
+              <a href={src.file(entry.path, true)}>
+                <Download /> <span className="hidden sm:inline">내려받기</span>
+              </a>
+            </Button>
+          )}
         </header>
 
         <div
@@ -261,7 +269,7 @@ export function Preview({
           }}
           onClick={(e) => e.target === e.currentTarget && onClose()}
         >
-          <Stage entry={entry} src={src} />
+          <Stage entry={entry} src={src} download={mayDownload(entry)} />
           {index > 0 && (
             <button
               onClick={prev}

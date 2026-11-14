@@ -54,7 +54,7 @@ export function App() {
       <Route path="/search" element={<RequireUser><SearchPage /></RequireUser>} />
       <Route path="/recent" element={<RequireUser><RecentPage /></RequireUser>} />
       <Route path="/me" element={<RequireUser><MePage /></RequireUser>} />
-      <Route path="/shares" element={<RequireUser admin><SharesPage /></RequireUser>} />
+      <Route path="/shares" element={<RequireUser><SharesPage /></RequireUser>} />
       <Route path="/trash" element={<RequireUser admin><TrashPage /></RequireUser>} />
       <Route path="/manage" element={<RequireUser admin><ManagePage /></RequireUser>} />
       <Route path="/admin" element={<RequireUser admin><AdminPage /></RequireUser>} />
