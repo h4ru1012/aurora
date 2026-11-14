@@ -6,6 +6,7 @@ import { sha256 } from './util.ts';
 import { clientInfo, userAgent } from './audit.ts';
 import { bumpGrants, effectiveGrants, groups } from './groups.ts';
 import { getSettings } from './settings.ts';
+import { needsEmail, pendingEmail } from './email.ts';
 
 const SESSION_COOKIE = 'alpha_session';
 const REMEMBER_MS = 30 * 24 * 60 * 60 * 1000; // "로그인 상태 유지"
@@ -157,6 +158,10 @@ export async function requireUser(req: FastifyRequest, reply: FastifyReply): Pro
   if (needsConsent(u) && !/^\/api\/me\/(consent|withdraw)\b/.test(req.url)) {
     return reply.code(403).send({ error: '이용약관과 개인정보 처리방침에 동의해야 이용할 수 있어요.', consent: true });
   }
+  // Members without a confirmed e-mail may only add one (or withdraw / agree).
+  if (needsEmail(u) && !/^\/api\/me\/(email|consent|withdraw)\b/.test(req.url)) {
+    return reply.code(403).send({ error: '이메일을 등록하고 확인해야 이용할 수 있어요.', emailRequired: true });
+  }
   return undefined;
 }
 
@@ -225,6 +230,9 @@ export function publicUser(u: User) {
     speedDown: u.speed_down ?? null,
     speedUp: u.speed_up ?? null,
     needsConsent: needsConsent(u),
+    email: u.email ?? pendingEmail(u.id),
+    emailVerified: !!u.email_verified_at,
+    needsEmail: needsEmail(u),
     termsAgreedAt: u.terms_agreed_at ?? null,
     termsVersion: u.terms_version ?? null,
   };

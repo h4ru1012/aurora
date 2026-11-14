@@ -18,6 +18,7 @@ import './settings.ts';
 import { purgeStaleUploads, uploadRoutes } from './routes/upload.ts';
 import { sendStatus } from './util.ts';
 import { blockWholeSite, purgeOldFailures } from './blocks.ts';
+import { purgeOldCodes } from './email.ts';
 
 export async function buildApp() {
   const app = Fastify({
@@ -130,6 +131,7 @@ function housekeeping(log: { info: (m: string) => void; warn: (m: string) => voi
   try {
     purgeExpiredSessions();
     purgeOldFailures();
+    purgeOldCodes();
     const trash = purgeOldTrash();
     const uploads = purgeStaleUploads();
     db.prepare('DELETE FROM activity WHERE at < ?').run(Date.now() - 180 * 86_400_000);

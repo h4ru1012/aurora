@@ -16,6 +16,7 @@ import { audit } from '../audit.ts';
 import { listBlocks, unblock } from '../blocks.ts';
 import { sendTest } from '../notify.ts';
 import { DEFAULT_PRIVACY, DEFAULT_TERMS } from '../legal.ts';
+import { mailError, mailInfo, sendMail, testMail } from '../mail.ts';
 
 const startedAt = Date.now();
 const version = (JSON.parse(fs.readFileSync(path.join(appRoot, 'package.json'), 'utf8')) as { version: string }).version;
@@ -122,6 +123,20 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
 
   app.get('/api/admin/settings', async () => ({ settings: getSettings(), defaults: { legalTerms: DEFAULT_TERMS, legalPrivacy: DEFAULT_PRIVACY } }));
 
+  app.get('/api/admin/mail', async () => mailInfo());
+
+  app.post<{ Body: { to?: unknown } }>('/api/admin/mail/test', async (req, reply) => {
+    const me = currentUser(req)!;
+    const to = typeof req.body?.to === 'string' && req.body.to.trim() ? req.body.to.trim() : me.email;
+    if (!to) return fail(reply, 400, '받을 주소를 넣어 주세요.');
+    try {
+      await sendMail(to, '메일 설정 테스트', testMail(me.name));
+      return { ok: true, message: `${to} 로 보냈어요. 받은편지함(또는 스팸함)을 확인해 보세요.` };
+    } catch (err) {
+      return { ok: false, message: mailError(err) };
+    }
+  });
+
   app.get('/api/admin/blocks', async () => ({ blocks: listBlocks() }));
 
   app.delete<{ Params: { ip: string } }>('/api/admin/blocks/:ip', async (req, reply) => {
@@ -138,6 +153,9 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
 
   app.patch<{ Body: Record<string, unknown> }>('/api/admin/settings', async (req, reply) => {
     try {
+      if (req.body?.emailVerification === true && !mailInfo().configured) {
+        return fail(reply, 400, '메일 서버가 설정되지 않아서 켤 수 없어요. NAS 컨테이너에 SMTP 설정을 먼저 넣어 주세요.');
+      }
       const before = getSettings();
       const after = updateSettings(req.body ?? {});
       const changed = (Object.keys(after) as (keyof typeof after)[]).filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]));

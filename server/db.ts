@@ -34,6 +34,8 @@ export interface User {
   speed_up: number | null;
   terms_version: number | null;
   terms_agreed_at: number | null;
+  email: string | null;
+  email_verified_at: number | null;
 }
 
 export interface Invite {
@@ -163,6 +165,10 @@ addColumn('users', 'speed_up', 'INTEGER');
 // Which version of the terms/privacy policy the member agreed to, and when.
 addColumn('users', 'terms_version', 'INTEGER');
 addColumn('users', 'terms_agreed_at', 'INTEGER');
+// E-mail (unique, case-insensitive) and when it was confirmed.
+addColumn('users', 'email', 'TEXT');
+addColumn('users', 'email_verified_at', 'INTEGER');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email COLLATE NOCASE) WHERE email IS NOT NULL');
 // Per-folder permissions (older rows get the old behaviour: look + download).
 addColumn('user_folders', 'perms', `TEXT NOT NULL DEFAULT '${JSON.stringify(['list', 'open', 'download', 'zip'])}'`);
 addColumn('user_folders', 'own_only', 'INTEGER NOT NULL DEFAULT 0');
