@@ -160,7 +160,7 @@ function SignupForm({ onDone, inviteOnly }: { onDone: () => void; inviteOnly?: b
         <Label htmlFor="su-invite" className="flex items-center gap-1.5">
           <Ticket className="size-3.5" /> 초대 코드 <span className="text-muted-foreground">{inviteOnly ? '(필수)' : '(선택)'}</span>
         </Label>
-        <Input id="su-invite" placeholder={inviteOnly ? '관리자에게 받은 코드' : '있으면 승인 없이 바로 들어가요.'} autoCapitalize="characters" value={f.inviteCode} onChange={set('inviteCode')} className="h-11 rounded-[11px] border-dashed font-mono uppercase tracking-wider placeholder:font-sans placeholder:normal-case placeholder:tracking-normal" />
+        <Input id="su-invite" placeholder={inviteOnly ? '관리자에게 받은 코드' : '관리자에게 받은 코드가 있으면 넣어 주세요.'} autoCapitalize="characters" value={f.inviteCode} onChange={set('inviteCode')} className="h-11 rounded-[11px] border-dashed font-mono uppercase tracking-wider placeholder:font-sans placeholder:normal-case placeholder:tracking-normal" />
       </div>
       <Button type="submit" variant="primary" size="lg" className="mt-1" disabled={signup.isPending}>
         가입 신청

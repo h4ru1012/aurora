@@ -34,6 +34,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api } from '@/lib/api';
 import { queryClient, usePageTitle } from '@/lib/query';
 import { cn, formatBytes, formatDate, relativeTime } from '@/lib/utils';
+import { ActivityLog } from '@/components/ActivityLog';
+import { countryName, describeUA, isLanIp } from '@/lib/ua';
 
 interface System {
   version: string;
@@ -83,6 +85,10 @@ interface SessionRow {
   role: string;
   createdAt: number;
   expiresAt: number;
+  lastSeenAt: number;
+  ip: string | null;
+  country: string | null;
+  ua: string | null;
   current: boolean;
 }
 
@@ -371,7 +377,7 @@ function SettingsForm() {
             className="w-full max-w-lg resize-none rounded-xl border border-border bg-input px-4 py-3 text-sm outline-none focus-visible:border-primary/70 focus-visible:ring-4 focus-visible:ring-primary/15"
           />
         </Field>
-        <Field label="누구나 가입 신청" hint="끄면 초대 코드가 있는 사람만 가입할 수 있어요.">
+        <Field label="누구나 가입 신청" hint="끄면 초대 코드가 있는 사람만 가입 신청할 수 있어요. 어느 쪽이든 관리자가 승인해야 들어와요.">
           <Switch checked={f.signupOpen} onCheckedChange={(v) => set('signupOpen', v)} />
         </Field>
         <Field label="CDN 공개 폴더" hint="이 최상위 폴더의 파일은 로그인 없이 /c/경로 로 열려요.">
@@ -460,7 +466,11 @@ function Sessions() {
                 {s.current && <Badge tone="ok">지금 이 기기</Badge>}
               </div>
               <div className="tabular truncate text-xs text-muted-foreground">
-                @{s.username} · {relativeTime(s.createdAt)} 로그인 · {formatDate(s.expiresAt)}까지
+                @{s.username} · {describeUA(s.ua)} · {s.ip ?? 'IP 모름'}
+                {isLanIp(s.ip) ? ' (LAN)' : s.country ? ` (${countryName(s.country)})` : ''}
+              </div>
+              <div className="tabular truncate text-xs text-muted-foreground">
+                마지막 활동 {relativeTime(s.lastSeenAt)} · {relativeTime(s.createdAt)} 로그인 · {formatDate(s.expiresAt)}까지
               </div>
             </div>
             {!s.current && (
@@ -494,7 +504,7 @@ export function ManagePage() {
     <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8">
       <section className="mb-6 flex flex-wrap items-end gap-4">
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] text-muted-foreground">서버 상태, 설정, 로그인된 기기</p>
+          <p className="text-[13px] text-muted-foreground">서버 상태, 설정, 로그인된 기기, 활동 기록</p>
           <h1 className="mt-1 text-[26px] font-bold tracking-tight sm:text-[28px]">관리</h1>
         </div>
         <Button variant="glass" asChild>
@@ -503,8 +513,8 @@ export function ManagePage() {
           </Link>
         </Button>
       </section>
-      <Tabs defaultValue="overview">
-        <TabsList className="mb-4 inline-grid w-full max-w-[420px]">
+      <Tabs defaultValue={new URLSearchParams(window.location.search).get('tab') ?? 'overview'}>
+        <TabsList className="mb-4 inline-grid w-full max-w-[560px]">
           <TabsTrigger value="overview">
             <span className="inline-flex items-center gap-1.5">
               <Gauge className="size-4" /> 개요
@@ -512,6 +522,7 @@ export function ManagePage() {
           </TabsTrigger>
           <TabsTrigger value="settings">설정</TabsTrigger>
           <TabsTrigger value="sessions">접속 기기</TabsTrigger>
+          <TabsTrigger value="activity">활동 기록</TabsTrigger>
         </TabsList>
         <TabsContent value="overview" className="outline-none">
           <Overview />
@@ -521,6 +532,9 @@ export function ManagePage() {
         </TabsContent>
         <TabsContent value="sessions" className="outline-none">
           <Sessions />
+        </TabsContent>
+        <TabsContent value="activity" className="outline-none">
+          <ActivityLog />
         </TabsContent>
       </Tabs>
     </div>
