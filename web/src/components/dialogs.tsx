@@ -14,7 +14,8 @@ import { Switch } from './ui/switch';
 
 export const errorMessage = (err: unknown) => (err instanceof ApiError ? err.message : '문제가 생겼어요.');
 
-export async function copyText(text: string) {
+/** Copies and says what was copied ("링크", "초대 코드", ...). */
+export async function copyText(text: string, what = '링크') {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
@@ -26,7 +27,7 @@ export async function copyText(text: string) {
     document.execCommand('copy');
     ta.remove();
   }
-  toast.success('링크를 복사했어요.');
+  toast.success(`${what}${/[가-힣]$/.test(what) && (what.charCodeAt(what.length - 1) - 0xac00) % 28 ? '을' : '를'} 복사했어요.`);
 }
 
 export function NameDialog({
