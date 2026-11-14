@@ -81,7 +81,7 @@ export function ensureAdmin(log: { info: (m: string) => void; warn: (m: string) 
   db.prepare(
     "INSERT INTO users (id, username, name, password_hash, role, status, created_at) VALUES (?, ?, ?, ?, 'admin', 'active', ?)",
   ).run(nextUserId(), config.adminUsername, config.adminUsername, hashPassword(config.adminPassword), Date.now());
-  log.info(`[alpha] 관리자 계정을 만들었어요: ${config.adminUsername}`);
+  log.info(`[aurora] 관리자 계정을 만들었어요: ${config.adminUsername}`);
 }
 
 // --------------------------------------------------------------- sessions

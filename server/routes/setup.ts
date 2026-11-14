@@ -115,7 +115,7 @@ export async function setupRoutes(app: FastifyInstance): Promise<void> {
       );
     }
     setupDone = true;
-    req.log.info(`[alpha] 초기 설정 완료, 관리자: ${username}`);
+    req.log.info(`[aurora] 초기 설정 완료, 관리자: ${username}`);
     createSession(reply, id, true);
     audit(req, 'setup', { userId: id, detail: `관리자 @${username}` });
     return { user: publicUser(users.byId(id)!) };

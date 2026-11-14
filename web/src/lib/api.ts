@@ -1,4 +1,4 @@
-// Typed client for the Alpha server API.
+// Typed client for the Aurora server API.
 
 export type Role = 'admin' | 'user';
 

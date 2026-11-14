@@ -1,6 +1,6 @@
-# Alpha 진행 상황
+# Aurora 진행 상황 (옛 이름 Alpha)
 
-웹 NAS(WebFTP v2 계획, `E:\claude\webftp\HANDOFF.md`) + CDN 을 한 프로젝트로. 이름은 임시로 "Alpha".
+웹 NAS(WebFTP v2 계획, `E:\claude\webftp\HANDOFF.md`) + CDN 을 한 프로젝트로. 이름은 Aurora (2026-11-14 결정). 쿠키·DB 파일·.alpha 폴더 같은 내부 이름은 이미 쓰는 데이터 때문에 그대로 둠.
 
 ## 스택
 - 서버: Node 24+ (TypeScript 그대로 실행), Fastify 5, node:sqlite, sharp, exifr, yazl, ffmpeg/ffprobe(썸네일·영상 정보)
@@ -54,6 +54,9 @@ npm run typecheck
 - 속도 제한: 관리 → 설정에 기본값(회원 다운로드/업로드, 공유 방문자 IP 마다), 회원별로 기본값/제한 없음/직접. 동시에 여러 개도 합쳐서 그 속도, 관리자 제외, 미리보기·재생은 기본 제외. 테스트 17개
 - 아직 안 한 것: 권한 만료일(사용자가 빼자고 함)
 - 이용약관·개인정보 처리방침: 기본 초안(관리 → 설정에서 수정, 운영자·연락처 칸), /terms /privacy 공개 페이지, 가입 시 동의 필수(버전·시각 기록), 동의 안 한 회원은 로그인하면 동의 화면(서버도 차단, 관리자 제외), '다시 동의 받기'로 버전 올림, 내 정보에서 회원 탈퇴. 테스트 18개
+
+- 이메일 인증: 가입 화면에서 8자리 코드(10분, 5번 틀리면 새 코드), 인증해야 관리자 승인 가능, 이메일 없는 기존 회원은 로그인하면 등록, 내 정보에서 이메일 변경. 메일은 SMTP(MailPlus) 환경 변수(SMTP_HOST/PORT/USER/PASS, MAIL_FROM, SMTP_TLS_NAME). 관리 → 설정에서 켜기·테스트 메일. 테스트 19개
+- 이름 Aurora 로 변경(화면·패키지·문서). GitHub 저장소·이미지·NAS 컨테이너 이름은 아직 alpha
 
 ## 남은 것 (순서대로)
 5. vidhost 영상 기능(HLS 변환, 임베드) 을 CDN 쪽으로 합치기 — 나중에

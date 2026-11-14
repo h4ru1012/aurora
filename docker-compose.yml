@@ -15,4 +15,4 @@ services:
       PORT: "3100"                  # vidhost 가 3000 을 쓰고 있어서 3100
     volumes:
       - ./db:/data/db               # 데이터베이스, 썸네일
-      - /volume2/ftp:/data/files    # Alpha 가 보여 주는 NAS 공유 폴더
+      - /volume2/ftp:/data/files    # Aurora 가 보여 주는 NAS 공유 폴더

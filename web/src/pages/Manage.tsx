@@ -272,7 +272,7 @@ function Overview() {
           }
         >
           <div className="divide-y divide-border">
-            <Row label="버전">Alpha {s.version}</Row>
+            <Row label="버전">Aurora {s.version}</Row>
             <Row label="켜진 지">
               {duration(s.uptime)} <span className="text-muted-foreground">({formatDate(s.startedAt, true)})</span>
             </Row>
