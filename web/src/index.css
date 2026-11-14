@@ -1,0 +1,182 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/noto-sans-kr";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens. The default theme is the WebFTP "glass dark" design; a different
+ * theme only has to redefine these variables (e.g. :root[data-theme="mono"]).
+ */
+:root {
+  --background: #07080d;
+  --foreground: #f4f5f7;
+  --text-2: #c3c9d4;
+  --muted-foreground: #9aa3b2;
+  --link: #b7acff;
+
+  --glass: rgba(22, 25, 36, 0.6);
+  --glass-strong: rgba(22, 25, 36, 0.75);
+  --floating: rgba(30, 33, 46, 0.9);
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --input: rgba(255, 255, 255, 0.05);
+  --hover: rgba(255, 255, 255, 0.05);
+
+  --primary: #7c6cff;
+  --primary-2: #5b4df0;
+  --primary-foreground: #ffffff;
+  --accent-2: #22d3ee;
+  --selected: rgba(124, 108, 255, 0.14);
+  --selected-ring: rgba(124, 108, 255, 0.35);
+
+  --ok: #34d399;
+  --ok-soft: #6ee7b7;
+  --warn: #f59e0b;
+  --warn-soft: #fcd34d;
+  --danger: #f43f5e;
+  --danger-soft: #fda4af;
+
+  --ring: rgba(124, 108, 255, 0.6);
+  --radius: 14px;
+  --shadow-float: 0 20px 50px rgba(0, 0, 0, 0.55);
+  --glow: 0 8px 24px rgba(124, 108, 255, 0.35);
+
+  --page-bg:
+    radial-gradient(900px 600px at 0% 0%, rgba(124, 108, 255, 0.22), transparent 60%),
+    radial-gradient(800px 600px at 100% 10%, rgba(34, 211, 238, 0.14), transparent 60%),
+    radial-gradient(700px 500px at 60% 100%, rgba(236, 72, 153, 0.12), transparent 60%),
+    #07080d;
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", "Noto Sans KR Variable", system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-text-2: var(--text-2);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-link: var(--link);
+  --color-glass: var(--glass);
+  --color-glass-strong: var(--glass-strong);
+  --color-floating: var(--floating);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-hover: var(--hover);
+  --color-primary: var(--primary);
+  --color-primary-2: var(--primary-2);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent-2: var(--accent-2);
+  --color-selected: var(--selected);
+  --color-selected-ring: var(--selected-ring);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 4px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --shadow-float: var(--shadow-float);
+  --shadow-glow: var(--glow);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    color-scheme: dark;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply font-sans text-foreground antialiased;
+    background: var(--page-bg);
+    background-attachment: fixed;
+    min-height: 100dvh;
+    font-feature-settings: "cv11", "ss01";
+    word-break: keep-all;
+  }
+  ::selection {
+    background: rgba(124, 108, 255, 0.4);
+  }
+  /* Thin, quiet scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+  }
+}
+
+@utility glass {
+  background: var(--glass);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+}
+
+@utility glass-strong {
+  background: var(--glass-strong);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+}
+
+@utility floating {
+  background: var(--floating);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-float);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+@utility bg-primary-gradient {
+  background: linear-gradient(135deg, var(--primary), var(--primary-2));
+}
+
+@utility bg-logo-gradient {
+  background: linear-gradient(135deg, var(--primary), var(--accent-2));
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tailwind 4 positions with the `translate` property, so these transforms don't fight it. */
+@keyframes alpha-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes alpha-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes alpha-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@utility anim-fade {
+  animation: alpha-fade 150ms ease-out;
+}
+@utility anim-pop {
+  animation: alpha-pop 150ms ease-out;
+}
+@utility anim-rise {
+  animation: alpha-rise 200ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}

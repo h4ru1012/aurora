@@ -1,0 +1,630 @@
+import { useQuery } from '@tanstack/react-query';
+import {
+  ArrowDownUp,
+  ChevronRight,
+  Download,
+  Eye,
+  FolderInput,
+  FolderPlus,
+  Globe,
+  LayoutGrid,
+  Link2,
+  List,
+  MoreVertical,
+  Pencil,
+  Star,
+  StarOff,
+  Trash2,
+  Upload,
+  UploadCloud,
+  X,
+  FolderOpen,
+  SearchX,
+  Clock,
+} from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { toast } from 'sonner';
+import { useShell } from '@/components/AppShell';
+import { FileIcon } from '@/components/FileIcon';
+import { ConfirmDialog, copyText, errorMessage, MoveDialog, NameDialog, ShareDialog, SharePanel } from '@/components/dialogs';
+import { Preview, type PreviewSource } from '@/components/Preview';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { EmptyState, Skeleton } from '@/components/ui/misc';
+import { Tooltip } from '@/components/ui/tooltip';
+import { api, downloadZip, startDownload, urls, type Entry, type MediaInfo } from '@/lib/api';
+import { PREVIEWABLE } from '@/lib/kind';
+import { queryClient, refreshFiles, useUser } from '@/lib/query';
+import { filesFromDrop, uploads } from '@/lib/upload';
+import { cn, encodePath, formatBytes, parentOf, relativeTime } from '@/lib/utils';
+
+type SortKey = 'name' | 'mtime' | 'size' | 'kind';
+type View = 'list' | 'grid';
+
+function usePref<T extends string>(key: string, fallback: T): [T, (v: T) => void] {
+  const [v, setV] = useState<T>(() => {
+    try {
+      return (localStorage.getItem(key) as T) || fallback;
+    } catch {
+      return fallback;
+    }
+  });
+  return [
+    v,
+    (next: T) => {
+      setV(next);
+      try {
+        localStorage.setItem(key, next);
+      } catch {
+        // ignore
+      }
+    },
+  ];
+}
+
+const collator = new Intl.Collator('ko', { numeric: true, sensitivity: 'base' });
+
+function sortEntries(list: Entry[], key: SortKey, desc: boolean): Entry[] {
+  const out = [...list].sort((a, b) => {
+    // Folders first, always.
+    if ((a.kind === 'folder') !== (b.kind === 'folder')) return a.kind === 'folder' ? -1 : 1;
+    let c = 0;
+    if (key === 'name') c = collator.compare(a.name, b.name);
+    else if (key === 'mtime') c = a.mtime - b.mtime;
+    else if (key === 'size') c = a.size - b.size;
+    else c = a.kind.localeCompare(b.kind) || collator.compare(a.name, b.name);
+    return desc ? -c : c;
+  });
+  return out;
+}
+
+export const fsPreviewSource: PreviewSource = {
+  file: (rel, dl) => urls.file(rel, dl),
+  thumb: (rel, size) => urls.thumb(rel, size),
+  info: (rel) => api.get<{ media: MediaInfo }>(`/api/fs/info?path=${encodeURIComponent(rel)}`),
+};
+
+const hasThumb = (e: Entry) => e.kind === 'image' || e.kind === 'video';
+
+interface BrowserProps {
+  title: ReactNode;
+  crumbs?: ReactNode;
+  entries: Entry[] | undefined;
+  loading: boolean;
+  error?: string;
+  /** Folder being viewed (enables upload, new folder, drag & drop). */
+  dir?: string;
+  /** Search/recent: show where each file lives. */
+  showLocation?: boolean;
+  empty: ReactNode;
+  canWrite: boolean;
+}
+
+function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation, empty, canWrite }: BrowserProps) {
+  const navigate = useNavigate();
+  const user = useUser();
+  const { pick, setUploadDir } = useShell();
+  const [view, setView] = usePref<View>('alpha:view', 'list');
+  const [sortKey, setSortKey] = usePref<SortKey>('alpha:sort', 'name');
+  const [sortDir, setSortDir] = usePref<'asc' | 'desc'>('alpha:sortDir', 'asc');
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [preview, setPreview] = useState<number | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [dialog, setDialog] = useState<
+    | { type: 'mkdir' }
+    | { type: 'rename'; entry: Entry }
+    | { type: 'move'; paths: string[] }
+    | { type: 'delete'; paths: string[] }
+    | { type: 'share'; entry: Entry }
+    | null
+  >(null);
+  const dragDepth = useRef(0);
+
+  useEffect(() => {
+    if (dir !== undefined) setUploadDir(dir);
+  }, [dir, setUploadDir]);
+  useEffect(() => setSelected(new Set()), [dir, entries === undefined]);
+
+  const sorted = useMemo(() => (entries ? (showLocation ? entries : sortEntries(entries, sortKey, sortDir === 'desc')) : []), [entries, sortKey, sortDir, showLocation]);
+  const previewable = useMemo(() => sorted.filter((e) => PREVIEWABLE.includes(e.kind)), [sorted]);
+  const favs = useQuery({ queryKey: ['favorites'], queryFn: () => api.get<{ favorites: { path: string; color: string }[] }>('/api/favorites') });
+  const favSet = new Set(favs.data?.favorites.map((f) => f.path));
+
+  const open = (e: Entry) => {
+    if (e.kind === 'folder') navigate(`/files/${encodePath(e.path)}`);
+    else {
+      const i = previewable.findIndex((p) => p.path === e.path);
+      if (i >= 0) setPreview(i);
+      else startDownload(urls.file(e.path, true));
+    }
+  };
+
+  const toggle = (path: string, on?: boolean) =>
+    setSelected((s) => {
+      const n = new Set(s);
+      if (on ?? !n.has(path)) n.add(path);
+      else n.delete(path);
+      return n;
+    });
+  const allChecked = sorted.length > 0 && selected.size === sorted.length ? true : selected.size ? 'indeterminate' : false;
+
+  const download = async (paths: string[]) => {
+    const one = sorted.find((e) => e.path === paths[0]);
+    if (paths.length === 1 && one && one.kind !== 'folder') return startDownload(urls.file(one.path, true));
+    try {
+      await downloadZip(paths);
+      toast.success('zip 파일을 만드는 대로 내려받아요.');
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  };
+
+  const toggleFav = async (e: Entry) => {
+    try {
+      if (favSet.has(e.path)) await api.del(`/api/favorites?path=${encodeURIComponent(e.path)}`);
+      else {
+        const colors = ['violet', 'cyan', 'pink', 'amber', 'green'];
+        await api.post('/api/favorites', { path: e.path, color: colors[(favs.data?.favorites.length ?? 0) % colors.length] });
+      }
+      void queryClient.invalidateQueries({ queryKey: ['favorites'] });
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  };
+
+  const menu = (e: Entry) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          className="grid size-10 place-items-center rounded-lg text-muted-foreground outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-hover"
+          onClick={(ev) => ev.stopPropagation()}
+        >
+          <MoreVertical className="size-[18px]" />
+          <span className="sr-only">메뉴</span>
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" onClick={(ev) => ev.stopPropagation()}>
+        <DropdownMenuItem onSelect={() => open(e)}>
+          {e.kind === 'folder' ? <FolderOpen /> : <Eye />} 열기
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void download([e.path])}>
+          <Download /> {e.kind === 'folder' ? 'zip 으로 내려받기' : '내려받기'}
+        </DropdownMenuItem>
+        {showLocation && (
+          <DropdownMenuItem onSelect={() => navigate(`/files/${encodePath(parentOf(e.path))}`)}>
+            <FolderOpen /> 있는 폴더로 가기
+          </DropdownMenuItem>
+        )}
+        {e.kind === 'folder' && (
+          <DropdownMenuItem onSelect={() => void toggleFav(e)}>
+            {favSet.has(e.path) ? <StarOff /> : <Star />} {favSet.has(e.path) ? '즐겨찾기에서 빼기' : '즐겨찾기에 추가'}
+          </DropdownMenuItem>
+        )}
+        {e.cdn && (
+          <DropdownMenuItem onSelect={() => void copyText(e.cdn!)}>
+            <Globe /> CDN 링크 복사
+          </DropdownMenuItem>
+        )}
+        {canWrite && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => setDialog({ type: 'share', entry: e })}>
+              <Link2 /> 공유 링크 만들기
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setDialog({ type: 'rename', entry: e })}>
+              <Pencil /> 이름 바꾸기
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setDialog({ type: 'move', paths: [e.path] })}>
+              <FolderInput /> 옮기기
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem danger onSelect={() => setDialog({ type: 'delete', paths: [e.path] })}>
+              <Trash2 /> 휴지통으로
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  const meta = (e: Entry) =>
+    e.kind === 'folder' ? (e.count !== undefined ? `${e.count}개 항목` : '폴더') : formatBytes(e.size);
+
+  const canDrop = canWrite && dir !== undefined && !(dir === '' && user.role !== 'admin');
+
+  return (
+    <div
+      className="relative mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8"
+      onDragEnter={(e) => {
+        if (!canDrop || !e.dataTransfer.types.includes('Files')) return;
+        dragDepth.current++;
+        setDragging(true);
+      }}
+      onDragOver={(e) => canDrop && e.dataTransfer.types.includes('Files') && e.preventDefault()}
+      onDragLeave={() => {
+        if (--dragDepth.current <= 0) {
+          dragDepth.current = 0;
+          setDragging(false);
+        }
+      }}
+      onDrop={async (e) => {
+        if (!canDrop) return;
+        e.preventDefault();
+        dragDepth.current = 0;
+        setDragging(false);
+        const files = await filesFromDrop(e.dataTransfer);
+        if (files.length) uploads.add(files, dir!);
+      }}
+    >
+      <section className="mb-6 flex flex-wrap items-end gap-4">
+        <div className="min-w-0 flex-1">
+          {crumbs}
+          <h1 className="mt-1 truncate text-[26px] font-bold tracking-tight sm:text-[28px]">{title}</h1>
+        </div>
+        <div className="flex items-center gap-2">
+          {canWrite && dir !== undefined && (
+            <>
+              <Button variant="glass" onClick={() => setDialog({ type: 'mkdir' })}>
+                <FolderPlus /> <span className="hidden sm:inline">새 폴더</span>
+              </Button>
+              <Button variant="primary" className="lg:hidden" onClick={() => pick('files')}>
+                <Upload /> <span className="hidden sm:inline">업로드</span>
+              </Button>
+            </>
+          )}
+          {!showLocation && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="glass" size="icon">
+                  <ArrowDownUp />
+                  <span className="sr-only">정렬</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuLabel>정렬</DropdownMenuLabel>
+                {(
+                  [
+                    ['name', '이름'],
+                    ['mtime', '수정한 날'],
+                    ['size', '크기'],
+                    ['kind', '종류'],
+                  ] as const
+                ).map(([k, label]) => (
+                  <DropdownMenuItem
+                    key={k}
+                    onSelect={() => {
+                      if (sortKey === k) setSortDir(sortDir === 'asc' ? 'desc' : 'asc');
+                      else {
+                        setSortKey(k);
+                        setSortDir(k === 'name' || k === 'kind' ? 'asc' : 'desc');
+                      }
+                    }}
+                    className={cn(sortKey === k && 'text-foreground')}
+                  >
+                    <span className="flex-1">{label}</span>
+                    {sortKey === k && <span className="text-xs text-link">{sortDir === 'asc' ? '오름차순' : '내림차순'}</span>}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          <div className="flex rounded-xl border border-border bg-white/[0.03] p-1">
+            {(
+              [
+                ['list', List, '목록'],
+                ['grid', LayoutGrid, '격자'],
+              ] as const
+            ).map(([v, Icon, label]) => (
+              <Tooltip key={v} label={`${label}으로 보기`}>
+                <button
+                  onClick={() => setView(v)}
+                  className={cn('grid size-9 place-items-center rounded-lg text-muted-foreground hover:text-foreground', view === v && 'bg-white/[0.08] text-foreground')}
+                >
+                  <Icon className="size-[18px]" />
+                  <span className="sr-only">{label}</span>
+                </button>
+              </Tooltip>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {error ? (
+        <EmptyState icon={<SearchX />} title={error} />
+      ) : loading ? (
+        <div className="glass grid gap-1 rounded-2xl p-2">
+          {Array.from({ length: 8 }, (_, i) => (
+            <div key={i} className="flex h-[60px] items-center gap-4 px-3">
+              <Skeleton className="size-10 rounded-xl" />
+              <Skeleton className="h-4 flex-1 max-w-[320px]" />
+              <Skeleton className="hidden h-4 w-20 sm:block" />
+            </div>
+          ))}
+        </div>
+      ) : !sorted.length ? (
+        <div className="glass rounded-2xl">{empty}</div>
+      ) : view === 'list' ? (
+        <div className="glass overflow-hidden rounded-2xl">
+          <div className="hidden h-11 grid-cols-[44px_1fr_110px_150px_52px] items-center border-b border-border px-2 text-xs font-medium text-muted-foreground sm:grid">
+            <span className="grid place-items-center">
+              <Checkbox checked={allChecked} onCheckedChange={(c) => setSelected(c === true ? new Set(sorted.map((e) => e.path)) : new Set())} aria-label="모두 선택" />
+            </span>
+            <span className="pl-2">이름</span>
+            <span className="text-right">크기</span>
+            <span className="pl-6">수정한 날</span>
+            <span />
+          </div>
+          <ul>
+            {sorted.map((e) => {
+              const isSel = selected.has(e.path);
+              return (
+                <li
+                  key={e.path}
+                  onClick={(ev) => (ev.ctrlKey || ev.metaKey ? toggle(e.path) : open(e))}
+                  className={cn(
+                    'group grid min-h-[60px] cursor-pointer grid-cols-[44px_1fr_52px] items-center border-b border-border/60 px-2 transition-colors last:border-b-0 hover:bg-hover sm:grid-cols-[44px_1fr_110px_150px_52px]',
+                    isSel && 'bg-selected shadow-[inset_0_0_0_1px_var(--selected-ring)] hover:bg-selected',
+                  )}
+                >
+                  <span className="grid place-items-center" onClick={(ev) => ev.stopPropagation()}>
+                    <Checkbox checked={isSel} onCheckedChange={(c) => toggle(e.path, c === true)} aria-label={`${e.name} 선택`} />
+                  </span>
+                  <span className="flex min-w-0 items-center gap-3 py-2 pl-2">
+                    <FileIcon kind={e.kind} name={e.name} thumb={hasThumb(e) ? urls.thumb(e.path, 240) : null} />
+                    <span className="min-w-0">
+                      <span className="block truncate text-[14px] font-medium">{e.name}</span>
+                      <span className="block truncate text-xs text-muted-foreground sm:hidden">
+                        {meta(e)} · {relativeTime(e.mtime)}
+                      </span>
+                      {showLocation && (
+                        <span className="hidden truncate text-xs text-muted-foreground sm:block">/{parentOf(e.path) || ''}</span>
+                      )}
+                    </span>
+                    {e.cdn && <Globe className="size-3.5 shrink-0 text-accent-2/80" aria-label="CDN 공개" />}
+                  </span>
+                  <span className="tabular hidden text-right text-[13px] text-muted-foreground sm:block">{meta(e)}</span>
+                  <span className="tabular hidden pl-6 text-[13px] text-muted-foreground sm:block">{relativeTime(e.mtime)}</span>
+                  <span className="grid place-items-center">{menu(e)}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : (
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))] sm:gap-4">
+          {sorted.map((e) => {
+            const isSel = selected.has(e.path);
+            return (
+              <li
+                key={e.path}
+                onClick={(ev) => (ev.ctrlKey || ev.metaKey ? toggle(e.path) : open(e))}
+                className={cn(
+                  'glass group relative cursor-pointer overflow-hidden rounded-2xl transition-[box-shadow,transform] hover:border-border-strong',
+                  isSel && 'shadow-[inset_0_0_0_2px_var(--primary)]',
+                )}
+              >
+                <div className="relative aspect-[4/3] overflow-hidden bg-white/[0.02]">
+                  {hasThumb(e) ? (
+                    <img src={urls.thumb(e.path, 480)} alt="" loading="lazy" decoding="async" className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" onError={(ev) => (ev.currentTarget.style.visibility = 'hidden')} />
+                  ) : (
+                    <div className="grid size-full place-items-center">
+                      <FileIcon kind={e.kind} name={e.name} size="lg" />
+                    </div>
+                  )}
+                  <span
+                    className={cn('absolute left-2.5 top-2.5 rounded-md bg-black/40 p-1 opacity-0 backdrop-blur transition-opacity group-hover:opacity-100', isSel && 'opacity-100')}
+                    onClick={(ev) => ev.stopPropagation()}
+                  >
+                    <Checkbox checked={isSel} onCheckedChange={(c) => toggle(e.path, c === true)} aria-label={`${e.name} 선택`} />
+                  </span>
+                  {e.kind === 'video' && <span className="absolute bottom-2 right-2 rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold">영상</span>}
+                </div>
+                <div className="flex items-center gap-1 py-2 pl-3 pr-1">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[13px] font-medium">{e.name}</div>
+                    <div className="tabular truncate text-[11px] text-muted-foreground">{meta(e)}</div>
+                  </div>
+                  {menu(e)}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {selected.size > 0 && (
+        <div className="anim-rise floating fixed bottom-[calc(max(12px,env(safe-area-inset-bottom))+80px)] left-1/2 z-40 flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-1 rounded-2xl p-1.5 pl-4 lg:bottom-6">
+          <span className="tabular mr-2 whitespace-nowrap text-sm font-semibold">{selected.size}개 선택</span>
+          <Button variant="ghost" size="sm" onClick={() => void download([...selected])}>
+            <Download /> <span className="hidden sm:inline">{selected.size === 1 ? '내려받기' : 'zip 다운로드'}</span>
+          </Button>
+          {canWrite && (
+            <>
+              <Button variant="ghost" size="sm" onClick={() => setDialog({ type: 'move', paths: [...selected] })}>
+                <FolderInput /> <span className="hidden sm:inline">이동</span>
+              </Button>
+              {selected.size === 1 && (
+                <Button variant="ghost" size="sm" onClick={() => setDialog({ type: 'share', entry: sorted.find((e) => selected.has(e.path))! })}>
+                  <Link2 /> <span className="hidden sm:inline">공유</span>
+                </Button>
+              )}
+              <Button variant="danger-ghost" size="sm" onClick={() => setDialog({ type: 'delete', paths: [...selected] })}>
+                <Trash2 /> <span className="hidden sm:inline">삭제</span>
+              </Button>
+            </>
+          )}
+          <Button variant="ghost" size="icon-sm" onClick={() => setSelected(new Set())}>
+            <X />
+            <span className="sr-only">선택 해제</span>
+          </Button>
+        </div>
+      )}
+
+      {dragging && (
+        <div className="anim-fade pointer-events-none fixed inset-0 z-40 grid place-items-center bg-[rgba(7,8,13,0.7)] backdrop-blur-sm">
+          <div className="grid place-items-center gap-4 rounded-3xl border-2 border-dashed border-primary/60 bg-selected px-16 py-14 text-center">
+            <UploadCloud className="size-12 text-link" />
+            <div className="text-lg font-semibold">여기에 놓으면 올라가요</div>
+            <div className="text-sm text-muted-foreground">/{dir}</div>
+          </div>
+        </div>
+      )}
+
+      {preview !== null && (
+        <Preview
+          items={previewable}
+          index={preview}
+          onIndex={setPreview}
+          onClose={() => setPreview(null)}
+          src={fsPreviewSource}
+          extra={canWrite ? (e) => <SharePanel path={e.path} compact /> : undefined}
+        />
+      )}
+
+      <NameDialog
+        open={dialog?.type === 'mkdir'}
+        onOpenChange={(o) => !o && setDialog(null)}
+        title="새 폴더"
+        label="폴더 이름"
+        submitLabel="만들기"
+        onSubmit={async (name) => {
+          await api.post('/api/fs/mkdir', { path: dir, name });
+          refreshFiles();
+        }}
+      />
+      <NameDialog
+        open={dialog?.type === 'rename'}
+        onOpenChange={(o) => !o && setDialog(null)}
+        title="이름 바꾸기"
+        label="새 이름"
+        initial={dialog?.type === 'rename' ? dialog.entry.name : ''}
+        submitLabel="바꾸기"
+        onSubmit={async (name) => {
+          if (dialog?.type !== 'rename') return;
+          await api.post('/api/fs/rename', { path: dialog.entry.path, name });
+          refreshFiles();
+          void queryClient.invalidateQueries({ queryKey: ['favorites'] });
+        }}
+      />
+      <MoveDialog
+        open={dialog?.type === 'move'}
+        onOpenChange={(o) => !o && setDialog(null)}
+        paths={dialog?.type === 'move' ? dialog.paths : []}
+        start={dir ?? ''}
+        onMoved={() => {
+          setSelected(new Set());
+          refreshFiles();
+        }}
+      />
+      <ConfirmDialog
+        open={dialog?.type === 'delete'}
+        onOpenChange={(o) => !o && setDialog(null)}
+        title={dialog?.type === 'delete' && dialog.paths.length > 1 ? `${dialog.paths.length}개를 휴지통으로 옮길까요?` : '휴지통으로 옮길까요?'}
+        description="휴지통에서 30일 동안 되살릴 수 있어요."
+        confirmLabel="휴지통으로"
+        danger
+        onConfirm={async () => {
+          if (dialog?.type !== 'delete') return;
+          await api.post('/api/fs/delete', { paths: dialog.paths });
+          toast.success('휴지통으로 옮겼어요.');
+          setSelected(new Set());
+          refreshFiles();
+        }}
+      />
+      <ShareDialog open={dialog?.type === 'share'} onOpenChange={(o) => !o && setDialog(null)} entry={dialog?.type === 'share' ? dialog.entry : null} />
+    </div>
+  );
+}
+
+function Crumbs({ rel }: { rel: string }) {
+  const parts = rel ? rel.split('/') : [];
+  return (
+    <nav aria-label="경로" className="flex min-w-0 flex-wrap items-center gap-1 text-[13px] text-muted-foreground">
+      <Link to="/files" className="rounded-md px-1 py-0.5 hover:bg-hover hover:text-foreground">
+        내 NAS
+      </Link>
+      {parts.slice(0, -1).map((p, i) => (
+        <span key={i} className="flex min-w-0 items-center gap-1">
+          <ChevronRight className="size-3.5 shrink-0" />
+          <Link to={`/files/${encodePath(parts.slice(0, i + 1).join('/'))}`} className="max-w-[180px] truncate rounded-md px-1 py-0.5 hover:bg-hover hover:text-foreground">
+            {p}
+          </Link>
+        </span>
+      ))}
+    </nav>
+  );
+}
+
+export function FilesPage() {
+  const params = useParams();
+  const rel = (params['*'] ?? '').split('/').filter(Boolean).join('/');
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['list', rel],
+    queryFn: () => api.get<{ entries: Entry[]; canWrite: boolean }>(`/api/fs/list?path=${encodeURIComponent(rel)}`),
+  });
+  const user = useUser();
+  const title = rel ? rel.split('/').pop() : '내 NAS';
+  useEffect(() => {
+    document.title = `${title} · Alpha`;
+  }, [title]);
+  return (
+    <FileBrowser
+      key={rel}
+      title={title}
+      crumbs={rel ? <Crumbs rel={rel} /> : <p className="text-[13px] text-muted-foreground">안녕하세요, {user.name}님</p>}
+      entries={data?.entries}
+      loading={isLoading}
+      error={error ? errorMessage(error) : undefined}
+      dir={rel}
+      canWrite={!!data?.canWrite}
+      empty={
+        <EmptyState icon={<FolderOpen />} title={rel ? '빈 폴더예요' : '아직 볼 수 있는 폴더가 없어요'}>
+          {data?.canWrite ? '파일을 끌어다 놓거나 업로드 버튼을 눌러 올려 보세요.' : rel ? undefined : '관리자가 폴더를 열어 주면 여기에 보여요.'}
+        </EmptyState>
+      }
+    />
+  );
+}
+
+export function SearchPage() {
+  const [params] = useSearchParams();
+  const q = params.get('q') ?? '';
+  const user = useUser();
+  const { data, isLoading } = useQuery({
+    queryKey: ['search', q],
+    queryFn: () => api.get<{ entries: Entry[] }>(`/api/fs/search?q=${encodeURIComponent(q)}`),
+    enabled: !!q,
+  });
+  return (
+    <FileBrowser
+      key={q}
+      title={`“${q}” 검색 결과`}
+      crumbs={<p className="text-[13px] text-muted-foreground">{data ? `${data.entries.length}개 찾았어요` : '찾는 중…'}</p>}
+      entries={data?.entries}
+      loading={isLoading}
+      showLocation
+      canWrite={user.role === 'admin'}
+      empty={<EmptyState icon={<SearchX />} title="찾는 파일이 없어요">다른 낱말로 찾아보세요.</EmptyState>}
+    />
+  );
+}
+
+export function RecentPage() {
+  const user = useUser();
+  const location = useLocation();
+  const { data, isLoading } = useQuery({ queryKey: ['recent'], queryFn: () => api.get<{ entries: Entry[] }>('/api/fs/recent?limit=60') });
+  return (
+    <FileBrowser
+      key={location.key}
+      title="최근 파일"
+      crumbs={<p className="text-[13px] text-muted-foreground">최근에 바뀌거나 올라온 파일</p>}
+      entries={data?.entries}
+      loading={isLoading}
+      showLocation
+      canWrite={user.role === 'admin'}
+      empty={<EmptyState icon={<Clock />} title="최근 파일이 없어요" />}
+    />
+  );
+}

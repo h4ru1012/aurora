@@ -1,0 +1,136 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import Fastify from 'fastify';
+import fastifyCookie from '@fastify/cookie';
+import fastifyStatic from '@fastify/static';
+import { ensureAdmin, purgeExpiredSessions } from './auth.ts';
+import { config } from './config.ts';
+import { db } from './db.ts';
+import { purgeOldTrash } from './ops.ts';
+import { adminRoutes } from './routes/admin.ts';
+import { authRoutes } from './routes/auth.ts';
+import { cdnRoutes } from './routes/cdn.ts';
+import { fsRoutes } from './routes/fs.ts';
+import { shareRoutes } from './routes/share.ts';
+import { purgeStaleUploads, uploadRoutes } from './routes/upload.ts';
+import { sendStatus } from './util.ts';
+
+export async function buildApp() {
+  const app = Fastify({
+    logger: process.env.NODE_ENV === 'test' ? false : { level: process.env.LOG_LEVEL || 'info' },
+    trustProxy: config.trustProxy,
+    bodyLimit: 1024 * 1024,
+  });
+
+  const CSP = [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "media-src 'self' blob:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "frame-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+
+  app.addHook('onRequest', async (req, reply) => {
+    reply.header('x-content-type-options', 'nosniff');
+    reply.header('referrer-policy', 'strict-origin-when-cross-origin');
+    reply.header('content-security-policy', CSP);
+    // Cross-site writes (CSRF) are refused: browsers always send Origin on these.
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
+      const origin = req.headers.origin;
+      if (origin !== undefined) {
+        let host: string | null = null;
+        try {
+          host = new URL(origin).host;
+        } catch {
+          // "null" or garbage
+        }
+        if (host !== req.headers.host) return reply.code(403).send({ error: '다른 사이트에서 온 요청은 받지 않아요.' });
+      }
+    }
+  });
+
+  await app.register(fastifyCookie);
+  await app.register(authRoutes);
+  await app.register(adminRoutes);
+  await app.register(fsRoutes);
+  await app.register(uploadRoutes);
+  await app.register(shareRoutes);
+  await app.register(cdnRoutes);
+
+  app.get('/healthz', async () => ({ ok: true }));
+
+  const hasWeb = fs.existsSync(path.join(config.webDist, 'index.html'));
+  if (hasWeb) {
+    await app.register(fastifyStatic, {
+      root: config.webDist,
+      prefix: '/',
+      wildcard: false,
+      index: false,
+      setHeaders(res, filePath) {
+        // Vite puts a content hash in every asset name.
+        if (filePath.includes(`${path.sep}assets${path.sep}`)) res.header('cache-control', 'public, max-age=31536000, immutable');
+      },
+    });
+  }
+  const indexHtml = hasWeb ? fs.readFileSync(path.join(config.webDist, 'index.html'), 'utf8') : null;
+
+  app.setNotFoundHandler((req, reply) => {
+    if (req.url.startsWith('/api/')) return reply.code(404).send({ error: '없는 주소예요.' });
+    if (req.method === 'GET' && indexHtml && !req.url.startsWith('/c/') && !/\.[a-z0-9]{2,5}(\?|$)/i.test(req.url)) {
+      // Client-side routes (/files/..., /admin, /s/<id>) all load the app.
+      return reply.type('text/html; charset=utf-8').header('cache-control', 'no-cache').send(indexHtml);
+    }
+    return sendStatus(reply, 404);
+  });
+
+  app.setErrorHandler((err, req, reply) => {
+    const status = (err as { statusCode?: number }).statusCode ?? 500;
+    if (status >= 500) req.log.error(err);
+    const message =
+      status === 413 ? '보낸 데이터가 너무 커요.' : status === 400 ? '요청이 올바르지 않아요.' : status >= 500 ? '서버에서 문제가 생겼어요.' : (err as Error).message;
+    return reply.code(status).send({ error: message });
+  });
+
+  return app;
+}
+
+function housekeeping(log: { info: (m: string) => void; warn: (m: string) => void }) {
+  try {
+    purgeExpiredSessions();
+    const trash = purgeOldTrash();
+    const uploads = purgeStaleUploads();
+    db.prepare('DELETE FROM activity WHERE at < ?').run(Date.now() - 180 * 86_400_000);
+    db.prepare('DELETE FROM shares WHERE expires_at IS NOT NULL AND expires_at < ?').run(Date.now() - 30 * 86_400_000);
+    if (trash || uploads) log.info(`[alpha] 정리: 휴지통 ${trash}개, 멈춘 업로드 ${uploads}개`);
+  } catch (err) {
+    log.warn(`[alpha] 정리 중 문제: ${(err as Error).message}`);
+  }
+}
+
+if (import.meta.main) {
+  const app = await buildApp();
+  ensureAdmin(app.log);
+  housekeeping(app.log);
+  const timer = setInterval(() => housekeeping(app.log), 60 * 60 * 1000);
+  timer.unref();
+
+  const shutdown = async (signal: string) => {
+    app.log.info(`${signal} 받음, 종료하는 중…`);
+    await app.close();
+    db.close();
+    process.exit(0);
+  };
+  process.on('SIGTERM', () => void shutdown('SIGTERM'));
+  process.on('SIGINT', () => void shutdown('SIGINT'));
+
+  await app.listen({ port: config.port, host: config.host });
+  app.log.info(`[alpha] 실행 중 → ${config.publicUrl}  (파일: ${config.filesRoot})`);
+  if (!fs.existsSync(path.join(config.webDist, 'index.html'))) app.log.warn('[alpha] 웹 화면이 아직 빌드되지 않았어요: npm run build');
+}

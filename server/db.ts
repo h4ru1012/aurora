@@ -1,0 +1,144 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { config } from './config.ts';
+
+export type Role = 'admin' | 'user';
+export type UserStatus = 'pending' | 'active' | 'disabled';
+
+export interface User {
+  id: number;
+  username: string;
+  name: string;
+  password_hash: string;
+  role: Role;
+  status: UserStatus;
+  created_at: number;
+  last_seen_at: number | null;
+}
+
+export interface Invite {
+  code: string;
+  created_by: number;
+  created_at: number;
+  expires_at: number | null;
+  max_uses: number;
+  uses: number;
+  /** JSON array of folder paths new members get. */
+  folders: string;
+}
+
+fs.mkdirSync(config.dataDir, { recursive: true });
+fs.mkdirSync(config.filesRoot, { recursive: true });
+
+export const db = new DatabaseSync(path.join(config.dataDir, 'alpha.db'));
+
+db.exec(`
+  PRAGMA journal_mode = WAL;
+  PRAGMA busy_timeout = 5000;
+  PRAGMA foreign_keys = ON;
+
+  CREATE TABLE IF NOT EXISTS users (
+    id            INTEGER PRIMARY KEY,
+    username      TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    name          TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    role          TEXT NOT NULL DEFAULT 'user',
+    status        TEXT NOT NULL DEFAULT 'pending',
+    created_at    INTEGER NOT NULL,
+    last_seen_at  INTEGER
+  );
+
+  -- Top-level folders a member may see (admins see everything).
+  CREATE TABLE IF NOT EXISTS user_folders (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    path    TEXT NOT NULL,
+    PRIMARY KEY (user_id, path)
+  );
+
+  CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS invites (
+    code       TEXT PRIMARY KEY,
+    created_by INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER,
+    max_uses   INTEGER NOT NULL DEFAULT 1,
+    uses       INTEGER NOT NULL DEFAULT 0,
+    folders    TEXT NOT NULL DEFAULT '[]'
+  );
+
+  -- Who downloaded/uploaded/deleted what (for the admin dashboard).
+  CREATE TABLE IF NOT EXISTS activity (
+    id      INTEGER PRIMARY KEY,
+    user_id INTEGER,
+    action  TEXT NOT NULL,
+    path    TEXT NOT NULL,
+    bytes   INTEGER NOT NULL DEFAULT 0,
+    at      INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS activity_at ON activity(at);
+
+  -- Deleted files waiting in the trash (moved under <filesRoot>/.alpha/trash).
+  CREATE TABLE IF NOT EXISTS trash (
+    id            TEXT PRIMARY KEY,
+    original_path TEXT NOT NULL,
+    name          TEXT NOT NULL,
+    is_dir        INTEGER NOT NULL,
+    size          INTEGER NOT NULL DEFAULT 0,
+    deleted_by    INTEGER,
+    deleted_at    INTEGER NOT NULL
+  );
+
+  -- Public links: /s/<id> (file or folder), optional expiry and password.
+  CREATE TABLE IF NOT EXISTS shares (
+    id            TEXT PRIMARY KEY,
+    path          TEXT NOT NULL,
+    is_dir        INTEGER NOT NULL,
+    created_by    INTEGER,
+    created_at    INTEGER NOT NULL,
+    expires_at    INTEGER,
+    password_hash TEXT,
+    downloads     INTEGER NOT NULL DEFAULT 0
+  );
+
+  -- Sidebar "즐겨찾는 폴더".
+  CREATE TABLE IF NOT EXISTS favorites (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    path    TEXT NOT NULL,
+    color   TEXT NOT NULL DEFAULT 'violet',
+    PRIMARY KEY (user_id, path)
+  );
+`);
+
+export interface Share {
+  id: string;
+  path: string;
+  is_dir: number;
+  created_by: number | null;
+  created_at: number;
+  expires_at: number | null;
+  password_hash: string | null;
+  downloads: number;
+}
+
+export interface TrashItem {
+  id: string;
+  original_path: string;
+  name: string;
+  is_dir: number;
+  size: number;
+  deleted_by: number | null;
+  deleted_at: number;
+}
+
+export function logActivity(userId: number | null, action: string, relPath: string, bytes = 0): void {
+  db.prepare('INSERT INTO activity (user_id, action, path, bytes, at) VALUES (?, ?, ?, ?, ?)').run(
+    userId, action, relPath, bytes, Date.now(),
+  );
+}

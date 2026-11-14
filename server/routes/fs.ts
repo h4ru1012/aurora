@@ -1,0 +1,394 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { currentUser, requireAdmin, requireUser } from '../auth.ts';
+import { config } from '../config.ts';
+import { db, logActivity, type User } from '../db.ts';
+import {
+  absPath,
+  allowedRoots,
+  assertAccess,
+  cleanName,
+  cleanRel,
+  kindOf,
+  listDir,
+  PathError,
+  search,
+  statEntry,
+  type Entry,
+  type Kind,
+} from '../files.ts';
+import { listTrash, makeZip, moveFs, moveInto, purgeTrash, restoreTrash, trashItems } from '../ops.ts';
+import { sendFile } from '../serve.ts';
+import { mediaInfo, thumbnail, THUMB_SIZES } from '../thumbs.ts';
+import { contentDisposition, fail, fsErrorMessage, randomId } from '../util.ts';
+import { cdnLink } from './cdn.ts';
+
+/** Turns PathError / fs errors into a JSON reply; rethrows anything else. */
+export function handleFsError(reply: FastifyReply, err: unknown): FastifyReply {
+  if (err instanceof PathError) return fail(reply, err.code, err.message);
+  if ((err as NodeJS.ErrnoException)?.code) {
+    const { code, message } = fsErrorMessage(err);
+    return fail(reply, code, message);
+  }
+  throw err;
+}
+
+function relsFrom(input: unknown, user: User): string[] {
+  if (!Array.isArray(input) || input.length === 0) throw new PathError(400, '파일을 골라 주세요.');
+  if (input.length > 5000) throw new PathError(400, '한 번에 너무 많이 골랐어요.');
+  const rels = [...new Set(input.map((p) => cleanRel(p)))];
+  for (const r of rels) assertAccess(user, r);
+  return rels;
+}
+
+/** One-time zip tokens: POST picks the files, the browser then GETs the zip like a normal download. */
+const zipTokens = new Map<string, { userId: number; paths: string[]; name: string; expires: number }>();
+
+// Storage usage by kind is a full tree walk, so it's cached and refreshed in the background.
+let usageCache: { at: number; data: unknown } | null = null;
+let usageRunning = false;
+
+async function computeUsage() {
+  const byKind: Record<string, number> = {};
+  let files = 0;
+  const walk = async (abs: string, depth: number) => {
+    if (depth > 30) return;
+    let entries: fs.Dirent[];
+    try {
+      entries = await fs.promises.readdir(abs, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (/^(\.alpha|@eaDir|#recycle|#snapshot)$/i.test(e.name)) continue;
+      const p = path.join(abs, e.name);
+      if (e.isDirectory()) await walk(p, depth + 1);
+      else if (e.isFile()) {
+        try {
+          const st = await fs.promises.stat(p);
+          const k = kindOf(e.name, false);
+          const bucket = k === 'image' ? 'image' : k === 'video' ? 'video' : k === 'audio' ? 'audio' : k === 'doc' || k === 'pdf' || k === 'text' ? 'doc' : 'other';
+          byKind[bucket] = (byKind[bucket] ?? 0) + st.size;
+          files++;
+        } catch {
+          // vanished
+        }
+      }
+    }
+  };
+  await walk(config.filesRoot, 0);
+  const disk = fs.statfsSync(config.filesRoot);
+  return { total: disk.blocks * disk.bsize, free: disk.bavail * disk.bsize, byKind, files };
+}
+
+function refreshUsage(): void {
+  if (usageRunning) return;
+  usageRunning = true;
+  computeUsage()
+    .then((data) => (usageCache = { at: Date.now(), data }))
+    .catch(() => {})
+    .finally(() => (usageRunning = false));
+}
+
+export function invalidateUsage(): void {
+  if (usageCache) usageCache.at = 0;
+}
+
+/** Most recently changed files the user can see (bounded walk). */
+function recentFiles(user: User, limit: number): Entry[] {
+  const roots = allowedRoots(user) ?? [''];
+  const found: { rel: string; name: string; mtime: number }[] = [];
+  let budget = 20_000;
+  const walk = (rel: string, depth: number) => {
+    if (depth > 10 || budget <= 0) return;
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(absPath(rel), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (budget-- <= 0) return;
+      if (/^(\.alpha|@eaDir|#recycle|#snapshot|\.DS_Store|Thumbs\.db|desktop\.ini)$/i.test(e.name)) continue;
+      const childRel = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) walk(childRel, depth + 1);
+      else if (e.isFile()) {
+        try {
+          found.push({ rel: childRel, name: e.name, mtime: fs.statSync(absPath(childRel)).mtimeMs });
+        } catch {
+          // ignore
+        }
+      }
+    }
+  };
+  for (const r of roots) walk(r, 0);
+  found.sort((a, b) => b.mtime - a.mtime);
+  return found
+    .slice(0, limit)
+    .map((f) => statEntry(f.rel, f.name))
+    .filter((e): e is Entry => e !== null);
+}
+
+export async function fsRoutes(app: FastifyInstance): Promise<void> {
+  const user = (req: FastifyRequest) => currentUser(req)!;
+
+  // ------------------------------------------------------------ reading
+
+  app.get<{ Querystring: { path?: string } }>('/api/fs/list', { preHandler: requireUser }, async (req, reply) => {
+    try {
+      const rel = cleanRel(req.query.path);
+      const u = user(req);
+      const entries = listDir(u, rel).map((e) => ({ ...e, cdn: e.kind === 'folder' ? null : cdnLink(e.path) }));
+      return { path: rel, entries, canWrite: u.role === 'admin', cdn: cdnLink(`${rel}/x`) !== null || rel === config.cdnFolder };
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
+  app.get<{ Querystring: { q?: string } }>('/api/fs/search', { preHandler: requireUser }, async (req) => {
+    const q = (req.query.q ?? '').slice(0, 100);
+    return { entries: search(user(req), q) };
+  });
+
+  app.get<{ Querystring: { limit?: string } }>('/api/fs/recent', { preHandler: requireUser }, async (req) => {
+    const limit = Math.min(Math.max(Number(req.query.limit) || 40, 1), 200);
+    return { entries: recentFiles(user(req), limit) };
+  });
+
+  app.get<{ Querystring: { path?: string; dl?: string } }>('/api/fs/file', { preHandler: requireUser }, async (req, reply) => {
+    try {
+      const rel = cleanRel(req.query.path);
+      const u = user(req);
+      assertAccess(u, rel);
+      if (!rel) throw new PathError(400, '파일을 골라 주세요.');
+      const download = req.query.dl === '1';
+      return sendFile(req, reply, absPath(rel), {
+        download,
+        onDownload: download ? (bytes) => logActivity(u.id, 'download', rel, bytes) : undefined,
+      });
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
+  app.get<{ Querystring: { path?: string; size?: string } }>('/api/fs/thumb', { preHandler: requireUser }, async (req, reply) => {
+    try {
+      const rel = cleanRel(req.query.path);
+      assertAccess(user(req), rel);
+      const want = Number(req.query.size) || 240;
+      const size = THUMB_SIZES.find((s) => s >= want) ?? THUMB_SIZES[THUMB_SIZES.length - 1];
+      const out = await thumbnail(absPath(rel), size);
+      if (!out) return fail(reply, 404, '미리보기를 만들 수 없는 파일이에요.');
+      reply.header('cache-control', 'private, max-age=86400');
+      return reply.type('image/webp').send(fs.createReadStream(out));
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
+  app.get<{ Querystring: { path?: string } }>('/api/fs/info', { preHandler: requireUser }, async (req, reply) => {
+    try {
+      const rel = cleanRel(req.query.path);
+      assertAccess(user(req), rel);
+      const entry = statEntry(rel, rel.split('/').pop() ?? '');
+      if (!entry) throw new PathError(404, '파일이나 폴더를 찾을 수 없어요.');
+      const media = entry.kind === 'folder' ? {} : await mediaInfo(absPath(rel));
+      return { entry, media };
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
+  app.get('/api/fs/usage', { preHandler: requireUser }, async () => {
+    if (!usageCache || Date.now() - usageCache.at > 10 * 60_000) refreshUsage();
+    if (!usageCache) {
+      const disk = fs.statfsSync(config.filesRoot);
+      return { total: disk.blocks * disk.bsize, free: disk.bavail * disk.bsize, byKind: null, files: null };
+    }
+    return usageCache.data;
+  });
+
+  // Zip download: POST the selection, then GET the returned URL (works like any other download).
+  app.post<{ Body: { paths?: unknown; name?: unknown } }>('/api/fs/zip', { preHandler: requireUser }, async (req, reply) => {
+    try {
+      const u = user(req);
+      const rels = relsFrom(req.body?.paths, u);
+      if (rels.includes('')) throw new PathError(400, '최상위 전체는 묶을 수 없어요.');
+      for (const r of rels) fs.statSync(absPath(r)); // 404 now rather than a broken zip later
+      const base = rels.length === 1 ? rels[0].split('/').pop()! : typeof req.body?.name === 'string' && req.body.name.trim() ? req.body.name.trim() : `${config.siteName}-${new Date().toISOString().slice(0, 10)}`;
+      const token = randomId(24);
+      const now = Date.now();
+      for (const [k, v] of zipTokens) if (v.expires < now) zipTokens.delete(k);
+      zipTokens.set(token, { userId: u.id, paths: rels, name: `${base}.zip`, expires: now + 5 * 60_000 });
+      return { url: `/api/fs/zip/${token}` };
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
+  app.get<{ Params: { token: string } }>('/api/fs/zip/:token', { preHandler: requireUser }, async (req, reply) => {
+    const t = zipTokens.get(req.params.token);
+    const u = user(req);
+    if (!t || t.expires < Date.now() || t.userId !== u.id) return fail(reply, 404, '다운로드 링크가 만료됐어요. 다시 눌러 주세요.');
+    zipTokens.delete(req.params.token);
+    try {
+      const items = t.paths.map((rel) => ({ abs: absPath(rel), name: rel.split('/').pop()! }));
+      const stream = makeZip(items);
+      for (const rel of t.paths) logActivity(u.id, 'download', rel, 0);
+      reply.header('content-disposition', contentDisposition('attachment', t.name));
+      reply.header('cache-control', 'no-store');
+      return reply.type('application/zip').send(stream);
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
+  // ------------------------------------------------------------ writing (admins)
+
+  app.post<{ Body: { path?: unknown; name?: unknown } }>('/api/fs/mkdir', { preHandler: requireAdmin }, async (req, reply) => {
+    try {
+      const parent = cleanRel(req.body?.path);
+      const name = cleanName(req.body?.name);
+      const rel = parent ? `${parent}/${name}` : name;
+      fs.mkdirSync(absPath(rel));
+      logActivity(user(req).id, 'mkdir', rel);
+      return reply.code(201).send({ entry: statEntry(rel, name) });
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
+  app.post<{ Body: { path?: unknown; name?: unknown } }>('/api/fs/rename', { preHandler: requireAdmin }, async (req, reply) => {
+    try {
+      const rel = cleanRel(req.body?.path);
+      if (!rel) throw new PathError(400, '최상위는 이름을 바꿀 수 없어요.');
+      const name = cleanName(req.body?.name);
+      const parent = rel.split('/').slice(0, -1).join('/');
+      const nextRel = parent ? `${parent}/${name}` : name;
+      if (nextRel === rel) return { entry: statEntry(rel, name) };
+      const from = absPath(rel);
+      const to = absPath(nextRel);
+      // Case-only rename ("a.jpg" → "A.jpg") is fine on case-insensitive disks.
+      if (fs.existsSync(to) && nextRel.toLowerCase() !== rel.toLowerCase()) throw new PathError(409, '같은 이름이 이미 있어요.');
+      moveFs(from, to);
+      rewriteRefs(rel, nextRel);
+      logActivity(user(req).id, 'rename', `${rel} → ${name}`);
+      return { entry: statEntry(nextRel, name) };
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
+  app.post<{ Body: { paths?: unknown; to?: unknown } }>('/api/fs/move', { preHandler: requireAdmin }, async (req, reply) => {
+    try {
+      const u = user(req);
+      const rels = relsFrom(req.body?.paths, u);
+      const dest = cleanRel(req.body?.to);
+      const moved = moveInto(rels, dest);
+      for (let i = 0; i < rels.length; i++) if (rels[i] !== moved[i]) rewriteRefs(rels[i], moved[i]);
+      logActivity(u.id, 'move', `${rels.length}개 → /${dest}`);
+      return { paths: moved };
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
+  app.post<{ Body: { paths?: unknown } }>('/api/fs/delete', { preHandler: requireAdmin }, async (req, reply) => {
+    try {
+      const u = user(req);
+      const rels = relsFrom(req.body?.paths, u);
+      const n = trashItems(rels, u.id);
+      for (const r of rels) logActivity(u.id, 'delete', r);
+      invalidateUsage();
+      return { trashed: n };
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
+  // --------------------------------------------------------------- trash
+
+  app.get('/api/trash', { preHandler: requireAdmin }, async () => ({
+    items: listTrash().map((t) => ({
+      id: t.id,
+      name: t.name,
+      originalPath: t.original_path,
+      kind: kindOf(t.name, t.is_dir === 1) as Kind,
+      size: t.size,
+      deletedAt: t.deleted_at,
+      expiresAt: t.deleted_at + config.trashDays * 86_400_000,
+    })),
+    days: config.trashDays,
+  }));
+
+  app.post<{ Body: { ids?: unknown } }>('/api/trash/restore', { preHandler: requireAdmin }, async (req, reply) => {
+    try {
+      const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((x): x is string => typeof x === 'string') : [];
+      const paths = restoreTrash(ids);
+      invalidateUsage();
+      return { paths };
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
+  app.post<{ Body: { ids?: unknown; all?: unknown } }>('/api/trash/purge', { preHandler: requireAdmin }, async (req, reply) => {
+    try {
+      const ids = req.body?.all === true ? 'all' : Array.isArray(req.body?.ids) ? req.body.ids.filter((x): x is string => typeof x === 'string') : [];
+      return { purged: purgeTrash(ids) };
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
+  // ----------------------------------------------------------- favorites
+
+  app.get('/api/favorites', { preHandler: requireUser }, async (req) => {
+    const u = user(req);
+    const rows = db.prepare('SELECT path, color FROM favorites WHERE user_id = ? ORDER BY path').all(u.id) as { path: string; color: string }[];
+    return { favorites: rows.filter((r) => fs.existsSync(absPath(r.path)) && (allowedRoots(u) === null || assertOk(u, r.path))) };
+  });
+
+  app.post<{ Body: { path?: unknown; color?: unknown } }>('/api/favorites', { preHandler: requireUser }, async (req, reply) => {
+    try {
+      const u = user(req);
+      const rel = cleanRel(req.body?.path);
+      if (!rel) throw new PathError(400, '폴더를 골라 주세요.');
+      assertAccess(u, rel);
+      const color = typeof req.body?.color === 'string' && /^[a-z]{3,10}$/.test(req.body.color) ? req.body.color : 'violet';
+      db.prepare('INSERT OR REPLACE INTO favorites (user_id, path, color) VALUES (?, ?, ?)').run(u.id, rel, color);
+      return { ok: true };
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
+  app.delete<{ Querystring: { path?: string } }>('/api/favorites', { preHandler: requireUser }, async (req, reply) => {
+    try {
+      db.prepare('DELETE FROM favorites WHERE user_id = ? AND path = ?').run(user(req).id, cleanRel(req.query.path));
+      return { ok: true };
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+}
+
+/** Keeps member permissions, favorites and share links pointing at a renamed/moved item. */
+function rewriteRefs(from: string, to: string): void {
+  const like = `${from.replace(/[\\%_]/g, '\\$&')}/%`;
+  for (const table of ['user_folders', 'favorites', 'shares']) {
+    db.prepare(`UPDATE OR IGNORE ${table} SET path = ? || substr(path, ?) WHERE path = ? OR path LIKE ? ESCAPE '\\'`).run(
+      to, from.length + 1, from, like,
+    );
+  }
+}
+
+function assertOk(u: User, rel: string): boolean {
+  try {
+    assertAccess(u, rel);
+    return true;
+  } catch {
+    return false;
+  }
+}

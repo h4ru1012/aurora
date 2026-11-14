@@ -1,0 +1,355 @@
+import { useQuery } from '@tanstack/react-query';
+import {
+  Clock,
+  FolderUp,
+  HardDrive,
+  Link2,
+  LogOut,
+  Search,
+  Trash2,
+  Upload,
+  UserRound,
+  Users,
+
+  Menu,
+  X,
+} from 'lucide-react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { api } from '@/lib/api';
+import { queryClient, useMe, useUser } from '@/lib/query';
+import { filesFromInput, uploads } from '@/lib/upload';
+import { cn, encodePath, formatBytes } from '@/lib/utils';
+import { Logo } from './FileIcon';
+import { UploadPanel } from './UploadPanel';
+import { Button } from './ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu';
+
+interface ShellApi {
+  /** Folder that "업로드" puts files into (the folder being viewed). */
+  uploadDir: string;
+  setUploadDir: (dir: string) => void;
+  pick: (kind: 'files' | 'folder') => void;
+}
+const ShellContext = createContext<ShellApi>({ uploadDir: '', setUploadDir: () => {}, pick: () => {} });
+export const useShell = () => useContext(ShellContext);
+
+interface Usage {
+  total: number;
+  free: number;
+  byKind: Record<string, number> | null;
+}
+
+export function Avatar({ name, className }: { name: string; className?: string }) {
+  const initial = (name.trim()[0] ?? '?').toUpperCase();
+  // Stable hue per name.
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return (
+    <span
+      className={cn('grid size-9 shrink-0 place-items-center rounded-full text-sm font-bold text-white', className)}
+      style={{ background: `linear-gradient(135deg, hsl(${h} 70% 60%), hsl(${(h + 40) % 360} 70% 45%))` }}
+    >
+      {initial}
+    </span>
+  );
+}
+
+function StorageCard() {
+  const { data } = useQuery({ queryKey: ['usage'], queryFn: () => api.get<Usage>('/api/fs/usage'), staleTime: 60_000, refetchInterval: (q) => (q.state.data?.byKind ? false : 15_000) });
+  if (!data) return null;
+  const used = data.total - data.free;
+  const pct = data.total ? (used / data.total) * 100 : 0;
+  const k = data.byKind;
+  const parts = k
+    ? [
+        { label: '영상', v: k.video ?? 0, c: 'bg-[#22D3EE]' },
+        { label: '사진', v: k.image ?? 0, c: 'bg-[#EC4899]' },
+        { label: '기타', v: (k.audio ?? 0) + (k.doc ?? 0) + (k.other ?? 0), c: 'bg-[#7C6CFF]' },
+      ]
+    : [];
+  return (
+    <div className="rounded-2xl border border-border bg-white/[0.03] p-4">
+      <div className="flex items-baseline justify-between">
+        <span className="text-[13px] font-semibold">저장 공간</span>
+        <span className="tabular text-xs text-muted-foreground">{pct.toFixed(0)}%</span>
+      </div>
+      <div className="tabular mt-1 text-xs text-muted-foreground">
+        {formatBytes(used)} / {formatBytes(data.total)}
+      </div>
+      <div className="mt-3 flex h-1.5 overflow-hidden rounded-full bg-white/[0.07]">
+        {k ? (
+          parts.map((p) => <div key={p.label} className={p.c} style={{ width: `${data.total ? (p.v / data.total) * 100 : 0}%` }} />)
+        ) : (
+          <div className="bg-logo-gradient" style={{ width: `${pct}%` }} />
+        )}
+      </div>
+      {k && (
+        <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1">
+          {parts.map((p) => (
+            <span key={p.label} className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <span className={cn('size-1.5 rounded-full', p.c)} />
+              {p.label} {formatBytes(p.v, 0)}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const DOT: Record<string, string> = {
+  violet: 'bg-[#7C6CFF]',
+  cyan: 'bg-[#22D3EE]',
+  pink: 'bg-[#EC4899]',
+  amber: 'bg-[#F59E0B]',
+  green: 'bg-[#34D399]',
+};
+
+function NavItem({ to, icon, label, badge, end }: { to: string; icon: ReactNode; label: string; badge?: number; end?: boolean }) {
+  return (
+    <NavLink
+      to={to}
+      end={end}
+      className={({ isActive }) =>
+        cn(
+          'flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-text-2 outline-none transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-[18px]',
+          isActive && 'bg-selected text-foreground shadow-[inset_0_0_0_1px_var(--selected-ring)] [&_svg]:text-link',
+        )
+      }
+    >
+      {icon}
+      <span className="flex-1 truncate">{label}</span>
+      {!!badge && <span className="tabular grid h-5 min-w-5 place-items-center rounded-full bg-warn px-1.5 text-[11px] font-bold text-[#2a1a00]">{badge}</span>}
+    </NavLink>
+  );
+}
+
+function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+  const user = useUser();
+  const { data: me } = useMe();
+  const { pick } = useShell();
+  const isAdmin = user.role === 'admin';
+  const { data: favs } = useQuery({ queryKey: ['favorites'], queryFn: () => api.get<{ favorites: { path: string; color: string }[] }>('/api/favorites') });
+  const { data: stats } = useQuery({
+    queryKey: ['admin-stats'],
+    queryFn: () => api.get<{ pending: number }>('/api/admin/stats'),
+    enabled: isAdmin,
+    refetchInterval: 60_000,
+  });
+
+  return (
+    <div className="flex h-full flex-col gap-5 p-4" onClick={(e) => (e.target as HTMLElement).closest('a') && onNavigate?.()}>
+      <Link to="/files" className="px-2 pt-1 outline-none">
+        <Logo name={me?.siteName} />
+      </Link>
+      {isAdmin && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="primary" size="lg" className="w-full">
+              <Upload /> 업로드
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-[228px]">
+            <DropdownMenuItem onSelect={() => pick('files')}>
+              <Upload /> 파일 올리기
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => pick('folder')}>
+              <FolderUp /> 폴더 통째로 올리기
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      <nav className="grid gap-1">
+        <NavItem to="/files" icon={<HardDrive />} label="내 NAS" />
+        <NavItem to="/recent" icon={<Clock />} label="최근 파일" />
+        {isAdmin && <NavItem to="/shares" icon={<Link2 />} label="공유 링크" />}
+        {isAdmin && <NavItem to="/trash" icon={<Trash2 />} label="휴지통" />}
+        {isAdmin && <NavItem to="/admin" icon={<Users />} label="회원 관리" badge={stats?.pending} />}
+      </nav>
+      {!!favs?.favorites.length && (
+        <div className="grid gap-1">
+          <div className="px-3 pb-1 text-xs font-semibold text-muted-foreground">즐겨찾는 폴더</div>
+          {favs.favorites.map((f) => (
+            <NavLink
+              key={f.path}
+              to={`/files/${encodePath(f.path)}`}
+              className={({ isActive }) =>
+                cn('flex h-10 items-center gap-3 rounded-xl px-3 text-sm text-text-2 hover:bg-hover hover:text-foreground', isActive && 'bg-hover text-foreground')
+              }
+            >
+              <span className={cn('size-2 rounded-full', DOT[f.color] ?? DOT.violet)} />
+              <span className="truncate">{f.path.split('/').pop()}</span>
+            </NavLink>
+          ))}
+        </div>
+      )}
+      <div className="mt-auto">
+        <StorageCard />
+      </div>
+    </div>
+  );
+}
+
+function UserMenu() {
+  const user = useUser();
+  const navigate = useNavigate();
+  const logout = async () => {
+    await api.post('/api/auth/logout').catch(() => {});
+    queryClient.clear();
+    queryClient.setQueryData(['me'], (old: object | undefined) => ({ ...(old ?? {}), user: null }));
+    navigate('/login');
+  };
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button className="flex h-11 items-center gap-2.5 rounded-full border border-border bg-white/[0.03] pl-1 pr-1 outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring md:pr-3.5">
+          <Avatar name={user.name} />
+          <span className="hidden text-left md:block">
+            <span className="block text-[13px] font-semibold leading-tight">{user.name}</span>
+            <span className="block text-[11px] leading-tight text-muted-foreground">{user.role === 'admin' ? '관리자' : '회원'}</span>
+          </span>
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuLabel>@{user.username}</DropdownMenuLabel>
+        <DropdownMenuItem onSelect={() => navigate('/me')}>
+          <UserRound /> 내 정보
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem danger onSelect={() => void logout()}>
+          <LogOut /> 로그아웃
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function SearchBox() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  const [q, setQ] = useState(location.pathname === '/search' ? (params.get('q') ?? '') : '');
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        ref.current?.focus();
+        ref.current?.select();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  useEffect(() => {
+    if (location.pathname !== '/search') setQ('');
+  }, [location.pathname]);
+  return (
+    <form
+      role="search"
+      className="relative w-full max-w-[520px]"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (q.trim()) navigate(`/search?q=${encodeURIComponent(q.trim())}`);
+      }}
+    >
+      <Search className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-muted-foreground" />
+      <input
+        ref={ref}
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder="모든 폴더에서 찾기"
+        className="h-11 w-full rounded-xl border border-border bg-white/[0.04] pl-11 pr-16 text-sm outline-none transition-[border,box-shadow] placeholder:text-muted-foreground focus:border-primary/60 focus:ring-4 focus:ring-primary/15"
+      />
+      <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-border bg-white/[0.04] px-1.5 py-0.5 text-[11px] text-muted-foreground sm:block">
+        Ctrl K
+      </kbd>
+    </form>
+  );
+}
+
+function MobileNav() {
+  const user = useUser();
+  const item = (to: string, icon: ReactNode, label: string) => (
+    <NavLink
+      to={to}
+      className={({ isActive }) =>
+        cn('grid h-14 flex-1 place-items-center content-center gap-0.5 rounded-2xl text-[11px] font-semibold text-muted-foreground [&_svg]:size-[21px]', isActive && 'text-foreground [&_svg]:text-link')
+      }
+    >
+      {icon}
+      {label}
+    </NavLink>
+  );
+  return (
+    <nav className="floating fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-40 flex gap-1 rounded-[22px] p-1.5 lg:hidden">
+      {item('/files', <HardDrive />, '파일')}
+      {item('/recent', <Clock />, '최근')}
+      {user.role === 'admin' && item('/shares', <Link2 />, '공유')}
+      {user.role === 'admin' && item('/admin', <Users />, '회원')}
+      {item('/me', <UserRound />, '내 정보')}
+    </nav>
+  );
+}
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const [uploadDir, setUploadDir] = useState('');
+  const [drawer, setDrawer] = useState(false);
+  const filesInput = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
+  const location = useLocation();
+  useEffect(() => setDrawer(false), [location.pathname]);
+
+  const pick = (kind: 'files' | 'folder') => (kind === 'files' ? filesInput : folderInput).current?.click();
+  const onPicked = (list: FileList | null) => {
+    if (list?.length) uploads.add(filesFromInput(list), uploadDir);
+  };
+
+  return (
+    <ShellContext.Provider value={{ uploadDir, setUploadDir, pick }}>
+      <div className="flex min-h-dvh">
+        <aside className="glass-strong sticky top-0 hidden h-dvh w-[260px] shrink-0 border-y-0 border-l-0 lg:block">
+          <Sidebar />
+        </aside>
+        {drawer && (
+          <div className="fixed inset-0 z-50 lg:hidden">
+            <div className="anim-fade absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setDrawer(false)} />
+            <aside className="anim-rise glass-strong absolute inset-y-0 left-0 w-[280px] max-w-[85vw] border-y-0 border-l-0">
+              <button className="absolute right-3 top-4 grid size-10 place-items-center rounded-lg text-muted-foreground hover:bg-hover" onClick={() => setDrawer(false)}>
+                <X className="size-5" />
+                <span className="sr-only">메뉴 닫기</span>
+              </button>
+              <Sidebar onNavigate={() => setDrawer(false)} />
+            </aside>
+          </div>
+        )}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="sticky top-0 z-30 flex h-[72px] items-center gap-3 border-b border-border bg-[rgba(7,8,13,0.7)] px-4 backdrop-blur-xl sm:px-6">
+            <Button variant="ghost" size="icon" className="-ml-2 lg:hidden" onClick={() => setDrawer(true)}>
+              <Menu />
+              <span className="sr-only">메뉴</span>
+            </Button>
+            <div className="flex min-w-0 flex-1">
+              <SearchBox />
+            </div>
+            <UserMenu />
+          </header>
+          <main className="min-w-0 flex-1 pb-28 lg:pb-10">{children}</main>
+        </div>
+      </div>
+      <MobileNav />
+      <UploadPanel />
+      <input ref={filesInput} type="file" multiple hidden onChange={(e) => (onPicked(e.target.files), (e.target.value = ''))} />
+      <input
+        ref={folderInput}
+        type="file"
+        hidden
+        // @ts-expect-error non-standard but supported everywhere
+        webkitdirectory=""
+        onChange={(e) => (onPicked(e.target.files), (e.target.value = ''))}
+      />
+    </ShellContext.Provider>
+  );
+}
+

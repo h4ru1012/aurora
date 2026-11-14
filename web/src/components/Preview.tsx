@@ -1,0 +1,321 @@
+import { useQuery } from '@tanstack/react-query';
+import { Camera, ChevronLeft, ChevronRight, Download, Info, MapPin, X, CalendarDays, Ruler, HardDrive, Clock3, Aperture } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { Entry, MediaInfo } from '@/lib/api';
+import { cn, formatBytes, formatDate, formatDuration } from '@/lib/utils';
+import { FileIcon, KIND_LABEL } from './FileIcon';
+import { Button } from './ui/button';
+import { Spinner } from './ui/misc';
+
+export interface PreviewSource {
+  file: (rel: string, download?: boolean) => string;
+  thumb: (rel: string, size?: number) => string;
+  info: (rel: string) => Promise<{ media: MediaInfo }>;
+}
+
+function TextView({ url }: { url: string }) {
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['text', url],
+    queryFn: async () => {
+      const res = await fetch(url, { headers: { range: 'bytes=0-524287' } });
+      if (!res.ok && res.status !== 206) throw new Error('fail');
+      const buf = await res.arrayBuffer();
+      let text = new TextDecoder('utf-8', { fatal: false }).decode(buf);
+      // EUC-KR files show up full of replacement characters in UTF-8.
+      if ((text.match(/�/g)?.length ?? 0) > 20) {
+        try {
+          text = new TextDecoder('euc-kr').decode(buf);
+        } catch {
+          // keep utf-8
+        }
+      }
+      return { text, truncated: res.status === 206 && buf.byteLength >= 524288 };
+    },
+  });
+  if (isLoading) return <Spinner />;
+  if (isError || !data) return <p className="text-sm text-muted-foreground">파일을 읽지 못했어요.</p>;
+  return (
+    <div className="glass-strong h-full w-full max-w-4xl overflow-auto rounded-2xl p-5">
+      <pre className="whitespace-pre-wrap break-words font-mono text-[13px] leading-relaxed text-text-2">{data.text}</pre>
+      {data.truncated && <p className="mt-4 text-xs text-muted-foreground">앞부분 512KB 만 보여요. 전체는 내려받아서 보세요.</p>}
+    </div>
+  );
+}
+
+function Stage({ entry, src }: { entry: Entry; src: PreviewSource }) {
+  const [failed, setFailed] = useState(false);
+  const [useThumb, setUseThumb] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+    setUseThumb(false);
+  }, [entry.path]);
+
+  const cantPlay = (
+    <div className="grid place-items-center gap-4 text-center">
+      <FileIcon kind={entry.kind} name={entry.name} size="lg" />
+      <p className="max-w-xs text-sm text-muted-foreground">브라우저에서 바로 열 수 없는 형식이에요. 내려받아서 보세요.</p>
+      <Button variant="primary" asChild>
+        <a href={src.file(entry.path, true)}>
+          <Download /> 내려받기
+        </a>
+      </Button>
+    </div>
+  );
+
+  switch (entry.kind) {
+    case 'image':
+      if (failed) return cantPlay;
+      return (
+        <img
+          key={entry.path + useThumb}
+          src={useThumb ? src.thumb(entry.path, 960) : src.file(entry.path)}
+          alt={entry.name}
+          className="max-h-full max-w-full select-none rounded-lg object-contain shadow-[0_30px_80px_rgba(0,0,0,0.5)]"
+          // HEIC/TIFF: the browser can't decode it, so show the server-made preview.
+          onError={() => (useThumb ? setFailed(true) : setUseThumb(true))}
+          draggable={false}
+        />
+      );
+    case 'video':
+      if (failed) return cantPlay;
+      return (
+        <video
+          key={entry.path}
+          src={src.file(entry.path)}
+          poster={src.thumb(entry.path, 960)}
+          controls
+          autoPlay
+          playsInline
+          className="max-h-full max-w-full rounded-lg bg-black shadow-[0_30px_80px_rgba(0,0,0,0.5)]"
+          onError={() => setFailed(true)}
+        />
+      );
+    case 'audio':
+      return (
+        <div className="glass-strong grid w-full max-w-md place-items-center gap-6 rounded-3xl p-8">
+          <FileIcon kind="audio" name={entry.name} size="lg" className="size-24 rounded-3xl [&_svg]:size-10" />
+          <div className="max-w-full truncate text-center font-semibold">{entry.name}</div>
+          <audio key={entry.path} src={src.file(entry.path)} controls autoPlay className="w-full" onError={() => setFailed(true)} />
+          {failed && <p className="text-sm text-muted-foreground">재생할 수 없는 형식이에요.</p>}
+        </div>
+      );
+    case 'pdf':
+      return <iframe key={entry.path} src={src.file(entry.path)} title={entry.name} className="h-full w-full max-w-5xl rounded-xl bg-white" />;
+    case 'text':
+      return <TextView url={src.file(entry.path)} />;
+    default:
+      return cantPlay;
+  }
+}
+
+function InfoRow({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
+  return (
+    <div className="flex gap-3 py-2.5">
+      <span className="mt-0.5 text-muted-foreground [&_svg]:size-4">{icon}</span>
+      <div className="min-w-0 flex-1">
+        <div className="text-xs text-muted-foreground">{label}</div>
+        <div className="mt-0.5 break-words text-sm text-text-2">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function InfoPanel({ entry, src, extra }: { entry: Entry; src: PreviewSource; extra?: ReactNode }) {
+  const { data } = useQuery({ queryKey: ['info', entry.path, entry.mtime], queryFn: () => src.info(entry.path), staleTime: 300_000 });
+  const m = data?.media;
+  return (
+    <div className="grid gap-1">
+      <div className="mb-2">
+        <div className="break-words text-[15px] font-semibold leading-snug">{entry.name}</div>
+        <div className="mt-1 text-xs text-muted-foreground">{KIND_LABEL[entry.kind]}</div>
+      </div>
+      <div className="divide-y divide-border">
+        <InfoRow icon={<HardDrive />} label="크기">
+          {formatBytes(entry.size)}
+        </InfoRow>
+        {m?.width && (
+          <InfoRow icon={<Ruler />} label="해상도">
+            {m.width} × {m.height}
+          </InfoRow>
+        )}
+        {m?.duration !== undefined && (
+          <InfoRow icon={<Clock3 />} label="길이">
+            {formatDuration(m.duration)}
+            {m.codec && <span className="text-muted-foreground"> · {m.codec}</span>}
+          </InfoRow>
+        )}
+        <InfoRow icon={<CalendarDays />} label={m?.takenAt ? '찍은 날' : '수정한 날'}>
+          {formatDate(m?.takenAt ?? entry.mtime, true)}
+        </InfoRow>
+        {m?.camera && (
+          <InfoRow icon={<Camera />} label="카메라">
+            {m.camera}
+            {m.lens && <div className="text-muted-foreground">{m.lens}</div>}
+          </InfoRow>
+        )}
+        {m?.exposure && (
+          <InfoRow icon={<Aperture />} label="촬영 설정">
+            {m.exposure}
+          </InfoRow>
+        )}
+        {m?.gps && (
+          <InfoRow icon={<MapPin />} label="위치">
+            <a
+              className="text-link hover:underline"
+              href={`https://www.openstreetmap.org/?mlat=${m.gps.lat}&mlon=${m.gps.lon}#map=15/${m.gps.lat}/${m.gps.lon}`}
+              target="_blank"
+              rel="noreferrer noopener"
+            >
+              {m.gps.lat.toFixed(5)}, {m.gps.lon.toFixed(5)}
+            </a>
+          </InfoRow>
+        )}
+      </div>
+      {extra}
+    </div>
+  );
+}
+
+export function Preview({
+  items,
+  index,
+  onIndex,
+  onClose,
+  src,
+  extra,
+}: {
+  items: Entry[];
+  index: number;
+  onIndex: (i: number) => void;
+  onClose: () => void;
+  src: PreviewSource;
+  /** Extra controls under the info (e.g. share link for admins). */
+  extra?: (entry: Entry) => ReactNode;
+}) {
+  const entry = items[index];
+  const [showInfo, setShowInfo] = useState(() => window.innerWidth >= 1100);
+  const strip = useRef<HTMLDivElement>(null);
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const prev = () => index > 0 && onIndex(index - 1);
+  const next = () => index < items.length - 1 && onIndex(index + 1);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.closest('input, textarea')) return;
+      if (e.key === 'Escape') onClose();
+      else if (e.key === 'ArrowLeft') prev();
+      else if (e.key === 'ArrowRight') next();
+      else if (e.key.toLowerCase() === 'i') setShowInfo((s) => !s);
+    };
+    window.addEventListener('keydown', onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = overflow;
+    };
+  });
+
+  useEffect(() => {
+    strip.current?.querySelector<HTMLElement>(`[data-i="${index}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+  }, [index]);
+
+  if (!entry) return null;
+  const visual = entry.kind === 'image' || entry.kind === 'video';
+
+  return (
+    <div className="anim-fade fixed inset-0 z-50 flex bg-[rgba(4,5,9,0.86)] backdrop-blur-xl" role="dialog" aria-modal="true" aria-label={entry.name}>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-16 shrink-0 items-center gap-2 px-3 sm:px-5">
+          <Button variant="ghost" size="icon" onClick={onClose}>
+            <X />
+            <span className="sr-only">닫기</span>
+          </Button>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-semibold">{entry.name}</div>
+            <div className="tabular text-xs text-muted-foreground">
+              {index + 1} / {items.length}
+            </div>
+          </div>
+          <Button variant="ghost" size="icon" className={cn(showInfo && 'bg-hover text-foreground')} onClick={() => setShowInfo((s) => !s)}>
+            <Info />
+            <span className="sr-only">정보</span>
+          </Button>
+          <Button variant="glass" asChild>
+            <a href={src.file(entry.path, true)}>
+              <Download /> <span className="hidden sm:inline">내려받기</span>
+            </a>
+          </Button>
+        </header>
+
+        <div
+          className="relative flex min-h-0 flex-1 items-center justify-center px-3 pb-3 sm:px-20"
+          onTouchStart={(e) => (touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
+          onTouchEnd={(e) => {
+            const t = touch.current;
+            touch.current = null;
+            if (!t || entry.kind === 'pdf' || entry.kind === 'text') return;
+            const dx = e.changedTouches[0].clientX - t.x;
+            const dy = e.changedTouches[0].clientY - t.y;
+            if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) (dx < 0 ? next : prev)();
+          }}
+          onClick={(e) => e.target === e.currentTarget && onClose()}
+        >
+          <Stage entry={entry} src={src} />
+          {index > 0 && (
+            <button
+              onClick={prev}
+              className="floating absolute left-4 top-1/2 hidden size-12 -translate-y-1/2 place-items-center rounded-full text-text-2 hover:text-foreground sm:grid"
+            >
+              <ChevronLeft className="size-6" />
+              <span className="sr-only">이전</span>
+            </button>
+          )}
+          {index < items.length - 1 && (
+            <button
+              onClick={next}
+              className="floating absolute right-4 top-1/2 hidden size-12 -translate-y-1/2 place-items-center rounded-full text-text-2 hover:text-foreground sm:grid"
+            >
+              <ChevronRight className="size-6" />
+              <span className="sr-only">다음</span>
+            </button>
+          )}
+        </div>
+
+        {items.length > 1 && visual && (
+          <div ref={strip} className="flex h-[76px] shrink-0 gap-2 overflow-x-auto px-4 pb-4 [scrollbar-width:none]">
+            {items.map((it, i) => (
+              <button
+                key={it.path}
+                data-i={i}
+                onClick={() => onIndex(i)}
+                className={cn(
+                  'size-14 shrink-0 overflow-hidden rounded-lg opacity-50 outline-none ring-offset-2 ring-offset-black transition-opacity hover:opacity-90',
+                  i === index && 'opacity-100 ring-2 ring-primary',
+                )}
+              >
+                {it.kind === 'image' || it.kind === 'video' ? (
+                  <img src={src.thumb(it.path, 240)} alt="" loading="lazy" className="size-full object-cover" />
+                ) : (
+                  <FileIcon kind={it.kind} name={it.name} className="size-full rounded-none" />
+                )}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {showInfo && (
+        <aside className="glass-strong fixed inset-x-0 bottom-0 z-10 max-h-[60dvh] overflow-y-auto rounded-t-3xl border-x-0 border-b-0 p-5 lg:static lg:max-h-none lg:w-[340px] lg:rounded-none lg:border-y-0 lg:border-r-0">
+          <div className="mb-3 flex justify-end lg:hidden">
+            <button className="grid size-9 place-items-center rounded-lg text-muted-foreground hover:bg-hover" onClick={() => setShowInfo(false)}>
+              <X className="size-[18px]" />
+              <span className="sr-only">정보 닫기</span>
+            </button>
+          </div>
+          <InfoPanel entry={entry} src={src} extra={extra?.(entry)} />
+        </aside>
+      )}
+    </div>
+  );
+}
