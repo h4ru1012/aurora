@@ -1,5 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
+  Gauge,
+  UsersRound,
   Check,
   Copy,
   Download,
@@ -35,6 +37,7 @@ import { cn, formatBytes, formatDate, relativeTime } from '@/lib/utils';
 import { Link } from 'react-router-dom';
 import { GrantEditor } from '@/components/GrantEditor';
 import { permSummary } from '@/lib/perms';
+import { GroupPicker, GroupsPanel, LimitsDialog, limitSummary, MemberGroupsDialog } from '@/components/AdminGroups';
 
 interface Stats {
   members: number;
@@ -122,8 +125,10 @@ function FoldersDialog({ user, onClose }: { user: User | null; onClose: () => vo
 function ApproveDialog({ user, onClose }: { user: User | null; onClose: () => void }) {
   const [folders, setFolders] = useState<Grant[]>([]);
   useEffect(() => setFolders(user?.folders ?? []), [user]);
+  const [groupIds, setGroupIds] = useState<number[]>([]);
+  useEffect(() => setGroupIds(user?.groups?.map((g) => g.id) ?? []), [user]);
   const approve = useMutation({
-    mutationFn: () => api.patch(`/api/admin/users/${user!.id}`, { status: 'active', folders }),
+    mutationFn: () => api.patch(`/api/admin/users/${user!.id}`, { status: 'active', folders, groups: groupIds }),
     onSuccess: () => {
       toast.success(`${user?.name} 님을 승인했어요.`);
       refresh();
@@ -141,6 +146,10 @@ function ApproveDialog({ user, onClose }: { user: User | null; onClose: () => vo
             {user?.inviteCode && ` 초대 코드(${user.inviteCode})에 정해 둔 폴더가 미리 골라져 있어요.`}
           </DialogDescription>
         </DialogHeader>
+        <div className="grid gap-2">
+          <Label>그룹</Label>
+          <GroupPicker value={groupIds} onChange={setGroupIds} />
+        </div>
         <GrantEditor value={folders} onChange={setFolders} />
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>
@@ -191,6 +200,7 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
   const [days, setDays] = useState<number | null>(7);
   const [maxUses, setMaxUses] = useState(1);
   const [folders, setFolders] = useState<string[]>([]);
+  const [groupIds, setGroupIds] = useState<number[]>([]);
   const [created, setCreated] = useState<Invite | null>(null);
   useEffect(() => {
     if (open) {
@@ -201,7 +211,7 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
     }
   }, [open]);
   const create = useMutation({
-    mutationFn: () => api.post<{ invite: Invite }>('/api/admin/invites', { days, maxUses, folders }),
+    mutationFn: () => api.post<{ invite: Invite }>('/api/admin/invites', { days, maxUses, folders, groups: groupIds }),
     onSuccess: (r) => {
       setCreated(r.invite);
       refresh();
@@ -261,6 +271,10 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
               <Label>가입하면 볼 수 있는 폴더</Label>
               <FolderPicker value={folders} onChange={setFolders} />
             </div>
+            <div className="grid gap-2">
+              <Label>가입하면 들어갈 그룹</Label>
+              <GroupPicker value={groupIds} onChange={setGroupIds} />
+            </div>
             <Button variant="primary" disabled={create.isPending} onClick={() => create.mutate()}>
               <Ticket /> 만들기
             </Button>
@@ -287,6 +301,7 @@ function InviteList() {
             </Badge>
             <span className="text-xs text-muted-foreground">{i.expiresAt ? `${formatDate(i.expiresAt)}까지` : '기한 없음'}</span>
             {!!i.folders.length && <span className="truncate text-xs text-muted-foreground">· {i.folders.join(', ')}</span>}
+            {!!i.groups?.length && <span className="truncate text-xs text-link">· 그룹 {i.groups.map((g) => g.name).join(', ')}</span>}
             {!!i.usedBy.length && (
               <span className="flex w-full flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                 쓴 사람:
@@ -327,6 +342,8 @@ export function AdminPage() {
   const [approve, setApprove] = useState<User | null>(null);
   const [foldersOf, setFoldersOf] = useState<User | null>(null);
   const [pwOf, setPwOf] = useState<User | null>(null);
+  const [groupsOf, setGroupsOf] = useState<User | null>(null);
+  const [limitsOf, setLimitsOf] = useState<User | null>(null);
   const [confirm, setConfirm] = useState<{ title: string; description?: string; label: string; run: () => Promise<unknown> } | null>(null);
 
   usePageTitle('회원 관리');
@@ -409,8 +426,9 @@ export function AdminPage() {
       )}
 
       <Tabs defaultValue="members">
-        <TabsList className="mb-4 inline-grid w-full max-w-[420px]">
+        <TabsList className="mb-4 inline-grid w-full max-w-[520px]">
           <TabsTrigger value="members">회원</TabsTrigger>
+          <TabsTrigger value="groups">그룹</TabsTrigger>
           <TabsTrigger value="invites">초대 코드</TabsTrigger>
           <Link to="/manage?tab=activity" className="grid h-10 place-items-center rounded-lg text-sm font-semibold text-muted-foreground hover:text-foreground">
             활동 기록
@@ -446,7 +464,7 @@ export function AdminPage() {
                       </div>
                     </div>
                     <div className="col-start-2 row-start-1 lg:hidden">
-                      <MemberMenu u={u} me={me} onFolders={setFoldersOf} onPassword={setPwOf} onConfirm={setConfirm} patch={patch} />
+                      <MemberMenu u={u} me={me} onFolders={setFoldersOf} onGroups={setGroupsOf} onLimits={setLimitsOf} onPassword={setPwOf} onConfirm={setConfirm} patch={patch} />
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 lg:contents">
                       <span>
@@ -455,12 +473,26 @@ export function AdminPage() {
                       <span className="flex min-w-0 flex-wrap gap-1">
                         {u.role === 'admin' ? (
                           <span className="text-xs text-muted-foreground">모든 폴더</span>
-                        ) : u.folders?.length ? (
-                          u.folders.map((f) => (
+                        ) : u.folders?.length || u.groups?.length ? (
+                          [
+                            ...(u.groups ?? []).map((g) => (
+                              <span key={`g${g.id}`} className="inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs text-link">
+                                <UsersRound className="size-3" /> {g.name}
+                              </span>
+                            )),
+                            ...(u.folders ?? []).map((f) => (
                             <span key={f.path} className="max-w-[260px] truncate rounded-md border border-border bg-white/[0.04] px-2 py-0.5 text-xs text-text-2" title={permSummary(f)}>
                               {f.path} <span className="text-muted-foreground">· {permSummary(f)}</span>
                             </span>
-                          ))
+                            )),
+                            ...(limitSummary(u)
+                              ? [
+                                  <span key="lim" className="inline-flex items-center gap-1 rounded-md border border-warn/30 bg-warn/10 px-2 py-0.5 text-xs text-warn-soft">
+                                    <Gauge className="size-3" /> {limitSummary(u)}
+                                  </span>,
+                                ]
+                              : []),
+                          ]
                         ) : (
                           <button className="text-xs text-warn-soft hover:underline" onClick={() => setFoldersOf(u)}>
                             아직 없음 · 정하기
@@ -473,13 +505,16 @@ export function AdminPage() {
                       </span>
                     </div>
                     <div className="hidden lg:block">
-                      <MemberMenu u={u} me={me} onFolders={setFoldersOf} onPassword={setPwOf} onConfirm={setConfirm} patch={patch} />
+                      <MemberMenu u={u} me={me} onFolders={setFoldersOf} onGroups={setGroupsOf} onLimits={setLimitsOf} onPassword={setPwOf} onConfirm={setConfirm} patch={patch} />
                     </div>
                   </li>
                 ))}
               </ul>
             </div>
           )}
+        </TabsContent>
+        <TabsContent value="groups" className="outline-none">
+          <GroupsPanel />
         </TabsContent>
         <TabsContent value="invites" className="outline-none">
           <InviteList />
@@ -490,6 +525,8 @@ export function AdminPage() {
       <ApproveDialog user={approve} onClose={() => setApprove(null)} />
       <FoldersDialog user={foldersOf} onClose={() => setFoldersOf(null)} />
       <PasswordDialog user={pwOf} onClose={() => setPwOf(null)} />
+      <MemberGroupsDialog user={groupsOf} onClose={() => setGroupsOf(null)} />
+      <LimitsDialog user={limitsOf} onClose={() => setLimitsOf(null)} />
       <ConfirmDialog
         open={!!confirm}
         onOpenChange={(o) => !o && setConfirm(null)}
@@ -507,6 +544,8 @@ function MemberMenu({
   u,
   me,
   onFolders,
+  onGroups,
+  onLimits,
   onPassword,
   onConfirm,
   patch,
@@ -514,6 +553,8 @@ function MemberMenu({
   u: User;
   me: User;
   onFolders: (u: User) => void;
+  onGroups: (u: User) => void;
+  onLimits: (u: User) => void;
   onPassword: (u: User) => void;
   onConfirm: (c: { title: string; description?: string; label: string; run: () => Promise<unknown> }) => void;
   patch: (u: User, body: Record<string, unknown>, msg: string) => Promise<unknown>;
@@ -529,9 +570,17 @@ function MemberMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {u.role !== 'admin' && (
-          <DropdownMenuItem onSelect={() => onFolders(u)}>
-            <FolderLock /> 폴더 권한
-          </DropdownMenuItem>
+          <>
+            <DropdownMenuItem onSelect={() => onFolders(u)}>
+              <FolderLock /> 폴더 권한
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onGroups(u)}>
+              <UsersRound /> 그룹
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onLimits(u)}>
+              <Gauge /> 용량 제한
+            </DropdownMenuItem>
+          </>
         )}
         <DropdownMenuItem onSelect={() => onPassword(u)}>
           <KeyRound /> 비밀번호 새로 정하기
