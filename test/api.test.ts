@@ -126,19 +126,19 @@ test('folders: mkdir, rename, move, trash and restore', async () => {
 
 test('members see only their folders; signup needs approval or an invite', async () => {
   const pending = new Client();
-  const s = await pending.req('POST', '/api/auth/signup', { username: 'friend1', name: '친구', password: 'friend-pass' });
+  const s = await pending.req('POST', '/api/auth/signup', { agree: true, username: 'friend1', name: '친구', password: 'friend-pass' });
   assert.equal(s.json.pending, true);
   assert.equal((await pending.req('POST', '/api/auth/login', { username: 'friend1', password: 'friend-pass' })).status, 403);
 
   const inv = await admin.req('POST', '/api/admin/invites', { days: 7, maxUses: 1, folders: ['사진'] });
   const member = new Client();
-  const s2 = await member.req('POST', '/api/auth/signup', { username: 'friend2', name: '친구2', password: 'friend-pass', inviteCode: inv.json.invite.code });
+  const s2 = await member.req('POST', '/api/auth/signup', { agree: true, username: 'friend2', name: '친구2', password: 'friend-pass', inviteCode: inv.json.invite.code });
   assert.equal(s2.status, 201);
   // An invite code still needs the admin's approval; its folders are already filled in.
   assert.equal(s2.json.pending, true);
   assert.equal((await member.req('POST', '/api/auth/login', { username: 'friend2', password: 'friend-pass' })).status, 403);
   // Invite is used up (and the code is not case-sensitive).
-  assert.equal((await new Client().req('POST', '/api/auth/signup', { username: 'friend3', name: 'x', password: 'friend-pass', inviteCode: inv.json.invite.code.toLowerCase() })).status, 400);
+  assert.equal((await new Client().req('POST', '/api/auth/signup', { agree: true, username: 'friend3', name: 'x', password: 'friend-pass', inviteCode: inv.json.invite.code.toLowerCase() })).status, 400);
   const invites = await admin.req('GET', '/api/admin/invites');
   const used = invites.json.invites.find((i: { code: string }) => i.code === inv.json.invite.code);
   assert.deepEqual(used.usedBy.map((u: { username: string }) => u.username), ['friend2']);
@@ -203,7 +203,7 @@ test('admin settings apply immediately; members cannot reach admin APIs', async 
   assert.equal(r.status, 200);
   assert.equal((await new Client().req('GET', '/api/me')).json.siteName, '테스트 NAS');
   // Signup closed without an invite; CDN off.
-  assert.equal((await new Client().req('POST', '/api/auth/signup', { username: 'late1', name: 'x', password: 'late-pass1' })).status, 403);
+  assert.equal((await new Client().req('POST', '/api/auth/signup', { agree: true, username: 'late1', name: 'x', password: 'late-pass1' })).status, 403);
   assert.equal((await fetch(`${base}/c/a.css`)).status, 404);
   await admin.req('PATCH', '/api/admin/settings', { signupOpen: true, cdnEnabled: true });
   assert.equal((await fetch(`${base}/c/a.css`)).status, 200);
@@ -256,7 +256,7 @@ test('activity log: who, what, IP and country (Cloudflare headers only trusted f
 test('invite list says who used a code, and 거부 when that signup was rejected', async () => {
   const inv = await admin.req('POST', '/api/admin/invites', { days: 1, maxUses: 2 });
   const code = inv.json.invite.code as string;
-  await new Client().req('POST', '/api/auth/signup', { username: 'late2', name: '늦은친구', password: 'late-pass2', inviteCode: code });
+  await new Client().req('POST', '/api/auth/signup', { agree: true, username: 'late2', name: '늦은친구', password: 'late-pass2', inviteCode: code });
   const late = (await admin.req('GET', '/api/admin/users')).json.users.find((u: { username: string }) => u.username === 'late2');
   assert.equal((await admin.req('DELETE', `/api/admin/users/${late.id}`)).status, 200);
   const row = (await admin.req('GET', '/api/admin/invites')).json.invites.find((i: { code: string }) => i.code === code);
@@ -295,7 +295,7 @@ test('4 wrong passwords from one IP within the window block it until an admin li
 
 test('per-folder permissions: look-only folder vs. own-files-only editing', async () => {
   const m = new Client();
-  await m.req('POST', '/api/auth/signup', { username: 'perm1', name: '권한', password: 'perm1-pass' });
+  await m.req('POST', '/api/auth/signup', { agree: true, username: 'perm1', name: '권한', password: 'perm1-pass' });
   const id = (await admin.req('GET', '/api/admin/users')).json.users.find((u: { username: string }) => u.username === 'perm1').id;
   await admin.req('PATCH', `/api/admin/users/${id}`, {
     status: 'active',
@@ -349,7 +349,7 @@ test('groups: combined permissions, hidden sub-folders, personal grant wins, inv
   const inv = (await admin.req('POST', '/api/admin/invites', { days: 1, maxUses: 1, groups: [fam.id] })).json.invite;
   assert.deepEqual(inv.groups.map((g: { name: string }) => g.name), ['가족']);
   const m = new Client();
-  await m.req('POST', '/api/auth/signup', { username: 'grp1', name: '그룹회원', password: 'grp1-pass', inviteCode: inv.code });
+  await m.req('POST', '/api/auth/signup', { agree: true, username: 'grp1', name: '그룹회원', password: 'grp1-pass', inviteCode: inv.code });
   const u = (await admin.req('GET', '/api/admin/users')).json.users.find((x: { username: string }) => x.username === 'grp1');
   assert.deepEqual(u.groups.map((g: { name: string }) => g.name), ['가족']);
   await admin.req('PATCH', `/api/admin/users/${u.id}`, { status: 'active', groups: [fam.id, fri.id] });
@@ -382,7 +382,7 @@ test('groups: combined permissions, hidden sub-folders, personal grant wins, inv
 
 test('limits: daily download amount, member upload quota, folder size cap; usage and own activity', async () => {
   const m = new Client();
-  await m.req('POST', '/api/auth/signup', { username: 'lim1', name: '제한', password: 'lim1-pass' });
+  await m.req('POST', '/api/auth/signup', { agree: true, username: 'lim1', name: '제한', password: 'lim1-pass' });
   const id = (await admin.req('GET', '/api/admin/users')).json.users.find((u: { username: string }) => u.username === 'lim1').id;
   fs.writeFileSync(path.join(files, 'CDN', 'big.bin'), Buffer.alloc(8 * 1024));
   await admin.req('PATCH', `/api/admin/users/${id}`, {
@@ -434,7 +434,7 @@ test("a deleted member's id is never given to a new member (no inherited log or 
     fetch(base + '/api/auth/signup', {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin: base, 'x-forwarded-for': '192.0.2.77' }, // its own IP (signup limit)
-      body: JSON.stringify({ username: u, name: u, password: 'reuse-pass1' }),
+      body: JSON.stringify({ agree: true, username: u, name: u, password: 'reuse-pass1' }),
     });
   await signup('reuse1');
   const first = (await admin.req('GET', '/api/admin/users')).json.users.find((x: { username: string }) => x.username === 'reuse1');
@@ -452,7 +452,7 @@ test('speed limits: member downloads and uploads are paced; per-member "no limit
   await fetch(base + '/api/auth/signup', {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin: base, 'x-forwarded-for': '192.0.2.88' },
-    body: JSON.stringify({ username: 'speed1', name: 'speed1', password: 'speed1-pass' }),
+    body: JSON.stringify({ agree: true, username: 'speed1', name: 'speed1', password: 'speed1-pass' }),
   });
   const id = (await admin.req('GET', '/api/admin/users')).json.users.find((u: { username: string }) => u.username === 'speed1').id;
   await admin.req('PATCH', `/api/admin/users/${id}`, { status: 'active', folders: [{ path: 'CDN', perms: ['list', 'open', 'download', 'upload'] }] });
@@ -478,4 +478,45 @@ test('speed limits: member downloads and uploads are paced; per-member "no limit
   assert.ok((await timed(() => get(m))) < 1000);
   assert.equal((await m.req('GET', '/api/me/usage')).json.speedDown, null);
   await admin.req('PATCH', '/api/admin/settings', { speedDownloadMBps: 0, speedUploadMBps: 0 });
+});
+
+test('terms: agree to sign up; a new version must be agreed before using the site; members can withdraw', async () => {
+  const legal = (await fetch(base + '/api/legal').then((r) => r.json())) as { terms: string; privacy: string; version: number };
+  assert.match(legal.terms, /이용약관/);
+  assert.match(legal.privacy, /개인정보 보호책임자/);
+  const v1 = legal.version;
+
+  const signup = (body: Record<string, unknown>) =>
+    fetch(base + '/api/auth/signup', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: base, 'x-forwarded-for': '192.0.2.99' },
+      body: JSON.stringify(body),
+    });
+  assert.equal((await signup({ username: 'terms1', name: 't', password: 'terms1-pass' })).status, 400); // no agreement
+  assert.equal((await signup({ username: 'terms1', name: 't', password: 'terms1-pass', agree: true })).status, 201);
+  const id = (await admin.req('GET', '/api/admin/users')).json.users.find((u: { username: string }) => u.username === 'terms1').id;
+  await admin.req('PATCH', `/api/admin/users/${id}`, { status: 'active', folders: [{ path: 'CDN', perms: ['list'] }] });
+  const m = new Client();
+  await m.req('POST', '/api/auth/login', { username: 'terms1', password: 'terms1-pass' });
+  assert.equal((await m.req('GET', '/api/fs/list?path=CDN')).status, 200);
+
+  // The admin changes the terms and asks everyone to agree again.
+  await admin.req('PATCH', '/api/admin/settings', { legalOperator: '하루', legalContact: 'help@example.com', bumpLegalVersion: true });
+  const me = (await m.req('GET', '/api/me')).json.user;
+  assert.equal(me.needsConsent, true);
+  const blocked = await m.req('GET', '/api/fs/list?path=CDN');
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.json.consent, true);
+  assert.equal((await admin.req('GET', '/api/fs/list')).status, 200); // admins aren't asked
+  assert.equal((await m.req('POST', '/api/me/consent', { version: v1 })).status, 409); // agreed to the old text
+  assert.equal((await m.req('POST', '/api/me/consent', { version: v1 + 1 })).status, 200);
+  assert.equal((await m.req('GET', '/api/fs/list?path=CDN')).status, 200);
+  assert.match((await fetch(base + '/api/legal').then((r) => r.json())).privacy, /help@example\.com/);
+
+  // Withdrawal needs the password.
+  assert.equal((await m.req('POST', '/api/me/withdraw', { password: 'nope' })).status, 400);
+  assert.equal((await m.req('POST', '/api/me/withdraw', { password: 'terms1-pass' })).status, 200);
+  assert.equal((await m.req('GET', '/api/me')).json.user, null);
+  assert.ok(!(await admin.req('GET', '/api/admin/users')).json.users.some((u: { username: string }) => u.username === 'terms1'));
+  assert.equal((await admin.req('POST', '/api/me/withdraw', { password: 'boss-password' })).status, 400); // admins can't
 });

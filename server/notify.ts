@@ -3,7 +3,7 @@ import { config } from './config.ts';
 import { getSettings, WEBHOOK_RE } from './settings.ts';
 
 export const NOTIFY_GROUPS: Record<string, string[]> = {
-  login: ['login', 'logout'],
+  login: ['login', 'logout', 'consent', 'withdraw'],
   fail: ['login-fail', 'share-unlock-fail'],
   block: ['ip-blocked'],
   signup: ['signup'],
@@ -17,7 +17,7 @@ export const NOTIFY_GROUPS: Record<string, string[]> = {
 };
 
 const LABEL: Record<string, string> = {
-  login: '로그인', 'login-fail': '로그인 실패', logout: '로그아웃', signup: '가입 신청', password: '비밀번호 변경', profile: '이름 변경',
+  login: '로그인', consent: '약관 동의', withdraw: '회원 탈퇴', 'login-fail': '로그인 실패', logout: '로그아웃', signup: '가입 신청', password: '비밀번호 변경', profile: '이름 변경',
   browse: '폴더 열기', view: '열어 보기', download: '내려받기', zip: 'zip 내려받기', search: '검색',
   upload: '올리기', 'upload-cancel': '올리기 취소', mkdir: '새 폴더', rename: '이름 바꾸기', move: '옮기기', delete: '휴지통으로', restore: '되살리기', purge: '완전히 삭제',
   share: '공유 링크 만들기', 'share-edit': '공유 링크 수정', 'share-delete': '공유 링크 끄기', 'share-view': '공유 링크로 열어 보기',

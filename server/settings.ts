@@ -36,6 +36,15 @@ const defaults = {
   speedShareMBps: 0,
   /** Also limit opening / playing (off: videos shouldn't stutter). */
   speedLimitViewing: false,
+  /** Terms / privacy policy text ('' = the built-in draft), who runs the site, and the consent version. */
+  legalTerms: '',
+  legalPrivacy: '',
+  legalOperator: '',
+  legalContact: '',
+  legalDate: '',
+  legalVersion: 1,
+  /** Members must agree (at signup, and again after a new version) before using the site. */
+  legalRequired: true,
 };
 
 export const WEBHOOK_RE = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
@@ -64,6 +73,10 @@ export function loadSettings(): Settings {
     }
   }
   current = next;
+  if (!current.legalDate) {
+    current.legalDate = new Date().toISOString().slice(0, 10);
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('legalDate', ?)").run(JSON.stringify(current.legalDate));
+  }
   apply(current);
   return current;
 }
@@ -97,6 +110,7 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
       case 'blockLan':
       case 'blockWholeSite':
       case 'speedLimitViewing':
+      case 'legalRequired':
         if (typeof v !== 'boolean') throw new Error('설정 값이 올바르지 않아요.');
         next[k] = v;
         break;
@@ -135,6 +149,26 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
         next.discordEvents = [...new Set(v as string[])];
         break;
       }
+      case 'legalTerms':
+      case 'legalPrivacy': {
+        if (typeof v !== 'string' || v.length > 50_000) throw new Error('약관이 너무 길어요.');
+        next[k] = v.replace(/\r\n?/g, '\n').trim();
+        break;
+      }
+      case 'legalOperator':
+      case 'legalContact':
+        next[k] = str(v, 100) ?? '';
+        break;
+      case 'legalVersion':
+      case 'legalDate':
+        break; // read-only: changed only by bumpLegalVersion
+      case 'bumpLegalVersion':
+        // Saving with "다시 동의 받기": members agree again at their next visit.
+        if (v === true) {
+          next.legalVersion = current.legalVersion + 1;
+          next.legalDate = new Date().toISOString().slice(0, 10);
+        }
+        break;
       case 'speedDownloadMBps':
       case 'speedUploadMBps':
       case 'speedShareMBps': {

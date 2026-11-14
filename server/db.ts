@@ -32,6 +32,8 @@ export interface User {
   upload_quota: number | null;
   speed_down: number | null;
   speed_up: number | null;
+  terms_version: number | null;
+  terms_agreed_at: number | null;
 }
 
 export interface Invite {
@@ -158,6 +160,9 @@ addColumn('users', 'upload_quota', 'INTEGER');
 // Speed per member in bytes/s: NULL = site default, 0 = no limit.
 addColumn('users', 'speed_down', 'INTEGER');
 addColumn('users', 'speed_up', 'INTEGER');
+// Which version of the terms/privacy policy the member agreed to, and when.
+addColumn('users', 'terms_version', 'INTEGER');
+addColumn('users', 'terms_agreed_at', 'INTEGER');
 // Per-folder permissions (older rows get the old behaviour: look + download).
 addColumn('user_folders', 'perms', `TEXT NOT NULL DEFAULT '${JSON.stringify(['list', 'open', 'download', 'zip'])}'`);
 addColumn('user_folders', 'own_only', 'INTEGER NOT NULL DEFAULT 0');

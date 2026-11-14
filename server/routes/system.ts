@@ -15,6 +15,7 @@ import { purgeStaleUploads } from './upload.ts';
 import { audit } from '../audit.ts';
 import { listBlocks, unblock } from '../blocks.ts';
 import { sendTest } from '../notify.ts';
+import { DEFAULT_PRIVACY, DEFAULT_TERMS } from '../legal.ts';
 
 const startedAt = Date.now();
 const version = (JSON.parse(fs.readFileSync(path.join(appRoot, 'package.json'), 'utf8')) as { version: string }).version;
@@ -119,7 +120,7 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.get('/api/admin/settings', async () => ({ settings: getSettings() }));
+  app.get('/api/admin/settings', async () => ({ settings: getSettings(), defaults: { legalTerms: DEFAULT_TERMS, legalPrivacy: DEFAULT_PRIVACY } }));
 
   app.get('/api/admin/blocks', async () => ({ blocks: listBlocks() }));
 
@@ -140,7 +141,8 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
       const before = getSettings();
       const after = updateSettings(req.body ?? {});
       const changed = (Object.keys(after) as (keyof typeof after)[]).filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]));
-      const show = (k: string, v: unknown) => (k === 'discordWebhook' ? (v ? '(설정됨)' : '(없음)') : Array.isArray(v) ? v.join(',') : String(v));
+      const show = (k: string, v: unknown) =>
+        k === 'discordWebhook' ? (v ? '(설정됨)' : '(없음)') : k === 'legalTerms' || k === 'legalPrivacy' ? '(수정됨)' : Array.isArray(v) ? v.join(',') : typeof v === 'object' && v ? JSON.stringify(v) : String(v);
       if (changed.length) audit(req, 'settings', { detail: changed.map((k) => `${k}: ${show(k, before[k])} → ${show(k, after[k])}`).join(' · ').replace(/\n/g, ' ') });
       return { settings: after };
     } catch (err) {

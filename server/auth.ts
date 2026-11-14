@@ -5,6 +5,7 @@ import { db, DEFAULT_PERMS, nextUserId, PERMS, type Grant, type Perm, type User 
 import { sha256 } from './util.ts';
 import { clientInfo, userAgent } from './audit.ts';
 import { bumpGrants, effectiveGrants, groups } from './groups.ts';
+import { getSettings } from './settings.ts';
 
 const SESSION_COOKIE = 'alpha_session';
 const REMEMBER_MS = 30 * 24 * 60 * 60 * 1000; // "로그인 상태 유지"
@@ -143,8 +144,19 @@ export function currentUser(req: FastifyRequest): User | null {
   return user;
 }
 
+/** A member who hasn't agreed to the current terms yet (admins run the site, so they're exempt). */
+export function needsConsent(u: User): boolean {
+  const s = getSettings();
+  return u.role !== 'admin' && s.legalRequired && (u.terms_version ?? 0) < s.legalVersion;
+}
+
 export async function requireUser(req: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> {
-  if (!currentUser(req)) return reply.code(401).send({ error: '로그인이 필요해요.' });
+  const u = currentUser(req);
+  if (!u) return reply.code(401).send({ error: '로그인이 필요해요.' });
+  // Until they agree, a member can only read the terms, agree, withdraw or log out.
+  if (needsConsent(u) && !/^\/api\/me\/(consent|withdraw)\b/.test(req.url)) {
+    return reply.code(403).send({ error: '이용약관과 개인정보 처리방침에 동의해야 이용할 수 있어요.', consent: true });
+  }
   return undefined;
 }
 
@@ -212,5 +224,8 @@ export function publicUser(u: User) {
     uploadQuota: u.upload_quota ?? null,
     speedDown: u.speed_down ?? null,
     speedUp: u.speed_up ?? null,
+    needsConsent: needsConsent(u),
+    termsAgreedAt: u.terms_agreed_at ?? null,
+    termsVersion: u.terms_version ?? null,
   };
 }
