@@ -47,7 +47,7 @@ export function SharesPage() {
         <Skeleton className="h-64 rounded-2xl" />
       ) : !data?.shares.length ? (
         <div className="glass rounded-2xl">
-          <EmptyState icon={<Link2 />} title="만든 공유 링크가 없어요">
+          <EmptyState icon={<Link2 />} title="만든 공유 링크가 없어요.">
             파일이나 폴더 메뉴에서 ‘공유 링크 만들기’를 눌러 보세요.
           </EmptyState>
         </div>
@@ -108,7 +108,7 @@ export function TrashPage() {
   });
   return (
     <Page>
-      <PageHead title="휴지통" sub={`지운 파일은 ${data?.days ?? 30}일 뒤에 완전히 사라져요`}>
+      <PageHead title="휴지통" sub={`지운 파일은 ${data?.days ?? 30}일 뒤에 완전히 사라져요.`}>
         {!!data?.items.length && (
           <Button variant="danger-ghost" onClick={() => setConfirm('all')}>
             <Trash2 /> 휴지통 비우기
@@ -119,7 +119,7 @@ export function TrashPage() {
         <Skeleton className="h-64 rounded-2xl" />
       ) : !data?.items.length ? (
         <div className="glass rounded-2xl">
-          <EmptyState icon={<Trash2 />} title="휴지통이 비어 있어요" />
+          <EmptyState icon={<Trash2 />} title="휴지통이 비어 있어요." />
         </div>
       ) : (
         <ul className="glass divide-y divide-border/60 overflow-hidden rounded-2xl">
@@ -219,7 +219,7 @@ export function MePage() {
             <div className="grid gap-2">
               <span className="text-[13px] font-medium text-text-2">볼 수 있는 폴더</span>
               <div className="flex flex-wrap gap-1.5">
-                {user.folders?.length ? user.folders.map((f) => <Badge key={f}>{f}</Badge>) : <span className="text-sm text-muted-foreground">아직 없어요</span>}
+                {user.folders?.length ? user.folders.map((f) => <Badge key={f}>{f}</Badge>) : <span className="text-sm text-muted-foreground">아직 없어요.</span>}
               </div>
             </div>
           )}

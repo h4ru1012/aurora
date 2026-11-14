@@ -466,7 +466,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
         <div className="anim-fade pointer-events-none fixed inset-0 z-40 grid place-items-center bg-[rgba(7,8,13,0.7)] backdrop-blur-sm">
           <div className="grid place-items-center gap-4 rounded-3xl border-2 border-dashed border-primary/60 bg-selected px-16 py-14 text-center">
             <UploadCloud className="size-12 text-link" />
-            <div className="text-lg font-semibold">여기에 놓으면 올라가요</div>
+            <div className="text-lg font-semibold">여기에 놓으면 올라가요.</div>
             <div className="text-sm text-muted-foreground">/{dir}</div>
           </div>
         </div>
@@ -580,7 +580,7 @@ export function FilesPage() {
       dir={rel}
       canWrite={!!data?.canWrite}
       empty={
-        <EmptyState icon={<FolderOpen />} title={rel ? '빈 폴더예요' : '아직 볼 수 있는 폴더가 없어요'}>
+        <EmptyState icon={<FolderOpen />} title={rel ? '빈 폴더예요.' : '아직 볼 수 있는 폴더가 없어요.'}>
           {data?.canWrite ? '파일을 끌어다 놓거나 업로드 버튼을 눌러 올려 보세요.' : rel ? undefined : '관리자가 폴더를 열어 주면 여기에 보여요.'}
         </EmptyState>
       }
@@ -601,12 +601,12 @@ export function SearchPage() {
     <FileBrowser
       key={q}
       title={`“${q}” 검색 결과`}
-      crumbs={<p className="text-[13px] text-muted-foreground">{data ? `${data.entries.length}개 찾았어요` : '찾는 중…'}</p>}
+      crumbs={<p className="text-[13px] text-muted-foreground">{data ? `${data.entries.length}개 찾았어요.` : '찾는 중…'}</p>}
       entries={data?.entries}
       loading={isLoading}
       showLocation
       canWrite={user.role === 'admin'}
-      empty={<EmptyState icon={<SearchX />} title="찾는 파일이 없어요">다른 낱말로 찾아보세요.</EmptyState>}
+      empty={<EmptyState icon={<SearchX />} title="찾는 파일이 없어요.">다른 낱말로 찾아보세요.</EmptyState>}
     />
   );
 }
@@ -624,7 +624,7 @@ export function RecentPage() {
       loading={isLoading}
       showLocation
       canWrite={user.role === 'admin'}
-      empty={<EmptyState icon={<Clock />} title="최근 파일이 없어요" />}
+      empty={<EmptyState icon={<Clock />} title="최근 파일이 없어요." />}
     />
   );
 }

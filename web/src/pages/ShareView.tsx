@@ -48,7 +48,7 @@ function Unlock({ id, onDone }: { id: string; onDone: () => void }) {
         <span className="grid size-12 place-items-center rounded-2xl bg-warn/15 text-warn-soft">
           <Lock className="size-5" />
         </span>
-        <div className="font-semibold">비밀번호가 걸린 링크예요</div>
+        <div className="font-semibold">비밀번호가 걸린 링크예요.</div>
       </div>
       <Input type="password" placeholder="비밀번호" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus />
       {error && <p className="text-[13px] text-danger-soft">{error}</p>}
@@ -100,7 +100,7 @@ export function ShareViewPage() {
   else if (info.error || !s)
     body = (
       <div className="glass rounded-2xl">
-        <EmptyState icon={<Link2Off />} title={info.error instanceof ApiError ? info.error.message : '링크를 열 수 없어요'}>
+        <EmptyState icon={<Link2Off />} title={info.error instanceof ApiError ? info.error.message : '링크를 열 수 없어요.'}>
           링크를 보낸 사람에게 다시 받아 보세요.
         </EmptyState>
       </div>
@@ -127,7 +127,7 @@ export function ShareViewPage() {
               </nav>
             )}
             <h1 className="mt-1 truncate text-2xl font-bold tracking-tight">{sub ? crumbs[crumbs.length - 1] : s.name}</h1>
-            <p className="mt-1 text-xs text-muted-foreground">{s.expiresAt ? `${formatDate(s.expiresAt)}까지 열려 있어요` : '공유된 링크'}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{s.expiresAt ? `${formatDate(s.expiresAt)}까지 열려 있어요.` : '공유된 링크'}</p>
           </div>
           <Button variant="primary" asChild>
             <a href={s.isDir ? `/api/s/${id}/zip` : src.file('', true)}>
@@ -139,7 +139,7 @@ export function ShareViewPage() {
           <div className="grid h-40 place-items-center"><Spinner /></div>
         ) : !sorted.length ? (
           <div className="glass rounded-2xl">
-            <EmptyState icon={<FolderOpen />} title="빈 폴더예요" />
+            <EmptyState icon={<FolderOpen />} title="빈 폴더예요." />
           </div>
         ) : (
           <ul className="glass divide-y divide-border/60 overflow-hidden rounded-2xl">

@@ -116,7 +116,7 @@ function SignupForm({ onDone, inviteOnly }: { onDone: () => void; inviteOnly?: b
     return (
       <div className="grid h-full content-center justify-items-center gap-4 text-center">
         <CheckCircle2 className="size-12 text-ok" />
-        <div className="text-lg font-bold">가입 신청을 보냈어요</div>
+        <div className="text-lg font-bold">가입 신청을 보냈어요.</div>
         <p className="max-w-[300px] text-sm leading-relaxed text-muted-foreground">관리자가 승인하면 알림 없이 바로 로그인돼요. 조금 뒤에 다시 들어와 주세요.</p>
         <Button variant="glass" onClick={onDone}>
           로그인 화면으로
@@ -160,7 +160,7 @@ function SignupForm({ onDone, inviteOnly }: { onDone: () => void; inviteOnly?: b
         <Label htmlFor="su-invite" className="flex items-center gap-1.5">
           <Ticket className="size-3.5" /> 초대 코드 <span className="text-muted-foreground">{inviteOnly ? '(필수)' : '(선택)'}</span>
         </Label>
-        <Input id="su-invite" placeholder={inviteOnly ? '관리자에게 받은 코드' : '있으면 승인 없이 바로 들어가요'} autoCapitalize="characters" value={f.inviteCode} onChange={set('inviteCode')} className="h-11 rounded-[11px] border-dashed font-mono uppercase tracking-wider placeholder:font-sans placeholder:normal-case placeholder:tracking-normal" />
+        <Input id="su-invite" placeholder={inviteOnly ? '관리자에게 받은 코드' : '있으면 승인 없이 바로 들어가요.'} autoCapitalize="characters" value={f.inviteCode} onChange={set('inviteCode')} className="h-11 rounded-[11px] border-dashed font-mono uppercase tracking-wider placeholder:font-sans placeholder:normal-case placeholder:tracking-normal" />
       </div>
       <Button type="submit" variant="primary" size="lg" className="mt-1" disabled={signup.isPending}>
         가입 신청
