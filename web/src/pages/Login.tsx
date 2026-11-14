@@ -158,18 +158,43 @@ export function LoginPage() {
   const [tab, setTab] = useState('login');
   const { data } = useMe();
   const host = window.location.host;
+  const secure = window.location.protocol === 'https:';
   return (
-    <div className="grid min-h-dvh place-items-center px-4 py-10">
-      <div className="w-full max-w-[420px]">
-        <div className="mb-8 grid justify-items-center gap-4 text-center">
-          <Logo name={data?.siteName} className="[&>span:first-child]:size-12 [&>span:first-child]:rounded-2xl [&>span:last-child]:text-2xl" />
-          <p className="text-[15px] text-muted-foreground">내 NAS, 어디서든.</p>
-        </div>
-        <div className="glass-strong rounded-3xl p-6 shadow-float sm:p-7">
+    <div className="flex min-h-dvh flex-col items-center justify-center px-4 py-8 sm:py-10">
+      <div className="glass-strong grid w-full max-w-[420px] overflow-hidden rounded-3xl shadow-float md:max-w-[920px] md:grid-cols-[1fr_440px]">
+        {/* Left: title (like DSM) */}
+        <section className="relative flex flex-col gap-6 overflow-hidden border-b border-border p-6 sm:p-8 md:min-h-[600px] md:border-b-0 md:border-r md:p-10">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 opacity-90"
+            style={{
+              background:
+                'radial-gradient(420px 320px at 0% 0%, rgba(124,108,255,0.32), transparent 70%), radial-gradient(380px 300px at 100% 100%, rgba(34,211,238,0.18), transparent 70%)',
+            }}
+          />
+          <Logo name={data?.siteName} className="relative [&>span:first-child]:size-11 [&>span:first-child]:rounded-[13px] [&>span:last-child]:text-xl" />
+          <div className="relative md:mt-auto">
+            <h1 className="text-[26px] font-bold leading-tight tracking-tight md:text-[40px]">
+              내 NAS,
+              <br className="hidden md:block" /> 어디서든.
+            </h1>
+            <p className="mt-3 hidden max-w-[320px] text-[15px] leading-relaxed text-muted-foreground md:block">
+              사진, 영상, 문서를 어디서든 보고 내려받으세요. 관리자가 승인한 사람만 들어올 수 있어요.
+            </p>
+          </div>
+          <p className="relative hidden items-center gap-1.5 text-xs text-muted-foreground md:flex">
+            {secure && <ShieldCheck className="size-3.5 text-ok" />}
+            {host}
+            {secure && ' · 안전하게 연결됨'}
+          </p>
+        </section>
+
+        {/* Right: login / sign up */}
+        <section className="p-6 sm:p-8 md:flex md:flex-col md:justify-center md:p-10">
           <Tabs value={tab} onValueChange={setTab}>
             <TabsList className="mb-6">
               <TabsTrigger value="login">로그인</TabsTrigger>
-              <TabsTrigger value="signup">가입</TabsTrigger>
+              <TabsTrigger value="signup">회원가입</TabsTrigger>
             </TabsList>
             <TabsContent value="login" className="outline-none">
               <LoginForm />
@@ -178,13 +203,13 @@ export function LoginPage() {
               <SignupForm onDone={() => setTab('login')} />
             </TabsContent>
           </Tabs>
-        </div>
-        <p className="mt-6 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-          {window.location.protocol === 'https:' && <ShieldCheck className="size-3.5 text-ok" />}
-          {host}
-          {window.location.protocol === 'https:' && ' · 안전하게 연결됨'}
-        </p>
+        </section>
       </div>
+      <p className="mt-6 flex items-center justify-center gap-1.5 text-xs text-muted-foreground md:hidden">
+        {secure && <ShieldCheck className="size-3.5 text-ok" />}
+        {host}
+        {secure && ' · 안전하게 연결됨'}
+      </p>
     </div>
   );
 }
