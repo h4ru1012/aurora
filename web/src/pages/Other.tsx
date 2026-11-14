@@ -1,0 +1,252 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { Copy, Link2, Lock, LogOut, RotateCcw, Trash2, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
+import { Avatar } from '@/components/AppShell';
+import { FileIcon } from '@/components/FileIcon';
+import { ConfirmDialog, copyText, errorMessage } from '@/components/dialogs';
+import { Button } from '@/components/ui/button';
+import { Input, Label } from '@/components/ui/input';
+import { Badge, EmptyState, Skeleton } from '@/components/ui/misc';
+import { api, type Share, type TrashItem, type User } from '@/lib/api';
+import { queryClient, refreshFiles, useUser, type MeResponse } from '@/lib/query';
+import { formatBytes, formatDate, relativeTime } from '@/lib/utils';
+
+function PageHead({ title, sub, children }: { title: string; sub: string; children?: React.ReactNode }) {
+  useEffect(() => {
+    document.title = `${title} · Alpha`;
+  }, [title]);
+  return (
+    <section className="mb-6 flex flex-wrap items-end gap-4">
+      <div className="min-w-0 flex-1">
+        <p className="text-[13px] text-muted-foreground">{sub}</p>
+        <h1 className="mt-1 text-[26px] font-bold tracking-tight sm:text-[28px]">{title}</h1>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+const Page = ({ children }: { children: React.ReactNode }) => <div className="mx-auto w-full max-w-[1080px] px-4 py-6 sm:px-6 lg:px-8">{children}</div>;
+
+export function SharesPage() {
+  const { data, isLoading } = useQuery({ queryKey: ['shares'], queryFn: () => api.get<{ shares: Share[] }>('/api/shares') });
+  const del = useMutation({
+    mutationFn: (id: string) => api.del(`/api/shares/${id}`),
+    onSuccess: () => {
+      toast.success('링크를 껐어요.');
+      void queryClient.invalidateQueries({ queryKey: ['shares'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-stats'] });
+    },
+  });
+  return (
+    <Page>
+      <PageHead title="공유 링크" sub="로그인 없이 볼 수 있게 내보낸 파일과 폴더" />
+      {isLoading ? (
+        <Skeleton className="h-64 rounded-2xl" />
+      ) : !data?.shares.length ? (
+        <div className="glass rounded-2xl">
+          <EmptyState icon={<Link2 />} title="만든 공유 링크가 없어요">
+            파일이나 폴더 메뉴에서 ‘공유 링크 만들기’를 눌러 보세요.
+          </EmptyState>
+        </div>
+      ) : (
+        <ul className="glass divide-y divide-border/60 overflow-hidden rounded-2xl">
+          {data.shares.map((s) => {
+            const expired = !!s.expiresAt && s.expiresAt < Date.now();
+            return (
+              <li key={s.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                <FileIcon kind={s.kind} name={s.name} />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-semibold">{s.name}</div>
+                  <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                    <span className="truncate">/{s.path}</span>
+                    <span>· {expired ? '만료됨' : s.expiresAt ? `${formatDate(s.expiresAt)}까지` : '기한 없음'}</span>
+                    <span>· 다운로드 {s.downloads}번</span>
+                  </div>
+                </div>
+                {s.hasPassword && (
+                  <Badge tone="warn">
+                    <Lock className="size-3" /> 비밀번호
+                  </Badge>
+                )}
+                {expired && <Badge>만료</Badge>}
+                <div className="flex gap-1">
+                  <Button variant="ghost" size="icon-sm" onClick={() => void copyText(s.url)} disabled={expired}>
+                    <Copy />
+                    <span className="sr-only">링크 복사</span>
+                  </Button>
+                  <Button variant="ghost" size="icon-sm" onClick={() => del.mutate(s.id)}>
+                    <X />
+                    <span className="sr-only">링크 끄기</span>
+                  </Button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Page>
+  );
+}
+
+export function TrashPage() {
+  const { data, isLoading } = useQuery({ queryKey: ['trash'], queryFn: () => api.get<{ items: TrashItem[]; days: number }>('/api/trash') });
+  const [confirm, setConfirm] = useState<string[] | 'all' | null>(null);
+  const reload = () => {
+    void queryClient.invalidateQueries({ queryKey: ['trash'] });
+    refreshFiles();
+  };
+  const restore = useMutation({
+    mutationFn: (ids: string[]) => api.post<{ paths: string[] }>('/api/trash/restore', { ids }),
+    onSuccess: (r) => {
+      toast.success(r.paths.length === 1 ? `/${r.paths[0]} 으로 되살렸어요.` : `${r.paths.length}개를 되살렸어요.`);
+      reload();
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <Page>
+      <PageHead title="휴지통" sub={`지운 파일은 ${data?.days ?? 30}일 뒤에 완전히 사라져요`}>
+        {!!data?.items.length && (
+          <Button variant="danger-ghost" onClick={() => setConfirm('all')}>
+            <Trash2 /> 휴지통 비우기
+          </Button>
+        )}
+      </PageHead>
+      {isLoading ? (
+        <Skeleton className="h-64 rounded-2xl" />
+      ) : !data?.items.length ? (
+        <div className="glass rounded-2xl">
+          <EmptyState icon={<Trash2 />} title="휴지통이 비어 있어요" />
+        </div>
+      ) : (
+        <ul className="glass divide-y divide-border/60 overflow-hidden rounded-2xl">
+          {data.items.map((t) => (
+            <li key={t.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+              <FileIcon kind={t.kind} name={t.name} />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-semibold">{t.name}</div>
+                <div className="truncate text-xs text-muted-foreground">
+                  /{t.originalPath} · {formatBytes(t.size)} · {relativeTime(t.deletedAt)} 지움 · {formatDate(t.expiresAt)} 삭제 예정
+                </div>
+              </div>
+              <div className="flex gap-1">
+                <Button variant="ghost" size="sm" onClick={() => restore.mutate([t.id])}>
+                  <RotateCcw /> 되살리기
+                </Button>
+                <Button variant="ghost" size="icon-sm" onClick={() => setConfirm([t.id])}>
+                  <X />
+                  <span className="sr-only">완전히 지우기</span>
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <ConfirmDialog
+        open={!!confirm}
+        onOpenChange={(o) => !o && setConfirm(null)}
+        title={confirm === 'all' ? '휴지통을 비울까요?' : '완전히 지울까요?'}
+        description="되살릴 수 없어요."
+        confirmLabel="완전히 지우기"
+        danger
+        onConfirm={async () => {
+          await api.post('/api/trash/purge', confirm === 'all' ? { all: true } : { ids: confirm });
+          toast.success('완전히 지웠어요.');
+          reload();
+        }}
+      />
+    </Page>
+  );
+}
+
+export function MePage() {
+  const user = useUser();
+  const navigate = useNavigate();
+  const [name, setName] = useState(user.name);
+  const [pw, setPw] = useState({ current: '', next: '', confirm: '' });
+  const saveName = useMutation({
+    mutationFn: () => api.post<{ user: User }>('/api/me/profile', { name }),
+    onSuccess: (r) => {
+      queryClient.setQueryData<MeResponse>(['me'], (old) => ({ siteName: old?.siteName ?? 'Alpha', user: r.user }));
+      toast.success('이름을 바꿨어요.');
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const savePw = useMutation({
+    mutationFn: () => api.post('/api/me/password', { current: pw.current, next: pw.next }),
+    onSuccess: () => {
+      setPw({ current: '', next: '', confirm: '' });
+      toast.success('비밀번호를 바꿨어요. 다른 기기는 로그아웃됐어요.');
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const logout = async () => {
+    await api.post('/api/auth/logout').catch(() => {});
+    queryClient.clear();
+    navigate('/login');
+  };
+  return (
+    <Page>
+      <PageHead title="내 정보" sub={`@${user.username} · ${user.role === 'admin' ? '관리자' : '회원'}`} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section className="glass grid content-start gap-4 rounded-2xl p-5">
+          <div className="flex items-center gap-3">
+            <Avatar name={user.name} className="size-12 text-lg" />
+            <div>
+              <div className="font-semibold">{user.name}</div>
+              <div className="text-xs text-muted-foreground">{formatDate(user.createdAt)} 가입</div>
+            </div>
+          </div>
+          <form
+            className="grid gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              saveName.mutate();
+            }}
+          >
+            <Label htmlFor="me-name">이름</Label>
+            <div className="flex gap-2">
+              <Input id="me-name" value={name} onChange={(e) => setName(e.target.value)} className="h-11" />
+              <Button type="submit" variant="glass" disabled={saveName.isPending || !name.trim() || name === user.name}>
+                저장
+              </Button>
+            </div>
+          </form>
+          {user.role !== 'admin' && (
+            <div className="grid gap-2">
+              <span className="text-[13px] font-medium text-text-2">볼 수 있는 폴더</span>
+              <div className="flex flex-wrap gap-1.5">
+                {user.folders?.length ? user.folders.map((f) => <Badge key={f}>{f}</Badge>) : <span className="text-sm text-muted-foreground">아직 없어요</span>}
+              </div>
+            </div>
+          )}
+          <Button variant="danger-ghost" className="mt-2 justify-self-start" onClick={() => void logout()}>
+            <LogOut /> 로그아웃
+          </Button>
+        </section>
+        <section className="glass rounded-2xl p-5">
+          <h2 className="mb-4 font-semibold">비밀번호 바꾸기</h2>
+          <form
+            className="grid gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (pw.next.length < 8) return toast.error('새 비밀번호는 8자 이상이어야 해요.');
+              if (pw.next !== pw.confirm) return toast.error('새 비밀번호가 서로 달라요.');
+              savePw.mutate();
+            }}
+          >
+            <Input type="password" placeholder="지금 비밀번호" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} className="h-11" />
+            <Input type="password" placeholder="새 비밀번호 (8자 이상)" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} className="h-11" />
+            <Input type="password" placeholder="새 비밀번호 확인" autoComplete="new-password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} className="h-11" />
+            <Button type="submit" variant="primary" disabled={savePw.isPending || !pw.current}>
+              바꾸기
+            </Button>
+          </form>
+        </section>
+      </div>
+    </Page>
+  );
+}
