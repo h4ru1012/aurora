@@ -24,10 +24,9 @@ import {
   XCircle,
   Globe,
   Upload,
-  Ticket,
 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Avatar } from '@/components/AppShell';
 import { ConfirmDialog, errorMessage } from '@/components/dialogs';
@@ -39,6 +38,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api } from '@/lib/api';
 import { queryClient, useMe, usePageTitle, useUser } from '@/lib/query';
+import { MembersPanel } from '@/pages/Admin';
 import { cn, formatBytes, formatDate, relativeTime } from '@/lib/utils';
 import { ActivityLog } from '@/components/ActivityLog';
 import { countryName, describeUA, isLanIp } from '@/lib/ua';
@@ -236,7 +236,7 @@ function Overview() {
   return (
     <div className="grid gap-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Metric to="/admin" icon={<Users />} label="활성 회원" value={s.counts.users} sub={s.counts.pending ? `대기 ${s.counts.pending}` : undefined} tone="bg-primary/15 text-link" />
+        <Metric to="/manage?tab=members" icon={<Users />} label="활성 회원" value={s.counts.users} sub={s.counts.pending ? `대기 ${s.counts.pending}` : undefined} tone="bg-primary/15 text-link" />
         <Metric icon={<Laptop />} label="로그인된 기기" value={s.counts.sessions} tone="bg-accent-2/15 text-accent-2" />
         <Metric to="/shares" icon={<Link2 />} label="활성 공유 링크" value={s.counts.shares} tone="bg-ok/15 text-ok-soft" />
         <Metric to="/trash" icon={<Trash2 />} label="휴지통" value={s.counts.trash} sub={formatBytes(s.counts.trashBytes)} tone="bg-danger/15 text-danger-soft" />
@@ -827,26 +827,27 @@ function Sessions() {
   );
 }
 
+const TABS = ['overview', 'members', 'settings', 'sessions', 'activity'];
+
 export function ManagePage() {
   usePageTitle('관리');
+  // The open tab lives in the address (?tab=members) so links and the back button work.
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.includes(params.get('tab') ?? '') ? params.get('tab')! : 'overview';
+  const { data: stats } = useQuery({ queryKey: ['admin-stats'], queryFn: () => api.get<{ pending: number }>('/api/admin/stats'), refetchInterval: 30_000 });
   return (
     <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8">
-      <section className="mb-6 flex flex-wrap items-end gap-4">
-        <div className="min-w-0 flex-1">
-          <p className="text-[13px] text-muted-foreground">서버 상태, 설정, 로그인된 기기, 활동 기록</p>
-          <h1 className="mt-1 text-[26px] font-bold tracking-tight sm:text-[28px]">관리</h1>
-        </div>
-        <Button variant="glass" asChild>
-          <Link to="/admin">
-            <Ticket /> 회원·초대 코드
-          </Link>
-        </Button>
+      <section className="mb-6">
+        <p className="text-[13px] text-muted-foreground">서버 상태, 회원, 설정, 로그인된 기기, 활동 기록</p>
+        <h1 className="mt-1 text-[26px] font-bold tracking-tight sm:text-[28px]">관리</h1>
       </section>
-      <Tabs defaultValue={new URLSearchParams(window.location.search).get('tab') ?? 'overview'}>
-        <TabsList className="mb-4 inline-grid w-full max-w-[560px]">
-          <TabsTrigger value="overview">
+      <Tabs value={tab} onValueChange={(v) => setParams(v === 'overview' ? {} : { tab: v }, { replace: true })}>
+        <TabsList className="mb-4 inline-grid w-full max-w-[680px]">
+          <TabsTrigger value="overview">개요</TabsTrigger>
+          <TabsTrigger value="members">
             <span className="inline-flex items-center gap-1.5">
-              <Gauge className="size-4" /> 개요
+              회원
+              {!!stats?.pending && <span className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-warn px-1 text-[11px] font-bold text-[#2a1a00]">{stats.pending}</span>}
             </span>
           </TabsTrigger>
           <TabsTrigger value="settings">설정</TabsTrigger>
@@ -855,6 +856,9 @@ export function ManagePage() {
         </TabsList>
         <TabsContent value="overview" className="outline-none">
           <Overview />
+        </TabsContent>
+        <TabsContent value="members" className="outline-none">
+          <MembersPanel />
         </TabsContent>
         <TabsContent value="settings" className="outline-none">
           <SettingsForm />
