@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { db, type User } from './db.ts';
 import { absPath, dirSize, PathError } from './files.ts';
 import { getSettings } from './settings.ts';
+import { speedFor } from './throttle.ts';
 
 const GB = 1024 ** 3;
 
@@ -95,5 +96,7 @@ export function usageOf(user: User) {
     downloadLimit: user.role === 'admin' ? null : user.download_daily ?? null,
     uploaded: uploadedBy(user.id),
     uploadQuota: user.role === 'admin' ? null : user.upload_quota ?? null,
+    speedDown: speedFor(user, 'down'),
+    speedUp: speedFor(user, 'up'),
   };
 }

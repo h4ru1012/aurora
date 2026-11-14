@@ -33,6 +33,7 @@ import { contentDisposition, fail, fsErrorMessage, randomId } from '../util.ts';
 import { cdnLink } from './cdn.ts';
 import { audit, auditBrowse } from '../audit.ts';
 import { assertDownloadAllowed, forgetFolderSizes } from '../limits.ts';
+import { limitViewing, memberThrottle } from '../throttle.ts';
 
 /** Turns PathError / fs errors into a JSON reply; rethrows anything else. */
 export function handleFsError(reply: FastifyReply, err: unknown): FastifyReply {
@@ -191,6 +192,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       if (download && !String(req.headers.range ?? '').match(/^bytes=[1-9]/)) assertDownloadAllowed(u, fs.statSync(absPath(rel)).size);
       return sendFile(req, reply, absPath(rel), {
         download,
+        throttle: download || limitViewing() ? memberThrottle(u, 'down') : null,
         // Opening (preview/play) and downloading are both logged, once per start (not per video seek).
         onDownload: (bytes) => audit(req, download ? 'download' : 'view', { path: rel, bytes: download ? bytes : 0 }),
       });
@@ -267,7 +269,9 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
     zipTokens.delete(req.params.token);
     try {
       const items = t.paths.map((rel) => ({ abs: absPath(rel), name: rel.split('/').pop()! }));
-      const stream = makeZip(items);
+      const zipped = makeZip(items);
+      const limit = memberThrottle(u, 'down');
+      const stream = limit ? zipped.pipe(limit) : zipped;
       audit(req, 'zip', { bytes: t.bytes, path: t.paths.length === 1 ? t.paths[0] : '', detail: `${t.name} · ${t.paths.length}개: ${t.paths.slice(0, 10).join(', ')}${t.paths.length > 10 ? ' …' : ''}` });
       reply.header('content-disposition', contentDisposition('attachment', t.name));
       reply.header('cache-control', 'no-store');

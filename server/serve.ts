@@ -34,6 +34,8 @@ interface SendOptions {
   /** Public CDN files: shared cache + any site may load them. */
   publicCache?: boolean;
   cors?: boolean;
+  /** Speed limit for this response (see throttle.ts). */
+  throttle?: import('node:stream').Transform | null;
 }
 
 function parseRange(header: string, size: number): { start: number; end: number } | null | 'invalid' {
@@ -94,9 +96,11 @@ export function sendFile(req: FastifyRequest, reply: FastifyReply, abs: string, 
     reply.code(206);
     reply.header('content-range', `bytes ${range.start}-${range.end}/${st.size}`);
     reply.header('content-length', range.end - range.start + 1);
-    return reply.send(fs.createReadStream(abs, { start: range.start, end: range.end, highWaterMark: 1024 * 1024 }));
+    const part = fs.createReadStream(abs, { start: range.start, end: range.end, highWaterMark: 1024 * 1024 });
+    return reply.send(opts.throttle ? part.pipe(opts.throttle) : part);
   }
   opts.onDownload?.(st.size);
   reply.header('content-length', st.size);
-  return reply.send(fs.createReadStream(abs, { highWaterMark: 1024 * 1024 }));
+  const whole = fs.createReadStream(abs, { highWaterMark: 1024 * 1024 });
+  return reply.send(opts.throttle ? whole.pipe(opts.throttle) : whole);
 }

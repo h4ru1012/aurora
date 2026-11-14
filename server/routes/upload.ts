@@ -11,6 +11,7 @@ import { fail, randomId } from '../util.ts';
 import { handleFsError, invalidateUsage } from './fs.ts';
 import { audit } from '../audit.ts';
 import { assertUploadAllowed, forgetFolderSizes } from '../limits.ts';
+import { memberThrottle } from '../throttle.ts';
 
 const WRITE_BUFFER = 1024 * 1024;
 const UPLOADS = internalPath('uploads');
@@ -243,7 +244,10 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
     });
     writing.add(key);
     try {
-      await pipeline(req.body as Readable, guard, fs.createWriteStream(dataPath(s.id), { flags: 'r+', start: offset, highWaterMark: WRITE_BUFFER }));
+      const sink = fs.createWriteStream(dataPath(s.id), { flags: 'r+', start: offset, highWaterMark: WRITE_BUFFER });
+      // Reading slower makes the browser send slower (TCP backpressure); all chunks share one limit.
+      const limit = memberThrottle(currentUser(req)!, 'up');
+      await (limit ? pipeline(req.body as Readable, limit, guard, sink) : pipeline(req.body as Readable, guard, sink));
     } catch (err) {
       req.log.warn({ err: (err as Error).message }, `업로드 조각 중단: ${s.id} #${index}`);
     } finally {
