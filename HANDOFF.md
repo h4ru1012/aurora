@@ -6,7 +6,7 @@
 ## 1. 프로젝트 한 줄
 웹 NAS + CDN. 이름은 **aurora (전부 소문자)**. 예전 이름 alpha → 지금 바꾸는 중.
 - 코드: `E:\claude\alpha` (폴더 이름은 아직 alpha, **`E:\claude\aurora` 로 바꿀 예정**)
-- GitHub: `h4ru1012/alpha` (비공개, **`aurora` 로 바꿀 예정**). main 에 push 하면 GitHub Actions 가 타입 검사·테스트·Docker 이미지(`ghcr.io/h4ru1012/<저장소이름>:latest`)를 만들어요.
+- GitHub: `h4ru1012/aurora` (비공개, 예전 `h4ru1012/alpha`). main 에 push 하면 GitHub Actions 가 타입 검사·테스트·Docker 이미지(`ghcr.io/h4ru1012/<저장소이름>:latest`)를 만들어요.
 - 운영: https://ftp.h4ru.xyz (Cloudflare → 라즈베리파이 nginx 192.168.219.199 → NAS 192.168.219.200:3100)
 - 스택: Node 24+(TypeScript 그대로 실행), Fastify 5, node:sqlite, sharp, ffmpeg, nodemailer / React 19, Vite 8, Tailwind 4, shadcn 스타일(radix-ui), Lucide, react-query, react-router 7. **패키지는 항상 최신**으로.
 
@@ -15,8 +15,8 @@
 ### ① alpha → aurora 이름 바꾸기 — 거의 끝
 - [x] 코드 안 이름 전부: 쿠키 `aurora_session`(옛 `alpha_session` 도 만료까지 읽음), DB `aurora.db`(첫 실행 때 `alpha.db` 를 자동으로 옮김), 파일 폴더 안 `.aurora`(옛 `.alpha` 자동으로 옮김), 공유 쿠키 `aurora_s_`, localStorage `aurora:*`(옛 값 자동 이전), 화면 기본 이름 `aurora`, 로그 `[aurora]`, docker-compose·deploy 문서
 - [x] 테스트 19개 통과 (`npm test`)
-- [ ] 커밋·push (이 문서를 쓴 커밋에 같이 들어가 있으면 완료)
-- [ ] GitHub 저장소 이름 바꾸기: `gh repo rename aurora -R h4ru1012/alpha --yes` → `git remote set-url origin https://github.com/h4ru1012/aurora.git` → push 해서 Actions 가 `ghcr.io/h4ru1012/aurora:latest` 를 만드는지 확인 (`gh run list`)
+- [x] 커밋·push (3c4375f)
+- [x] GitHub 저장소 이름 → `h4ru1012/aurora`, remote 바꿈. 이미지 빌드 시작함(run 43598977026) → `gh run list -R h4ru1012/aurora` 로 성공했는지 확인. 성공하면 `ghcr.io/h4ru1012/aurora:latest` 가 생김
 - [ ] PC 폴더 이름: `E:\claude\alpha` → `E:\claude\aurora` (실행 중인 node 서버를 먼저 끄기: PowerShell `Get-CimInstance Win32_Process -Filter "Name='node.exe'" | ? CommandLine -match 'server[\\/]main\.ts' | % { Stop-Process -Id $_.ProcessId -Force }`)
 - [ ] NAS 옮기기 (사용자가 직접. 아래 4번 참고)
 - [ ] 메모리 파일 이름/내용 갱신: `C:\Users\haru\.claude\projects\E--claude\memory\project_alpha.md` (+ `MEMORY.md` 한 줄)
