@@ -1,6 +1,15 @@
 // Typed client for the Alpha server API.
 
 export type Role = 'admin' | 'user';
+
+export const PERMS = ['list', 'open', 'download', 'zip', 'upload', 'edit', 'delete', 'share'] as const;
+export type Perm = (typeof PERMS)[number];
+/** A folder a member was given and what they may do there; ownOnly = edit/delete only their own files. */
+export interface Grant {
+  path: string;
+  perms: Perm[];
+  ownOnly: boolean;
+}
 export type Kind = 'folder' | 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'archive' | 'doc' | 'other';
 
 export interface User {
@@ -12,7 +21,7 @@ export interface User {
   createdAt: number;
   lastSeenAt: number | null;
   inviteCode?: string | null;
-  folders: string[] | null;
+  folders: Grant[] | null;
 }
 
 export interface Entry {
@@ -23,6 +32,11 @@ export interface Entry {
   mtime: number;
   count?: number;
   cdn?: string | null;
+  /** Only when the folder is "own files only": whether this user uploaded/created it. */
+  mine?: boolean;
+  /** A member's top level: each granted folder's permissions. */
+  perms?: Perm[];
+  ownOnly?: boolean;
 }
 
 export interface MediaInfo {

@@ -12,6 +12,7 @@ import { Badge, EmptyState, Skeleton } from '@/components/ui/misc';
 import { api, type Share, type TrashItem, type User } from '@/lib/api';
 import { queryClient, refreshFiles, usePageTitle, useUser, type MeResponse } from '@/lib/query';
 import { formatBytes, formatDate, relativeTime } from '@/lib/utils';
+import { permSummary } from '@/lib/perms';
 
 function PageHead({ title, sub, children }: { title: string; sub: string; children?: React.ReactNode }) {
   usePageTitle(title);
@@ -215,9 +216,9 @@ export function MePage() {
           </form>
           {user.role !== 'admin' && (
             <div className="grid gap-2">
-              <span className="text-[13px] font-medium text-text-2">볼 수 있는 폴더</span>
+              <span className="text-[13px] font-medium text-text-2">내 폴더 권한</span>
               <div className="flex flex-wrap gap-1.5">
-                {user.folders?.length ? user.folders.map((f) => <Badge key={f}>{f}</Badge>) : <span className="text-sm text-muted-foreground">아직 없어요.</span>}
+                {user.folders?.length ? user.folders.map((f) => <Badge key={f.path}>{f.path} · {permSummary(f)}</Badge>) : <span className="text-sm text-muted-foreground">아직 없어요.</span>}
               </div>
             </div>
           )}

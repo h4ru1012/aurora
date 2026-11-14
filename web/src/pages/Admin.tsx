@@ -29,10 +29,12 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input, Label } from '@/components/ui/input';
 import { Badge, EmptyState, Skeleton } from '@/components/ui/misc';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { api, type Invite, type User } from '@/lib/api';
+import { api, type Grant, type Invite, type User } from '@/lib/api';
 import { queryClient, useUser, usePageTitle } from '@/lib/query';
 import { cn, formatBytes, formatDate, relativeTime } from '@/lib/utils';
 import { Link } from 'react-router-dom';
+import { GrantEditor } from '@/components/GrantEditor';
+import { permSummary } from '@/lib/perms';
 
 interface Stats {
   members: number;
@@ -85,12 +87,12 @@ function FolderPicker({ value, onChange }: { value: string[]; onChange: (v: stri
 }
 
 function FoldersDialog({ user, onClose }: { user: User | null; onClose: () => void }) {
-  const [folders, setFolders] = useState<string[]>([]);
+  const [folders, setFolders] = useState<Grant[]>([]);
   useEffect(() => setFolders(user?.folders ?? []), [user]);
   const save = useMutation({
     mutationFn: () => api.patch(`/api/admin/users/${user!.id}`, { folders }),
     onSuccess: () => {
-      toast.success('볼 수 있는 폴더를 바꿨어요.');
+      toast.success('폴더 권한을 바꿨어요.');
       refresh();
       onClose();
     },
@@ -98,12 +100,12 @@ function FoldersDialog({ user, onClose }: { user: User | null; onClose: () => vo
   });
   return (
     <Dialog open={!!user} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent className="max-w-[640px]">
         <DialogHeader>
-          <DialogTitle>{user?.name} 님이 볼 수 있는 폴더</DialogTitle>
-          <DialogDescription>고른 폴더와 그 안의 모든 파일을 보고 내려받을 수 있어요.</DialogDescription>
+          <DialogTitle>{user?.name} 님의 폴더 권한</DialogTitle>
+          <DialogDescription>폴더를 고르고, 폴더 이름을 눌러 그 안에서 할 수 있는 일을 정해요. 하위 폴더도 똑같이 적용돼요.</DialogDescription>
         </DialogHeader>
-        <FolderPicker value={folders} onChange={setFolders} />
+        <GrantEditor value={folders} onChange={setFolders} />
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>
             취소
@@ -118,7 +120,7 @@ function FoldersDialog({ user, onClose }: { user: User | null; onClose: () => vo
 }
 
 function ApproveDialog({ user, onClose }: { user: User | null; onClose: () => void }) {
-  const [folders, setFolders] = useState<string[]>([]);
+  const [folders, setFolders] = useState<Grant[]>([]);
   useEffect(() => setFolders(user?.folders ?? []), [user]);
   const approve = useMutation({
     mutationFn: () => api.patch(`/api/admin/users/${user!.id}`, { status: 'active', folders }),
@@ -131,15 +133,15 @@ function ApproveDialog({ user, onClose }: { user: User | null; onClose: () => vo
   });
   return (
     <Dialog open={!!user} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent className="max-w-[640px]">
         <DialogHeader>
           <DialogTitle>{user?.name} 님 승인</DialogTitle>
           <DialogDescription>
-            볼 수 있게 할 폴더를 골라 주세요. 나중에 바꿀 수 있어요.
+            볼 수 있게 할 폴더와 권한을 골라 주세요. 나중에 바꿀 수 있어요.
             {user?.inviteCode && ` 초대 코드(${user.inviteCode})에 정해 둔 폴더가 미리 골라져 있어요.`}
           </DialogDescription>
         </DialogHeader>
-        <FolderPicker value={folders} onChange={setFolders} />
+        <GrantEditor value={folders} onChange={setFolders} />
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>
             취소
@@ -455,8 +457,8 @@ export function AdminPage() {
                           <span className="text-xs text-muted-foreground">모든 폴더</span>
                         ) : u.folders?.length ? (
                           u.folders.map((f) => (
-                            <span key={f} className="max-w-[160px] truncate rounded-md border border-border bg-white/[0.04] px-2 py-0.5 text-xs text-text-2">
-                              {f}
+                            <span key={f.path} className="max-w-[260px] truncate rounded-md border border-border bg-white/[0.04] px-2 py-0.5 text-xs text-text-2" title={permSummary(f)}>
+                              {f.path} <span className="text-muted-foreground">· {permSummary(f)}</span>
                             </span>
                           ))
                         ) : (
@@ -528,7 +530,7 @@ function MemberMenu({
       <DropdownMenuContent align="end">
         {u.role !== 'admin' && (
           <DropdownMenuItem onSelect={() => onFolders(u)}>
-            <FolderLock /> 볼 수 있는 폴더
+            <FolderLock /> 폴더 권한
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onSelect={() => onPassword(u)}>
