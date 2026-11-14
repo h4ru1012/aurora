@@ -56,7 +56,7 @@ export interface Invite {
   maxUses: number;
   uses: number;
   folders: string[];
-  /** Who signed up with it; status 'deleted' when that account is gone (e.g. rejected). */
+  /** Who signed up with it; status 'rejected' (signup refused) or 'deleted' (removed after approval) once the account is gone. */
   usedBy: { id: number | null; username: string; name: string; usedAt: number; status: string }[];
 }
 

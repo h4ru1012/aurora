@@ -252,3 +252,13 @@ test('activity log: who, what, IP and country (Cloudflare headers only trusted f
   const sessions = (await admin.req('GET', '/api/admin/sessions')).json.sessions as { ip: string | null }[];
   assert.ok(sessions.every((s) => s.ip));
 });
+
+test('invite list says who used a code, and 거부 when that signup was rejected', async () => {
+  const inv = await admin.req('POST', '/api/admin/invites', { days: 1, maxUses: 2 });
+  const code = inv.json.invite.code as string;
+  await new Client().req('POST', '/api/auth/signup', { username: 'late2', name: '늦은친구', password: 'late-pass2', inviteCode: code });
+  const late = (await admin.req('GET', '/api/admin/users')).json.users.find((u: { username: string }) => u.username === 'late2');
+  assert.equal((await admin.req('DELETE', `/api/admin/users/${late.id}`)).status, 200);
+  const row = (await admin.req('GET', '/api/admin/invites')).json.invites.find((i: { code: string }) => i.code === code);
+  assert.deepEqual(row.usedBy.map((u: { username: string; status: string }) => [u.username, u.status]), [['late2', 'rejected']]);
+});
