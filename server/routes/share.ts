@@ -1,0 +1,232 @@
+import fs from 'node:fs';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { burnPasswordCheck, currentUser, FailureLimiter, hashPassword, requireAdmin, verifyPassword } from '../auth.ts';
+import { config } from '../config.ts';
+import { db, logActivity, type Share } from '../db.ts';
+import { absPath, cleanRel, kindOf, listPath, PathError, statEntry } from '../files.ts';
+import { makeZip } from '../ops.ts';
+import { sendFile } from '../serve.ts';
+import { mediaInfo, thumbnail, THUMB_SIZES } from '../thumbs.ts';
+import { contentDisposition, fail, randomId, sha256 } from '../util.ts';
+import { handleFsError } from './fs.ts';
+
+const unlockLimiter = new FailureLimiter(10, 15 * 60 * 1000);
+const ID_RE = /^[A-Za-z0-9]{10}$/;
+const cookieName = (id: string) => `alpha_s_${id}`;
+
+function publicShare(s: Share) {
+  const name = s.path.split('/').pop() ?? s.path;
+  return {
+    id: s.id,
+    path: s.path,
+    name,
+    kind: kindOf(name, s.is_dir === 1),
+    createdAt: s.created_at,
+    expiresAt: s.expires_at,
+    hasPassword: !!s.password_hash,
+    downloads: s.downloads,
+    url: `${config.publicUrl}/s/${s.id}`,
+  };
+}
+
+const getShare = (id: string) =>
+  ID_RE.test(id) ? (db.prepare('SELECT * FROM shares WHERE id = ?').get(id) as Share | undefined) : undefined;
+
+const alive = (s: Share | undefined): s is Share => !!s && (!s.expires_at || s.expires_at > Date.now());
+
+/** The cookie proves the visitor typed the password (bound to the current password hash). */
+const unlockValue = (s: Share) => sha256(`${s.id}|${s.password_hash}`);
+function unlocked(req: FastifyRequest, s: Share): boolean {
+  if (!s.password_hash) return true;
+  const u = currentUser(req);
+  if (u?.role === 'admin') return true;
+  return req.cookies[cookieName(s.id)] === unlockValue(s);
+}
+
+/** A path inside the shared folder (or the shared file itself). */
+function innerRel(s: Share, sub: unknown): string {
+  const rel = cleanRel(sub);
+  if (s.is_dir !== 1) {
+    if (rel) throw new PathError(404, '파일을 찾을 수 없어요.');
+    return s.path;
+  }
+  return rel ? `${s.path}/${rel}` : s.path;
+}
+
+export async function shareRoutes(app: FastifyInstance): Promise<void> {
+  // ------------------------------------------------------------- admins
+
+  app.get('/api/shares', { preHandler: requireAdmin }, async () => {
+    const rows = db.prepare('SELECT * FROM shares ORDER BY created_at DESC').all() as unknown as Share[];
+    return { shares: rows.map(publicShare) };
+  });
+
+  app.post<{ Body: { path?: unknown; days?: unknown; password?: unknown } }>('/api/shares', { preHandler: requireAdmin }, async (req, reply) => {
+    try {
+      const rel = cleanRel(req.body?.path);
+      if (!rel) throw new PathError(400, '최상위 전체는 공유할 수 없어요.');
+      const st = fs.statSync(absPath(rel));
+      const days = req.body?.days;
+      const d = typeof days === 'number' && days > 0 ? Math.min(days, 3650) : null;
+      const pw = typeof req.body?.password === 'string' && req.body.password ? req.body.password : null;
+      if (pw && pw.length < 4) throw new PathError(400, '링크 비밀번호는 4자 이상으로 해 주세요.');
+      const id = randomId(10);
+      const now = Date.now();
+      db.prepare('INSERT INTO shares (id, path, is_dir, created_by, created_at, expires_at, password_hash) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+        id, rel, st.isDirectory() ? 1 : 0, currentUser(req)!.id, now, d ? now + d * 86_400_000 : null, pw ? hashPassword(pw) : null,
+      );
+      logActivity(currentUser(req)!.id, 'share', rel);
+      return reply.code(201).send({ share: publicShare(getShare(id)!) });
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
+  app.patch<{ Params: { id: string }; Body: { days?: unknown; password?: unknown } }>('/api/shares/:id', { preHandler: requireAdmin }, async (req, reply) => {
+    const s = getShare(req.params.id);
+    if (!s) return fail(reply, 404, '공유 링크를 찾을 수 없어요.');
+    const { days, password } = req.body ?? {};
+    if (days !== undefined) {
+      const d = typeof days === 'number' && days > 0 ? Math.min(days, 3650) : null;
+      db.prepare('UPDATE shares SET expires_at = ? WHERE id = ?').run(d ? Date.now() + d * 86_400_000 : null, s.id);
+    }
+    if (password !== undefined) {
+      if (password === null || password === '') db.prepare('UPDATE shares SET password_hash = NULL WHERE id = ?').run(s.id);
+      else if (typeof password === 'string' && password.length >= 4) db.prepare('UPDATE shares SET password_hash = ? WHERE id = ?').run(hashPassword(password), s.id);
+      else return fail(reply, 400, '링크 비밀번호는 4자 이상으로 해 주세요.');
+    }
+    return { share: publicShare(getShare(s.id)!) };
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/shares/:id', { preHandler: requireAdmin }, async (req) => {
+    db.prepare('DELETE FROM shares WHERE id = ?').run(req.params.id);
+    return { ok: true };
+  });
+
+  // ------------------------------------------------------------- visitors
+
+  const open = (req: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply): Share | null => {
+    const s = getShare(req.params.id);
+    if (!alive(s)) {
+      fail(reply, 404, '없거나 만료된 링크예요.');
+      return null;
+    }
+    if (!unlocked(req, s)) {
+      reply.code(401).send({ error: '비밀번호가 필요해요.', locked: true });
+      return null;
+    }
+    return s;
+  };
+
+  app.get<{ Params: { id: string } }>('/api/s/:id', async (req, reply) => {
+    const s = getShare(req.params.id);
+    if (!alive(s)) return fail(reply, 404, '없거나 만료된 링크예요.');
+    const base = { id: s.id, name: s.path.split('/').pop(), isDir: s.is_dir === 1, expiresAt: s.expires_at, siteName: config.siteName };
+    if (!unlocked(req, s)) return { ...base, locked: true };
+    try {
+      const entry = statEntry(s.path, base.name!);
+      if (!entry) throw new PathError(404, '공유된 파일이 지금은 없어요.');
+      return { ...base, locked: false, entry };
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
+  app.post<{ Params: { id: string }; Body: { password?: unknown } }>('/api/s/:id/unlock', async (req, reply) => {
+    if (unlockLimiter.isBlocked(req.ip)) return fail(reply, 429, '시도가 너무 많아요. 잠시 후 다시 해 주세요.');
+    const s = getShare(req.params.id);
+    if (!alive(s)) return fail(reply, 404, '없거나 만료된 링크예요.');
+    const pw = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!s.password_hash) return { ok: true };
+    if (!pw || !verifyPassword(pw, s.password_hash)) {
+      if (!pw) burnPasswordCheck('x');
+      unlockLimiter.recordFailure(req.ip);
+      return fail(reply, 401, '비밀번호가 맞지 않아요.');
+    }
+    reply.setCookie(cookieName(s.id), unlockValue(s), {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: config.secureCookies,
+      maxAge: 7 * 86_400,
+    });
+    return { ok: true };
+  });
+
+  app.get<{ Params: { id: string }; Querystring: { path?: string } }>('/api/s/:id/list', async (req, reply) => {
+    const s = open(req, reply);
+    if (!s) return reply;
+    try {
+      if (s.is_dir !== 1) throw new PathError(400, '폴더 링크가 아니에요.');
+      const rel = innerRel(s, req.query.path);
+      // The link itself is the permission for this subtree.
+      const entries = listPath(rel).map((e) => ({ ...e, path: e.path.slice(s.path.length + 1) }));
+      return { path: rel.slice(s.path.length + 1), entries };
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
+  app.get<{ Params: { id: string }; Querystring: { path?: string; dl?: string } }>('/api/s/:id/file', async (req, reply) => {
+    const s = open(req, reply);
+    if (!s) return reply;
+    try {
+      const rel = innerRel(s, req.query.path);
+      const download = req.query.dl === '1';
+      return sendFile(req, reply, absPath(rel), {
+        download,
+        onDownload: download
+          ? (bytes) => {
+              db.prepare('UPDATE shares SET downloads = downloads + 1 WHERE id = ?').run(s.id);
+              logActivity(null, 'download', rel, bytes);
+            }
+          : undefined,
+      });
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
+  app.get<{ Params: { id: string }; Querystring: { path?: string; size?: string } }>('/api/s/:id/thumb', async (req, reply) => {
+    const s = open(req, reply);
+    if (!s) return reply;
+    try {
+      const rel = innerRel(s, req.query.path);
+      const want = Number(req.query.size) || 240;
+      const size = THUMB_SIZES.find((x) => x >= want) ?? THUMB_SIZES[THUMB_SIZES.length - 1];
+      const out = await thumbnail(absPath(rel), size);
+      if (!out) return fail(reply, 404, '미리보기를 만들 수 없는 파일이에요.');
+      reply.header('cache-control', 'private, max-age=86400');
+      return reply.type('image/webp').send(fs.createReadStream(out));
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
+  app.get<{ Params: { id: string }; Querystring: { path?: string } }>('/api/s/:id/info', async (req, reply) => {
+    const s = open(req, reply);
+    if (!s) return reply;
+    try {
+      const rel = innerRel(s, req.query.path);
+      return { media: await mediaInfo(absPath(rel)) };
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
+  app.get<{ Params: { id: string } }>('/api/s/:id/zip', async (req, reply) => {
+    const s = open(req, reply);
+    if (!s) return reply;
+    try {
+      const name = s.path.split('/').pop()!;
+      const stream = makeZip([{ abs: absPath(s.path), name }]);
+      db.prepare('UPDATE shares SET downloads = downloads + 1 WHERE id = ?').run(s.id);
+      logActivity(null, 'download', s.path, 0);
+      reply.header('content-disposition', contentDisposition('attachment', `${name}.zip`));
+      reply.header('cache-control', 'no-store');
+      return reply.type('application/zip').send(stream);
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+}

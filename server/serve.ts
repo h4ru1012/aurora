@@ -1,0 +1,102 @@
+// Sends a file from disk with Range support, caching headers and safe inline types.
+import fs from 'node:fs';
+import path from 'node:path';
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import { contentDisposition } from './util.ts';
+
+const MIME: Record<string, string> = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif',
+  bmp: 'image/bmp', svg: 'image/svg+xml', heic: 'image/heic', heif: 'image/heif', tif: 'image/tiff', tiff: 'image/tiff',
+  ico: 'image/x-icon',
+  mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska',
+  avi: 'video/x-msvideo', ts: 'video/mp2t', mts: 'video/mp2t', m2ts: 'video/mp2t', '3gp': 'video/3gpp',
+  mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac', wav: 'audio/wav', ogg: 'audio/ogg',
+  opus: 'audio/ogg', pdf: 'application/pdf', zip: 'application/zip', json: 'application/json',
+  vtt: 'text/vtt; charset=utf-8',
+};
+
+/** Shown as plain text so uploaded HTML/JS can never run on our origin. */
+const TEXT = new Set('txt md log csv xml yml yaml ini conf srt js ts tsx jsx css html htm py sh json'.split(' '));
+
+export function mimeOf(name: string): string {
+  const ext = path.extname(name).slice(1).toLowerCase();
+  if (TEXT.has(ext)) return 'text/plain; charset=utf-8';
+  return MIME[ext] ?? 'application/octet-stream';
+}
+
+interface SendOptions {
+  download: boolean;
+  /** Name in Content-Disposition (defaults to the file's name). */
+  name?: string;
+  /** Called once when a full (non-range or range-from-0) download starts. */
+  onDownload?: (bytes: number) => void;
+  cacheSeconds?: number;
+  /** Public CDN files: shared cache + any site may load them. */
+  publicCache?: boolean;
+  cors?: boolean;
+}
+
+function parseRange(header: string, size: number): { start: number; end: number } | null | 'invalid' {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!m) return null; // multi-range etc.: send the whole file
+  let start: number;
+  let end: number;
+  if (m[1] === '') {
+    const suffix = Number(m[2]);
+    if (!suffix) return 'invalid';
+    start = Math.max(0, size - suffix);
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1);
+  }
+  if (start > end || start >= size) return 'invalid';
+  return { start, end };
+}
+
+export function sendFile(req: FastifyRequest, reply: FastifyReply, abs: string, opts: SendOptions): FastifyReply {
+  const st = fs.statSync(abs);
+  if (!st.isFile()) throw Object.assign(new Error('not a file'), { code: 'ENOENT' });
+  const name = opts.name ?? path.basename(abs);
+  const type = mimeOf(name);
+  const etag = `W/"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
+
+  reply.header('accept-ranges', 'bytes');
+  reply.header('etag', etag);
+  reply.header('last-modified', st.mtime.toUTCString());
+  reply.header('cache-control', `${opts.publicCache ? 'public' : 'private'}, max-age=${opts.cacheSeconds ?? 0}`);
+  reply.header('x-content-type-options', 'nosniff');
+  reply.header('content-disposition', contentDisposition(opts.download ? 'attachment' : 'inline', name));
+  // Opened directly, a file can't script our pages (Chrome's PDF viewer refuses sandboxed frames).
+  reply.header(
+    'content-security-policy',
+    type.startsWith('application/pdf')
+      ? "frame-ancestors 'self'"
+      : "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'",
+  );
+  if (opts.cors) reply.header('access-control-allow-origin', '*');
+
+  if (req.headers['if-none-match'] === etag) return reply.code(304).send();
+
+  const rangeHeader = req.headers.range;
+  const range = rangeHeader && st.size > 0 ? parseRange(rangeHeader, st.size) : null;
+  if (range === 'invalid') {
+    reply.header('content-range', `bytes */${st.size}`);
+    return reply.code(416).send();
+  }
+  reply.type(type);
+  if (req.method === 'HEAD') {
+    reply.header('content-length', st.size);
+    return reply.send();
+  }
+  if (range) {
+    if (range.start === 0) opts.onDownload?.(st.size);
+    reply.code(206);
+    reply.header('content-range', `bytes ${range.start}-${range.end}/${st.size}`);
+    reply.header('content-length', range.end - range.start + 1);
+    return reply.send(fs.createReadStream(abs, { start: range.start, end: range.end, highWaterMark: 1024 * 1024 }));
+  }
+  opts.onDownload?.(st.size);
+  reply.header('content-length', st.size);
+  return reply.send(fs.createReadStream(abs, { highWaterMark: 1024 * 1024 }));
+}

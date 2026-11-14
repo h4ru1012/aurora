@@ -1,0 +1,609 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import {
+  Activity,
+  Check,
+  Copy,
+  Download,
+  FolderLock,
+  KeyRound,
+  Link2,
+  MoreVertical,
+  Plus,
+  ShieldCheck,
+  ShieldOff,
+  Ticket,
+  Trash2,
+  UserCheck,
+  UserX,
+  Users,
+  Hourglass,
+  X,
+  Upload,
+  FolderPlus,
+  Pencil,
+  FolderInput,
+} from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { toast } from 'sonner';
+import { Avatar } from '@/components/AppShell';
+import { ConfirmDialog, copyText, errorMessage } from '@/components/dialogs';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Input, Label } from '@/components/ui/input';
+import { Badge, EmptyState, Skeleton } from '@/components/ui/misc';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { api, type Invite, type User } from '@/lib/api';
+import { queryClient, useUser } from '@/lib/query';
+import { cn, formatBytes, formatDate, relativeTime } from '@/lib/utils';
+
+interface Stats {
+  members: number;
+  pending: number;
+  downloadsToday: number;
+  bytesToday: number;
+  activeShares: number;
+}
+
+const refresh = () => {
+  void queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+  void queryClient.invalidateQueries({ queryKey: ['admin-stats'] });
+  void queryClient.invalidateQueries({ queryKey: ['admin-invites'] });
+};
+
+function StatCard({ icon, label, value, sub, tone }: { icon: ReactNode; label: string; value: ReactNode; sub?: string; tone: string }) {
+  return (
+    <div className="glass rounded-2xl p-5">
+      <div className={cn('mb-4 grid size-10 place-items-center rounded-xl [&_svg]:size-[18px]', tone)}>{icon}</div>
+      <div className="tabular text-[28px] font-bold leading-none tracking-tight">{value}</div>
+      <div className="mt-2 text-[13px] text-muted-foreground">
+        {label}
+        {sub && <span className="text-muted-foreground/70"> · {sub}</span>}
+      </div>
+    </div>
+  );
+}
+
+function useFolders() {
+  return useQuery({ queryKey: ['admin-folders'], queryFn: () => api.get<{ folders: string[] }>('/api/admin/folders') });
+}
+
+function FolderPicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const { data } = useFolders();
+  const all = [...new Set([...(data?.folders ?? []), ...value])];
+  if (!all.length) return <p className="text-sm text-muted-foreground">NAS 에 폴더가 아직 없어요.</p>;
+  return (
+    <div className="grid max-h-[260px] gap-1 overflow-y-auto rounded-xl border border-border bg-white/[0.02] p-1.5">
+      {all.map((f) => {
+        const on = value.includes(f);
+        return (
+          <label key={f} className={cn('flex h-11 cursor-pointer items-center gap-3 rounded-lg px-3 text-sm hover:bg-hover', on && 'bg-selected')}>
+            <Checkbox checked={on} onCheckedChange={(c) => onChange(c === true ? [...value, f] : value.filter((x) => x !== f))} />
+            <span className="truncate">{f}</span>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
+function FoldersDialog({ user, onClose }: { user: User | null; onClose: () => void }) {
+  const [folders, setFolders] = useState<string[]>([]);
+  useEffect(() => setFolders(user?.folders ?? []), [user]);
+  const save = useMutation({
+    mutationFn: () => api.patch(`/api/admin/users/${user!.id}`, { folders }),
+    onSuccess: () => {
+      toast.success('볼 수 있는 폴더를 바꿨어요.');
+      refresh();
+      onClose();
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <Dialog open={!!user} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{user?.name} 님이 볼 수 있는 폴더</DialogTitle>
+          <DialogDescription>고른 폴더와 그 안의 모든 파일을 보고 내려받을 수 있어요.</DialogDescription>
+        </DialogHeader>
+        <FolderPicker value={folders} onChange={setFolders} />
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose}>
+            취소
+          </Button>
+          <Button variant="primary" disabled={save.isPending} onClick={() => save.mutate()}>
+            저장
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ApproveDialog({ user, onClose }: { user: User | null; onClose: () => void }) {
+  const [folders, setFolders] = useState<string[]>([]);
+  useEffect(() => setFolders([]), [user]);
+  const approve = useMutation({
+    mutationFn: () => api.patch(`/api/admin/users/${user!.id}`, { status: 'active', folders }),
+    onSuccess: () => {
+      toast.success(`${user?.name} 님을 승인했어요.`);
+      refresh();
+      onClose();
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <Dialog open={!!user} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{user?.name} 님 승인</DialogTitle>
+          <DialogDescription>볼 수 있게 할 폴더를 골라 주세요. 나중에 바꿀 수 있어요.</DialogDescription>
+        </DialogHeader>
+        <FolderPicker value={folders} onChange={setFolders} />
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose}>
+            취소
+          </Button>
+          <Button variant="ok" disabled={approve.isPending} onClick={() => approve.mutate()}>
+            <Check /> 승인
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PasswordDialog({ user, onClose }: { user: User | null; onClose: () => void }) {
+  const [pw, setPw] = useState('');
+  useEffect(() => setPw(''), [user]);
+  const save = useMutation({
+    mutationFn: () => api.patch(`/api/admin/users/${user!.id}`, { password: pw }),
+    onSuccess: () => {
+      toast.success('비밀번호를 바꿨어요. 그 회원은 다시 로그인해야 해요.');
+      onClose();
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <Dialog open={!!user} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{user?.name} 님 비밀번호 새로 정하기</DialogTitle>
+          <DialogDescription>새 비밀번호를 회원에게 직접 알려 주세요.</DialogDescription>
+        </DialogHeader>
+        <Input type="text" autoComplete="off" placeholder="8자 이상" value={pw} onChange={(e) => setPw(e.target.value)} />
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose}>
+            취소
+          </Button>
+          <Button variant="primary" disabled={save.isPending || pw.length < 8} onClick={() => save.mutate()}>
+            바꾸기
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  const [days, setDays] = useState<number | null>(7);
+  const [maxUses, setMaxUses] = useState(1);
+  const [folders, setFolders] = useState<string[]>([]);
+  const [created, setCreated] = useState<Invite | null>(null);
+  useEffect(() => {
+    if (open) {
+      setCreated(null);
+      setFolders([]);
+      setDays(7);
+      setMaxUses(1);
+    }
+  }, [open]);
+  const create = useMutation({
+    mutationFn: () => api.post<{ invite: Invite }>('/api/admin/invites', { days, maxUses, folders }),
+    onSuccess: (r) => {
+      setCreated(r.invite);
+      refresh();
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-[480px]">
+        <DialogHeader>
+          <DialogTitle>초대 코드 만들기</DialogTitle>
+          <DialogDescription>이 코드로 가입하면 승인 없이 바로 들어와요.</DialogDescription>
+        </DialogHeader>
+        {created ? (
+          <div className="grid gap-4">
+            <div className="grid place-items-center gap-2 rounded-2xl border border-dashed border-primary/40 bg-selected px-4 py-6">
+              <span className="font-mono text-xl font-bold tracking-widest">{created.code}</span>
+              <span className="text-xs text-muted-foreground">
+                {created.maxUses}명까지 · {created.expiresAt ? `${formatDate(created.expiresAt)}까지` : '기한 없음'}
+              </span>
+            </div>
+            <Button variant="primary" onClick={() => void copyText(created.code)}>
+              <Copy /> 코드 복사
+            </Button>
+          </div>
+        ) : (
+          <div className="grid gap-5">
+            <div className="grid gap-2">
+              <Label>유효 기간</Label>
+              <div className="grid grid-cols-4 gap-1.5">
+                {[1, 7, 30, null].map((d) => (
+                  <button
+                    key={String(d)}
+                    onClick={() => setDays(d)}
+                    className={cn('h-10 rounded-lg border border-border text-[13px] font-semibold text-text-2 hover:bg-hover', days === d && 'border-primary/50 bg-selected text-foreground')}
+                  >
+                    {d ? `${d}일` : '무기한'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="grid gap-2">
+              <Label>쓸 수 있는 사람 수</Label>
+              <div className="grid grid-cols-4 gap-1.5">
+                {[1, 3, 5, 10].map((n) => (
+                  <button
+                    key={n}
+                    onClick={() => setMaxUses(n)}
+                    className={cn('h-10 rounded-lg border border-border text-[13px] font-semibold text-text-2 hover:bg-hover', maxUses === n && 'border-primary/50 bg-selected text-foreground')}
+                  >
+                    {n}명
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="grid gap-2">
+              <Label>가입하면 볼 수 있는 폴더</Label>
+              <FolderPicker value={folders} onChange={setFolders} />
+            </div>
+            <Button variant="primary" disabled={create.isPending} onClick={() => create.mutate()}>
+              <Ticket /> 만들기
+            </Button>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const ACTION: Record<string, { label: string; icon: ReactNode }> = {
+  download: { label: '내려받음', icon: <Download /> },
+  upload: { label: '올림', icon: <Upload /> },
+  delete: { label: '휴지통으로', icon: <Trash2 /> },
+  mkdir: { label: '폴더 만듦', icon: <FolderPlus /> },
+  rename: { label: '이름 바꿈', icon: <Pencil /> },
+  move: { label: '옮김', icon: <FolderInput /> },
+  share: { label: '공유 링크', icon: <Link2 /> },
+};
+
+function ActivityList() {
+  const { data, isLoading } = useQuery({
+    queryKey: ['admin-activity'],
+    queryFn: () => api.get<{ activity: { id: number; action: string; path: string; bytes: number; at: number; username: string | null; name: string | null }[] }>('/api/admin/activity?limit=150'),
+    refetchInterval: 30_000,
+  });
+  if (isLoading) return <Skeleton className="h-64 rounded-2xl" />;
+  if (!data?.activity.length) return <div className="glass rounded-2xl"><EmptyState icon={<Activity />} title="아직 기록이 없어요" /></div>;
+  return (
+    <ul className="glass divide-y divide-border/60 overflow-hidden rounded-2xl">
+      {data.activity.map((a) => (
+        <li key={a.id} className="flex items-center gap-3 px-4 py-3 text-sm">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-muted-foreground [&_svg]:size-4">{ACTION[a.action]?.icon ?? <Activity />}</span>
+          <div className="min-w-0 flex-1">
+            <div className="truncate">
+              <span className="font-semibold">{a.name ?? '공유 링크 방문자'}</span>
+              <span className="text-muted-foreground"> · {ACTION[a.action]?.label ?? a.action}</span>
+            </div>
+            <div className="truncate text-xs text-muted-foreground">/{a.path}</div>
+          </div>
+          <div className="tabular shrink-0 text-right text-xs text-muted-foreground">
+            {relativeTime(a.at)}
+            {a.bytes > 0 && <div>{formatBytes(a.bytes)}</div>}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function InviteList() {
+  const { data } = useQuery({ queryKey: ['admin-invites'], queryFn: () => api.get<{ invites: Invite[] }>('/api/admin/invites') });
+  const del = useMutation({ mutationFn: (code: string) => api.del(`/api/admin/invites/${encodeURIComponent(code)}`), onSuccess: refresh });
+  if (!data?.invites.length) return <div className="glass rounded-2xl"><EmptyState icon={<Ticket />} title="만든 초대 코드가 없어요" /></div>;
+  return (
+    <ul className="glass divide-y divide-border/60 overflow-hidden rounded-2xl">
+      {data.invites.map((i) => {
+        const expired = (i.expiresAt && i.expiresAt < Date.now()) || i.uses >= i.maxUses;
+        return (
+          <li key={i.code} className="flex flex-wrap items-center gap-3 px-4 py-3">
+            <span className={cn('font-mono text-sm font-semibold tracking-wider', expired && 'text-muted-foreground line-through')}>{i.code}</span>
+            <Badge tone={expired ? 'muted' : 'violet'}>
+              {i.uses}/{i.maxUses}명
+            </Badge>
+            <span className="text-xs text-muted-foreground">{i.expiresAt ? `${formatDate(i.expiresAt)}까지` : '기한 없음'}</span>
+            {!!i.folders.length && <span className="truncate text-xs text-muted-foreground">· {i.folders.join(', ')}</span>}
+            <span className="ml-auto flex gap-1">
+              {!expired && (
+                <Button variant="ghost" size="icon-sm" onClick={() => void copyText(i.code)}>
+                  <Copy />
+                  <span className="sr-only">복사</span>
+                </Button>
+              )}
+              <Button variant="ghost" size="icon-sm" onClick={() => del.mutate(i.code)}>
+                <X />
+                <span className="sr-only">지우기</span>
+              </Button>
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function AdminPage() {
+  const me = useUser();
+  const { data: stats } = useQuery({ queryKey: ['admin-stats'], queryFn: () => api.get<Stats>('/api/admin/stats'), refetchInterval: 30_000 });
+  const { data, isLoading } = useQuery({ queryKey: ['admin-users'], queryFn: () => api.get<{ users: User[] }>('/api/admin/users') });
+  const [invite, setInvite] = useState(false);
+  const [approve, setApprove] = useState<User | null>(null);
+  const [foldersOf, setFoldersOf] = useState<User | null>(null);
+  const [pwOf, setPwOf] = useState<User | null>(null);
+  const [confirm, setConfirm] = useState<{ title: string; description?: string; label: string; run: () => Promise<unknown> } | null>(null);
+
+  useEffect(() => {
+    document.title = '회원 관리 · Alpha';
+  }, []);
+
+  const pending = data?.users.filter((u) => u.status === 'pending') ?? [];
+  const members = data?.users.filter((u) => u.status !== 'pending') ?? [];
+  const patch = (u: User, body: Record<string, unknown>, msg: string) =>
+    api
+      .patch(`/api/admin/users/${u.id}`, body)
+      .then(() => {
+        toast.success(msg);
+        refresh();
+      })
+      .catch((e) => toast.error(errorMessage(e)));
+
+  return (
+    <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8">
+      <section className="mb-6 flex flex-wrap items-end gap-4">
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] text-muted-foreground">누가 들어오고 무엇을 볼 수 있는지</p>
+          <h1 className="mt-1 text-[26px] font-bold tracking-tight sm:text-[28px]">회원 관리</h1>
+        </div>
+        <Button variant="primary" onClick={() => setInvite(true)}>
+          <Plus /> 초대 코드 만들기
+        </Button>
+      </section>
+
+      <div className="mb-8 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <StatCard icon={<Users />} label="전체 회원" value={stats?.members ?? '–'} tone="bg-primary/15 text-link" />
+        <StatCard icon={<Hourglass />} label="승인 대기" value={stats?.pending ?? '–'} tone="bg-warn/15 text-warn-soft" />
+        <StatCard icon={<Download />} label="오늘 다운로드" value={stats?.downloadsToday ?? '–'} sub={stats ? formatBytes(stats.bytesToday) : undefined} tone="bg-accent-2/15 text-accent-2" />
+        <StatCard icon={<Link2 />} label="활성 공유 링크" value={stats?.activeShares ?? '–'} tone="bg-ok/15 text-ok-soft" />
+      </div>
+
+      {!!pending.length && (
+        <section className="mb-8 rounded-2xl border border-warn/25 bg-warn/[0.06] p-4 sm:p-5">
+          <h2 className="mb-3 flex items-center gap-2 text-[15px] font-semibold text-warn-soft">
+            <Hourglass className="size-4" /> 승인을 기다리는 사람 {pending.length}명
+          </h2>
+          <ul className="grid gap-2">
+            {pending.map((u) => (
+              <li key={u.id} className="flex flex-wrap items-center gap-3 rounded-xl bg-black/20 px-3 py-3">
+                <Avatar name={u.name} />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-semibold">{u.name}</div>
+                  <div className="truncate text-xs text-muted-foreground">
+                    @{u.username} · {relativeTime(u.createdAt)} 신청
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      setConfirm({
+                        title: `${u.name} 님 가입을 거절할까요?`,
+                        description: '신청 기록이 지워져요. 다시 가입 신청할 수 있어요.',
+                        label: '거절',
+                        run: () => api.del(`/api/admin/users/${u.id}`).then(refresh),
+                      })
+                    }
+                  >
+                    거절
+                  </Button>
+                  <Button variant="ok" size="sm" onClick={() => setApprove(u)}>
+                    <Check /> 승인
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <Tabs defaultValue="members">
+        <TabsList className="mb-4 inline-grid w-full max-w-[420px]">
+          <TabsTrigger value="members">회원</TabsTrigger>
+          <TabsTrigger value="invites">초대 코드</TabsTrigger>
+          <TabsTrigger value="activity">활동 기록</TabsTrigger>
+        </TabsList>
+        <TabsContent value="members" className="outline-none">
+          {isLoading ? (
+            <Skeleton className="h-64 rounded-2xl" />
+          ) : (
+            <div className="glass overflow-hidden rounded-2xl">
+              <div className="hidden h-11 grid-cols-[minmax(200px,1.4fr)_100px_minmax(180px,1.6fr)_120px_90px_52px] items-center gap-3 border-b border-border px-4 text-xs font-medium text-muted-foreground lg:grid">
+                <span>회원</span>
+                <span>권한</span>
+                <span>볼 수 있는 폴더</span>
+                <span>마지막 접속</span>
+                <span>상태</span>
+                <span />
+              </div>
+              <ul>
+                {members.map((u) => (
+                  <li
+                    key={u.id}
+                    className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 border-b border-border/60 px-4 py-3 last:border-b-0 lg:grid-cols-[minmax(200px,1.4fr)_100px_minmax(180px,1.6fr)_120px_90px_52px]"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <Avatar name={u.name} />
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-semibold">
+                          {u.name}
+                          {u.id === me.id && <span className="ml-1.5 text-xs font-normal text-muted-foreground">(나)</span>}
+                        </div>
+                        <div className="truncate text-xs text-muted-foreground">@{u.username}</div>
+                      </div>
+                    </div>
+                    <div className="col-start-2 row-start-1 lg:hidden">
+                      <MemberMenu u={u} me={me} onFolders={setFoldersOf} onPassword={setPwOf} onConfirm={setConfirm} patch={patch} />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 lg:contents">
+                      <span>
+                        <Badge tone={u.role === 'admin' ? 'violet' : 'muted'}>{u.role === 'admin' ? '관리자' : '회원'}</Badge>
+                      </span>
+                      <span className="flex min-w-0 flex-wrap gap-1">
+                        {u.role === 'admin' ? (
+                          <span className="text-xs text-muted-foreground">모든 폴더</span>
+                        ) : u.folders?.length ? (
+                          u.folders.map((f) => (
+                            <span key={f} className="max-w-[160px] truncate rounded-md border border-border bg-white/[0.04] px-2 py-0.5 text-xs text-text-2">
+                              {f}
+                            </span>
+                          ))
+                        ) : (
+                          <button className="text-xs text-warn-soft hover:underline" onClick={() => setFoldersOf(u)}>
+                            아직 없음 · 정하기
+                          </button>
+                        )}
+                      </span>
+                      <span className="tabular text-xs text-muted-foreground lg:text-[13px]">{u.lastSeenAt ? relativeTime(u.lastSeenAt) : '접속 기록 없음'}</span>
+                      <span>
+                        <Badge tone={u.status === 'active' ? 'ok' : 'danger'}>{u.status === 'active' ? '활성' : '정지'}</Badge>
+                      </span>
+                    </div>
+                    <div className="hidden lg:block">
+                      <MemberMenu u={u} me={me} onFolders={setFoldersOf} onPassword={setPwOf} onConfirm={setConfirm} patch={patch} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </TabsContent>
+        <TabsContent value="invites" className="outline-none">
+          <InviteList />
+        </TabsContent>
+        <TabsContent value="activity" className="outline-none">
+          <ActivityList />
+        </TabsContent>
+      </Tabs>
+
+      <InviteDialog open={invite} onOpenChange={setInvite} />
+      <ApproveDialog user={approve} onClose={() => setApprove(null)} />
+      <FoldersDialog user={foldersOf} onClose={() => setFoldersOf(null)} />
+      <PasswordDialog user={pwOf} onClose={() => setPwOf(null)} />
+      <ConfirmDialog
+        open={!!confirm}
+        onOpenChange={(o) => !o && setConfirm(null)}
+        title={confirm?.title ?? ''}
+        description={confirm?.description}
+        confirmLabel={confirm?.label ?? ''}
+        danger
+        onConfirm={() => confirm!.run()}
+      />
+    </div>
+  );
+}
+
+function MemberMenu({
+  u,
+  me,
+  onFolders,
+  onPassword,
+  onConfirm,
+  patch,
+}: {
+  u: User;
+  me: User;
+  onFolders: (u: User) => void;
+  onPassword: (u: User) => void;
+  onConfirm: (c: { title: string; description?: string; label: string; run: () => Promise<unknown> }) => void;
+  patch: (u: User, body: Record<string, unknown>, msg: string) => Promise<unknown>;
+}) {
+  const self = u.id === me.id;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button className="grid size-10 place-items-center rounded-lg text-muted-foreground outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-hover">
+          <MoreVertical className="size-[18px]" />
+          <span className="sr-only">메뉴</span>
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {u.role !== 'admin' && (
+          <DropdownMenuItem onSelect={() => onFolders(u)}>
+            <FolderLock /> 볼 수 있는 폴더
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem onSelect={() => onPassword(u)}>
+          <KeyRound /> 비밀번호 새로 정하기
+        </DropdownMenuItem>
+        {!self && (
+          <>
+            {u.role === 'admin' ? (
+              <DropdownMenuItem onSelect={() => void patch(u, { role: 'user' }, `${u.name} 님을 회원으로 바꿨어요.`)}>
+                <ShieldOff /> 관리자 권한 빼기
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem
+                onSelect={() =>
+                  onConfirm({
+                    title: `${u.name} 님을 관리자로 만들까요?`,
+                    description: '관리자는 모든 폴더를 보고, 올리고, 지우고, 회원을 관리할 수 있어요.',
+                    label: '관리자로',
+                    run: () => patch(u, { role: 'admin' }, `${u.name} 님이 관리자가 됐어요.`),
+                  })
+                }
+              >
+                <ShieldCheck /> 관리자로 만들기
+              </DropdownMenuItem>
+            )}
+            {u.status === 'active' ? (
+              <DropdownMenuItem onSelect={() => void patch(u, { status: 'disabled' }, `${u.name} 님을 정지했어요.`)}>
+                <UserX /> 정지
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem onSelect={() => void patch(u, { status: 'active' }, `${u.name} 님 정지를 풀었어요.`)}>
+                <UserCheck /> 정지 풀기
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              danger
+              onSelect={() =>
+                onConfirm({
+                  title: `${u.name} 님 계정을 지울까요?`,
+                  description: '계정과 설정이 지워져요. 올린 파일은 그대로 남아요.',
+                  label: '계정 지우기',
+                  run: () => api.del(`/api/admin/users/${u.id}`).then(refresh),
+                })
+              }
+            >
+              <Trash2 /> 계정 지우기
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

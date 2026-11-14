@@ -1,0 +1,139 @@
+// Typed client for the Alpha server API.
+
+export type Role = 'admin' | 'user';
+export type Kind = 'folder' | 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'archive' | 'doc' | 'other';
+
+export interface User {
+  id: number;
+  username: string;
+  name: string;
+  role: Role;
+  status: 'pending' | 'active' | 'disabled';
+  createdAt: number;
+  lastSeenAt: number | null;
+  folders: string[] | null;
+}
+
+export interface Entry {
+  name: string;
+  path: string;
+  kind: Kind;
+  size: number;
+  mtime: number;
+  count?: number;
+  cdn?: string | null;
+}
+
+export interface MediaInfo {
+  width?: number;
+  height?: number;
+  duration?: number;
+  takenAt?: number;
+  camera?: string;
+  lens?: string;
+  exposure?: string;
+  gps?: { lat: number; lon: number };
+  codec?: string;
+}
+
+export interface Share {
+  id: string;
+  path: string;
+  name: string;
+  kind: Kind;
+  createdAt: number;
+  expiresAt: number | null;
+  hasPassword: boolean;
+  downloads: number;
+  url: string;
+}
+
+export interface Invite {
+  code: string;
+  createdAt: number;
+  expiresAt: number | null;
+  maxUses: number;
+  uses: number;
+  folders: string[];
+}
+
+export interface TrashItem {
+  id: string;
+  name: string;
+  originalPath: string;
+  kind: Kind;
+  size: number;
+  deletedAt: number;
+  expiresAt: number;
+}
+
+export class ApiError extends Error {
+  status: number;
+  data: Record<string, unknown>;
+  constructor(status: number, message: string, data: Record<string, unknown> = {}) {
+    super(message);
+    this.status = status;
+    this.data = data;
+  }
+}
+
+type Json = Record<string, unknown> | unknown[];
+
+export async function request<T>(method: string, url: string, body?: Json): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method,
+      credentials: 'same-origin',
+      headers: body !== undefined ? { 'content-type': 'application/json' } : undefined,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, '서버에 연결할 수 없어요. 인터넷 연결을 확인해 주세요.');
+  }
+  const text = await res.text();
+  let data: Record<string, unknown> = {};
+  try {
+    data = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+  } catch {
+    // not JSON (e.g. a proxy error page)
+  }
+  if (!res.ok) {
+    const message = typeof data.error === 'string' ? data.error : res.status === 413 ? '파일이 너무 커요.' : `문제가 생겼어요 (${res.status}).`;
+    if (res.status === 401 && !url.startsWith('/api/auth/') && !url.startsWith('/api/s/')) window.dispatchEvent(new Event('alpha:logged-out'));
+    throw new ApiError(res.status, message, data);
+  }
+  return data as T;
+}
+
+export const api = {
+  get: <T>(url: string) => request<T>('GET', url),
+  post: <T>(url: string, body: Json = {}) => request<T>('POST', url, body),
+  patch: <T>(url: string, body: Json) => request<T>('PATCH', url, body),
+  del: <T>(url: string) => request<T>('DELETE', url),
+};
+
+const q = (rel: string) => `path=${encodeURIComponent(rel)}`;
+
+export const urls = {
+  file: (rel: string, download = false) => `/api/fs/file?${q(rel)}${download ? '&dl=1' : ''}`,
+  thumb: (rel: string, size = 240) => `/api/fs/thumb?${q(rel)}&size=${size}`,
+  shareFile: (id: string, rel: string, download = false) => `/api/s/${id}/file?${q(rel)}${download ? '&dl=1' : ''}`,
+  shareThumb: (id: string, rel: string, size = 240) => `/api/s/${id}/thumb?${q(rel)}&size=${size}`,
+};
+
+/** Starts a browser download without leaving the page. */
+export function startDownload(url: string) {
+  const a = document.createElement('a');
+  a.href = url;
+  a.rel = 'noopener';
+  a.download = '';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+export async function downloadZip(paths: string[]) {
+  const { url } = await api.post<{ url: string }>('/api/fs/zip', { paths });
+  startDownload(url);
+}

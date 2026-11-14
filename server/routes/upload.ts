@@ -1,0 +1,257 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { Transform, type Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import type { FastifyInstance } from 'fastify';
+import { currentUser, requireAdmin } from '../auth.ts';
+import { config } from '../config.ts';
+import { logActivity } from '../db.ts';
+import { absPath, cleanName, cleanRel, freeName, internalPath, PathError, statEntry } from '../files.ts';
+import { moveFs } from '../ops.ts';
+import { fail, randomId } from '../util.ts';
+import { handleFsError, invalidateUsage } from './fs.ts';
+
+const WRITE_BUFFER = 1024 * 1024;
+const UPLOADS = internalPath('uploads');
+const STALE_MS = 3 * 24 * 60 * 60 * 1000;
+
+/** Kept on disk next to the data so an upload can resume after a server restart. */
+interface UploadState {
+  id: string;
+  userId: number;
+  /** Folder the file lands in (relative). */
+  dir: string;
+  /** Sub folders inside `dir` when a whole folder is dropped ("여행/day1"). */
+  sub: string[];
+  name: string;
+  size: number;
+  chunkSize: number;
+  done: number[];
+  createdAt: number;
+  mtime?: number;
+}
+
+const ID_RE = /^[A-Za-z0-9]{16}$/;
+const dataPath = (id: string) => path.join(UPLOADS, `${id}.part`);
+const statePath = (id: string) => path.join(UPLOADS, `${id}.json`);
+const states = new Map<string, UploadState & { doneSet: Set<number> }>();
+
+function load(id: string) {
+  if (!ID_RE.test(id)) return null;
+  const cached = states.get(id);
+  if (cached) return cached;
+  try {
+    const raw = JSON.parse(fs.readFileSync(statePath(id), 'utf8')) as UploadState;
+    const s = { ...raw, doneSet: new Set(raw.done) };
+    states.set(id, s);
+    return s;
+  } catch {
+    return null;
+  }
+}
+
+function save(s: UploadState & { doneSet: Set<number> }): void {
+  const { doneSet, ...rest } = s;
+  rest.done = [...doneSet];
+  fs.writeFileSync(statePath(s.id), JSON.stringify(rest));
+}
+
+const chunkCount = (s: UploadState) => Math.max(1, Math.ceil(s.size / s.chunkSize));
+const chunkLength = (s: UploadState, i: number) => Math.min(s.chunkSize, s.size - i * s.chunkSize);
+function received(s: UploadState & { doneSet: Set<number> }): number {
+  let n = 0;
+  for (const i of s.doneSet) n += chunkLength(s, i);
+  return n;
+}
+
+function forget(id: string): void {
+  states.delete(id);
+  fs.rmSync(dataPath(id), { force: true });
+  fs.rmSync(statePath(id), { force: true });
+}
+
+/** Unfinished uploads nobody touched for a few days. */
+export function purgeStaleUploads(): number {
+  let n = 0;
+  let names: string[];
+  try {
+    names = fs.readdirSync(UPLOADS);
+  } catch {
+    return 0;
+  }
+  for (const f of names) {
+    const p = path.join(UPLOADS, f);
+    try {
+      if (Date.now() - fs.statSync(p).mtimeMs > STALE_MS) {
+        fs.rmSync(p, { force: true });
+        if (f.endsWith('.json')) n++;
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return n;
+}
+
+/**
+ * Resumable, parallel chunked upload (each request stays under Cloudflare's 100 MB limit):
+ *   POST   /api/uploads            { dir, name, size, sub?, mtime? } → { id, chunkSize, done: [] }
+ *   GET    /api/uploads/:id        → { id, size, chunkSize, done, received, complete }
+ *   PUT    /api/uploads/:id?offset=N  one chunk (application/octet-stream) → { received, complete, entry? }
+ *   DELETE /api/uploads/:id
+ */
+export async function uploadRoutes(app: FastifyInstance): Promise<void> {
+  fs.mkdirSync(UPLOADS, { recursive: true });
+  const writing = new Set<string>();
+  const finishing = new Map<string, Promise<unknown>>();
+
+  function finalize(s: UploadState & { doneSet: Set<number> }) {
+    let dirRel = s.dir;
+    for (const part of s.sub) {
+      dirRel = dirRel ? `${dirRel}/${part}` : part;
+      fs.mkdirSync(absPath(dirRel), { recursive: true });
+    }
+    const dirAbs = absPath(dirRel);
+    if (!fs.existsSync(dirAbs)) fs.mkdirSync(dirAbs, { recursive: true });
+    const name = freeName(dirAbs, s.name);
+    const target = path.join(dirAbs, name);
+    moveFs(dataPath(s.id), target);
+    if (s.mtime) {
+      const t = new Date(s.mtime);
+      try {
+        fs.utimesSync(target, t, t); // keep the original "modified" date
+      } catch {
+        // ignore
+      }
+    }
+    fs.rmSync(statePath(s.id), { force: true });
+    states.delete(s.id);
+    const rel = dirRel ? `${dirRel}/${name}` : name;
+    logActivity(s.userId, 'upload', rel, s.size);
+    invalidateUsage();
+    return statEntry(rel, name);
+  }
+
+  function finishOnce(s: UploadState & { doneSet: Set<number> }) {
+    const running = finishing.get(s.id);
+    if (running) return running;
+    const p = Promise.resolve()
+      .then(() => finalize(s))
+      .finally(() => finishing.delete(s.id));
+    finishing.set(s.id, p);
+    return p;
+  }
+
+  app.addHook('preHandler', requireAdmin);
+  app.addContentTypeParser('application/octet-stream', (_req, payload, done) => done(null, payload));
+
+  app.get('/api/uploads/config', async () => ({ chunkSize: config.chunkSize, parallel: config.uploadParallel, maxSize: config.maxUploadSize }));
+
+  app.post<{ Body: { dir?: unknown; name?: unknown; size?: unknown; sub?: unknown; mtime?: unknown } }>('/api/uploads', async (req, reply) => {
+    try {
+      const { dir, name, size, sub, mtime } = req.body ?? {};
+      const dirRel = cleanRel(dir);
+      const fileName = cleanName(name);
+      const subParts = Array.isArray(sub) ? sub.map((p) => cleanName(p)) : [];
+      if (subParts.length > 20) throw new PathError(400, '폴더가 너무 깊어요.');
+      if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0) throw new PathError(400, '파일 크기가 올바르지 않아요.');
+      if (size > config.maxUploadSize) throw new PathError(413, '파일이 너무 커요.');
+      const dirAbs = absPath(dirRel);
+      if (!fs.statSync(dirAbs).isDirectory()) throw new PathError(400, '올릴 곳이 폴더가 아니에요.');
+      const disk = fs.statfsSync(config.filesRoot);
+      if (disk.bavail * disk.bsize < size + 512 * 1024 ** 2) throw new PathError(507, 'NAS 저장 공간이 부족해요.');
+
+      const id = randomId(16);
+      fs.closeSync(fs.openSync(dataPath(id), 'w'));
+      fs.truncateSync(dataPath(id), size); // chunks can land in any order
+      const s = {
+        id,
+        userId: currentUser(req)!.id,
+        dir: dirRel,
+        sub: subParts,
+        name: fileName,
+        size,
+        chunkSize: config.chunkSize,
+        done: [],
+        createdAt: Date.now(),
+        mtime: typeof mtime === 'number' && mtime > 0 ? mtime : undefined,
+        doneSet: new Set<number>(),
+      };
+      states.set(id, s);
+      save(s);
+      // Empty file: nothing to send.
+      if (size === 0) {
+        const entry = await finishOnce(s);
+        return reply.code(201).send({ id, chunkSize: s.chunkSize, done: [0], received: 0, complete: true, entry });
+      }
+      return reply.code(201).send({ id, chunkSize: s.chunkSize, done: [], received: 0, complete: false });
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
+  app.get<{ Params: { id: string } }>('/api/uploads/:id', async (req, reply) => {
+    const s = load(req.params.id);
+    if (!s) return fail(reply, 404, '업로드를 찾을 수 없어요. 처음부터 다시 올려 주세요.');
+    const complete = s.doneSet.size === chunkCount(s);
+    const body = { id: s.id, size: s.size, chunkSize: s.chunkSize, done: [...s.doneSet], received: received(s), complete };
+    if (complete) {
+      try {
+        return { ...body, entry: await finishOnce(s) };
+      } catch (err) {
+        return handleFsError(reply, err);
+      }
+    }
+    return body;
+  });
+
+  app.put<{ Params: { id: string }; Querystring: { offset?: string } }>('/api/uploads/:id', async (req, reply) => {
+    const s = load(req.params.id);
+    if (!s) return fail(reply, 404, '업로드를 찾을 수 없어요. 처음부터 다시 올려 주세요.');
+    const offset = Number(req.query.offset);
+    const index = offset / s.chunkSize;
+    if (!Number.isInteger(index) || index < 0 || index >= chunkCount(s)) {
+      return reply.code(400).send({ error: '조각 위치가 올바르지 않아요.', received: received(s) });
+    }
+    if (s.doneSet.has(index)) return { received: received(s), complete: false };
+    const key = `${s.id}:${index}`;
+    if (writing.has(key)) return reply.code(409).send({ error: '이 조각을 이미 받고 있어요.', received: received(s) });
+
+    const expected = chunkLength(s, index);
+    let seen = 0;
+    const guard = new Transform({
+      transform(chunk: Buffer, _enc, cb) {
+        seen += chunk.length;
+        if (seen > expected) cb(new Error('chunk too large'));
+        else cb(null, chunk);
+      },
+    });
+    writing.add(key);
+    try {
+      await pipeline(req.body as Readable, guard, fs.createWriteStream(dataPath(s.id), { flags: 'r+', start: offset, highWaterMark: WRITE_BUFFER }));
+    } catch (err) {
+      req.log.warn({ err: (err as Error).message }, `업로드 조각 중단: ${s.id} #${index}`);
+    } finally {
+      writing.delete(key);
+    }
+    if (!states.has(s.id)) return fail(reply, 404, '업로드가 취소됐어요.');
+    if (seen === expected) {
+      s.doneSet.add(index);
+      save(s);
+    }
+    const complete = s.doneSet.size === chunkCount(s);
+    if (!complete) return { received: received(s), complete };
+    try {
+      const entry = await finishOnce(s);
+      return { received: s.size, complete, entry };
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/uploads/:id', async (req, reply) => {
+    if (!load(req.params.id)) return fail(reply, 404, '업로드를 찾을 수 없어요.');
+    forget(req.params.id);
+    return { ok: true };
+  });
+}

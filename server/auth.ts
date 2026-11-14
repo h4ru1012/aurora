@@ -1,0 +1,187 @@
+import crypto from 'node:crypto';
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import { config } from './config.ts';
+import { db, type User } from './db.ts';
+import { sha256 } from './util.ts';
+
+const SESSION_COOKIE = 'alpha_session';
+const REMEMBER_MS = 30 * 24 * 60 * 60 * 1000; // "로그인 상태 유지"
+const SHORT_MS = 12 * 60 * 60 * 1000;
+
+// ------------------------------------------------------------- passwords
+
+export function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16);
+  const key = crypto.scryptSync(password, salt, 32);
+  return `scrypt$${salt.toString('base64url')}$${key.toString('base64url')}`;
+}
+
+export function verifyPassword(password: string, stored: string): boolean {
+  const [scheme, saltB64, keyB64] = stored.split('$');
+  if (scheme !== 'scrypt' || !saltB64 || !keyB64) return false;
+  const expected = Buffer.from(keyB64, 'base64url');
+  const actual = crypto.scryptSync(password, Buffer.from(saltB64, 'base64url'), expected.length);
+  return crypto.timingSafeEqual(actual, expected);
+}
+
+/** Same cost as a real check, so response time doesn't reveal whether a username exists. */
+const DUMMY_HASH = hashPassword(crypto.randomBytes(16).toString('hex'));
+export function burnPasswordCheck(password: string): void {
+  verifyPassword(password, DUMMY_HASH);
+}
+
+// ----------------------------------------------------------------- users
+
+export const users = {
+  byId(id: number): User | undefined {
+    return db.prepare('SELECT * FROM users WHERE id = ?').get(id) as User | undefined;
+  },
+  byUsername(username: string): User | undefined {
+    return db.prepare('SELECT * FROM users WHERE username = ?').get(username) as User | undefined;
+  },
+  all(): User[] {
+    return db.prepare("SELECT * FROM users ORDER BY role = 'admin' DESC, created_at").all() as unknown as User[];
+  },
+  folders(id: number): string[] {
+    return (db.prepare('SELECT path FROM user_folders WHERE user_id = ? ORDER BY path').all(id) as { path: string }[]).map(
+      (r) => r.path,
+    );
+  },
+  setFolders(id: number, folders: string[]): void {
+    db.prepare('DELETE FROM user_folders WHERE user_id = ?').run(id);
+    const ins = db.prepare('INSERT OR IGNORE INTO user_folders (user_id, path) VALUES (?, ?)');
+    for (const f of folders) ins.run(id, f);
+  },
+};
+
+/** Creates the first admin from ADMIN_USERNAME / ADMIN_PASSWORD when there is none yet. */
+export function ensureAdmin(log: { info: (m: string) => void; warn: (m: string) => void }): void {
+  const hasAdmin = db.prepare("SELECT 1 FROM users WHERE role = 'admin' LIMIT 1").get();
+  if (hasAdmin) return;
+  if (!config.adminPassword) {
+    log.warn('[alpha] 관리자가 없어요. ADMIN_PASSWORD 를 설정하고 다시 시작하세요.');
+    return;
+  }
+  db.prepare(
+    "INSERT INTO users (username, name, password_hash, role, status, created_at) VALUES (?, ?, ?, 'admin', 'active', ?)",
+  ).run(config.adminUsername, config.adminUsername, hashPassword(config.adminPassword), Date.now());
+  log.info(`[alpha] 관리자 계정을 만들었어요: ${config.adminUsername}`);
+}
+
+// --------------------------------------------------------------- sessions
+
+export function createSession(reply: FastifyReply, userId: number, remember: boolean): void {
+  const token = crypto.randomBytes(32).toString('base64url');
+  const now = Date.now();
+  const ttl = remember ? REMEMBER_MS : SHORT_MS;
+  db.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(
+    sha256(token), userId, now, now + ttl,
+  );
+  reply.setCookie(SESSION_COOKIE, token, {
+    path: '/',
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: config.secureCookies,
+    // Without "remember", a browser-session cookie (gone when the browser closes).
+    ...(remember ? { maxAge: ttl / 1000 } : {}),
+  });
+}
+
+export function destroySession(req: FastifyRequest, reply: FastifyReply): void {
+  const token = req.cookies[SESSION_COOKIE];
+  if (token) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
+  reply.clearCookie(SESSION_COOKIE, { path: '/' });
+}
+
+/** Ends every session of a user (password change, disable, delete). */
+export function destroyUserSessions(userId: number, exceptReq?: FastifyRequest): void {
+  const keep = exceptReq?.cookies[SESSION_COOKIE];
+  if (keep) db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(userId, sha256(keep));
+  else db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+}
+
+const cache = new WeakMap<FastifyRequest, User | null>();
+
+/** The logged-in, active user for this request (or null). */
+export function currentUser(req: FastifyRequest): User | null {
+  if (cache.has(req)) return cache.get(req)!;
+  let user: User | null = null;
+  const token = req.cookies[SESSION_COOKIE];
+  if (token) {
+    const row = db
+      .prepare('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?')
+      .get(sha256(token), Date.now()) as User | undefined;
+    if (row && row.status === 'active') {
+      user = row;
+      // Throttled "last seen" (once a minute is plenty).
+      if (!row.last_seen_at || Date.now() - row.last_seen_at > 60_000) {
+        db.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?').run(Date.now(), row.id);
+      }
+    }
+  }
+  cache.set(req, user);
+  return user;
+}
+
+export async function requireUser(req: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> {
+  if (!currentUser(req)) return reply.code(401).send({ error: '로그인이 필요해요.' });
+  return undefined;
+}
+
+export async function requireAdmin(req: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> {
+  const u = currentUser(req);
+  if (!u) return reply.code(401).send({ error: '로그인이 필요해요.' });
+  if (u.role !== 'admin') return reply.code(403).send({ error: '관리자만 할 수 있어요.' });
+  return undefined;
+}
+
+export function purgeExpiredSessions(): void {
+  db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
+}
+
+// ------------------------------------------------------------ rate limits
+
+/** Counts failed attempts per key (usually the client IP) in a sliding window. */
+export class FailureLimiter {
+  private failures = new Map<string, number[]>();
+  private max: number;
+  private windowMs: number;
+
+  constructor(max: number, windowMs: number) {
+    this.max = max;
+    this.windowMs = windowMs;
+  }
+
+  private recent(key: string): number[] {
+    const now = Date.now();
+    const list = (this.failures.get(key) ?? []).filter((t) => now - t < this.windowMs);
+    if (list.length === 0) this.failures.delete(key);
+    else this.failures.set(key, list);
+    return list;
+  }
+
+  isBlocked(key: string): boolean {
+    return this.recent(key).length >= this.max;
+  }
+
+  recordFailure(key: string): void {
+    if (this.failures.size > 10_000) this.failures.clear();
+    const list = this.recent(key);
+    list.push(Date.now());
+    this.failures.set(key, list);
+  }
+}
+
+/** What the browser is told about the logged-in user. */
+export function publicUser(u: User) {
+  return {
+    id: u.id,
+    username: u.username,
+    name: u.name,
+    role: u.role,
+    status: u.status,
+    createdAt: u.created_at,
+    lastSeenAt: u.last_seen_at,
+    folders: u.role === 'admin' ? null : users.folders(u.id),
+  };
+}

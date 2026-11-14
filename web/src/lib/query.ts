@@ -1,0 +1,40 @@
+import { QueryClient, useQuery } from '@tanstack/react-query';
+import { ApiError, api, type User } from './api';
+
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 10_000,
+      retry: (count, err) => !(err instanceof ApiError && err.status >= 400 && err.status < 500) && count < 2,
+      refetchOnWindowFocus: true,
+    },
+  },
+});
+
+export interface MeResponse {
+  user: User | null;
+  siteName: string;
+}
+
+export function useMe() {
+  return useQuery({ queryKey: ['me'], queryFn: () => api.get<MeResponse>('/api/me'), staleTime: 60_000 });
+}
+
+/** The logged-in user (only use inside the logged-in part of the app). */
+export function useUser(): User {
+  const { data } = useMe();
+  if (!data?.user) throw new Error('useUser outside a logged-in route');
+  return data.user;
+}
+
+window.addEventListener('alpha:logged-out', () => {
+  queryClient.setQueryData<MeResponse>(['me'], (old) => (old ? { ...old, user: null } : old));
+});
+
+/** Refresh every folder listing (after uploads, moves, deletes). */
+export function refreshFiles() {
+  void queryClient.invalidateQueries({ queryKey: ['list'] });
+  void queryClient.invalidateQueries({ queryKey: ['recent'] });
+  void queryClient.invalidateQueries({ queryKey: ['search'] });
+  void queryClient.invalidateQueries({ queryKey: ['usage'] });
+}
