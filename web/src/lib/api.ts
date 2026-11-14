@@ -33,6 +33,10 @@ export interface User {
   speedUp?: number | null;
   /** Must agree to the current terms before using the site. */
   needsConsent?: boolean;
+  email?: string | null;
+  emailVerified?: boolean;
+  /** Must add / confirm an e-mail before using the site. */
+  needsEmail?: boolean;
   termsAgreedAt?: number | null;
   termsVersion?: number | null;
 }

@@ -11,6 +11,7 @@ import { ShareViewPage } from '@/pages/ShareView';
 import { ManagePage } from '@/pages/Manage';
 import { SetupPage } from '@/pages/Setup';
 import { ConsentGate, LegalPage } from '@/components/Legal';
+import { EmailGate } from '@/components/EmailCode';
 
 function Loading() {
   return (
@@ -35,6 +36,7 @@ function RequireUser({ admin, children }: { admin?: boolean; children: ReactNode
   if (!data?.user) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
   if (admin && data.user.role !== 'admin') return <Navigate to="/files" replace />;
   if (data.user.needsConsent) return <ConsentGate user={data.user} />;
+  if (data.user.needsEmail) return <EmailGate user={data.user} />;
   return <AppShell>{children}</AppShell>;
 }
 

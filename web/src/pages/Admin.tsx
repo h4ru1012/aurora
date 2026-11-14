@@ -392,6 +392,12 @@ export function AdminPage() {
                   <div className="truncate text-xs text-muted-foreground">
                     @{u.username} · {relativeTime(u.createdAt)} 신청
                   </div>
+                  {u.email && (
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-text-2">
+                      {u.email}
+                      {u.emailVerified ? <Badge tone="ok">메일 인증됨</Badge> : <Badge tone="warn">메일 인증 전</Badge>}
+                    </div>
+                  )}
                   {u.inviteCode && (
                     <div className="mt-1">
                       <Badge tone="violet">
@@ -415,7 +421,7 @@ export function AdminPage() {
                   >
                     거절
                   </Button>
-                  <Button variant="ok" size="sm" onClick={() => setApprove(u)}>
+                  <Button variant="ok" size="sm" disabled={!!u.email && !u.emailVerified} title={u.email && !u.emailVerified ? '메일 인증을 해야 승인할 수 있어요' : undefined} onClick={() => setApprove(u)}>
                     <Check /> 승인
                   </Button>
                 </div>
@@ -460,7 +466,10 @@ export function AdminPage() {
                           {u.name}
                           {u.id === me.id && <span className="ml-1.5 text-xs font-normal text-muted-foreground">(나)</span>}
                         </div>
-                        <div className="truncate text-xs text-muted-foreground">@{u.username}</div>
+                        <div className="truncate text-xs text-muted-foreground">
+                          @{u.username}
+                          {u.email && ` · ${u.email}`}
+                        </div>
                       </div>
                     </div>
                     <div className="col-start-2 row-start-1 lg:hidden">
