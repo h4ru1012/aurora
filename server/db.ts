@@ -30,6 +30,8 @@ export interface User {
   invite_code: string | null;
   download_daily: number | null;
   upload_quota: number | null;
+  speed_down: number | null;
+  speed_up: number | null;
 }
 
 export interface Invite {
@@ -153,6 +155,9 @@ addColumn('invites', 'groups', "TEXT NOT NULL DEFAULT '[]'");
 // Limits per member (NULL = no limit): bytes per day to download, total bytes they may have uploaded.
 addColumn('users', 'download_daily', 'INTEGER');
 addColumn('users', 'upload_quota', 'INTEGER');
+// Speed per member in bytes/s: NULL = site default, 0 = no limit.
+addColumn('users', 'speed_down', 'INTEGER');
+addColumn('users', 'speed_up', 'INTEGER');
 // Per-folder permissions (older rows get the old behaviour: look + download).
 addColumn('user_folders', 'perms', `TEXT NOT NULL DEFAULT '${JSON.stringify(['list', 'open', 'download', 'zip'])}'`);
 addColumn('user_folders', 'own_only', 'INTEGER NOT NULL DEFAULT 0');

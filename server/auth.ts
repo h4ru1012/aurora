@@ -210,5 +210,7 @@ export function publicUser(u: User) {
     grants: u.role === 'admin' ? null : effectiveGrants(u.id),
     downloadDaily: u.download_daily ?? null,
     uploadQuota: u.upload_quota ?? null,
+    speedDown: u.speed_down ?? null,
+    speedUp: u.speed_up ?? null,
   };
 }

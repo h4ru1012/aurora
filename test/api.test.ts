@@ -445,3 +445,37 @@ test("a deleted member's id is never given to a new member (no inherited log or 
   const log = (await admin.req('GET', `/api/admin/activity?user=${first.id}`)).json.activity as { name: string }[];
   assert.ok(log.length && log.every((r) => r.name === '(삭제된 회원)'));
 });
+
+test('speed limits: member downloads and uploads are paced; per-member "no limit"; admins never limited', async () => {
+  fs.writeFileSync(path.join(files, 'CDN', 'speed.bin'), Buffer.alloc(200 * 1024));
+  const m = new Client();
+  await fetch(base + '/api/auth/signup', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: base, 'x-forwarded-for': '192.0.2.88' },
+    body: JSON.stringify({ username: 'speed1', name: 'speed1', password: 'speed1-pass' }),
+  });
+  const id = (await admin.req('GET', '/api/admin/users')).json.users.find((u: { username: string }) => u.username === 'speed1').id;
+  await admin.req('PATCH', `/api/admin/users/${id}`, { status: 'active', folders: [{ path: 'CDN', perms: ['list', 'open', 'download', 'upload'] }] });
+  await m.req('POST', '/api/auth/login', { username: 'speed1', password: 'speed1-pass' });
+  await admin.req('PATCH', '/api/admin/settings', { speedDownloadMBps: 0.1, speedUploadMBps: 0.1 }); // ~100 KB/s
+
+  const timed = async (f: () => Promise<unknown>) => {
+    const t = Date.now();
+    await f();
+    return Date.now() - t;
+  };
+  const get = (c: Client) => fetch(`${base}/api/fs/file?path=CDN/speed.bin&dl=1`, { headers: { cookie: c.cookie } }).then((r) => r.arrayBuffer());
+  const slow = await timed(() => get(m));
+  assert.ok(slow >= 1300, `200 KB at 100 KB/s took ${slow} ms`);
+  assert.ok((await timed(() => get(admin))) < 1000); // admins aren't limited
+  assert.ok((await timed(() => fetch(`${base}/api/fs/file?path=CDN/speed.bin`, { headers: { cookie: m.cookie } }).then((r) => r.arrayBuffer()))) < 1000); // opening isn't limited
+
+  const up = await m.req('POST', '/api/uploads', { dir: 'CDN', name: 'up.bin', size: 150 * 1024 });
+  const upTime = await timed(() => m.req('PUT', `/api/uploads/${up.json.id}?offset=0`, undefined, Buffer.alloc(150 * 1024)));
+  assert.ok(upTime >= 900, `150 KB upload took ${upTime} ms`);
+
+  await admin.req('PATCH', `/api/admin/users/${id}`, { speedDownMBps: 0 }); // this person: no limit
+  assert.ok((await timed(() => get(m))) < 1000);
+  assert.equal((await m.req('GET', '/api/me/usage')).json.speedDown, null);
+  await admin.req('PATCH', '/api/admin/settings', { speedDownloadMBps: 0, speedUploadMBps: 0 });
+});

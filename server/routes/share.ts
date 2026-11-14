@@ -11,6 +11,7 @@ import { contentDisposition, fail, randomId, sha256 } from '../util.ts';
 import { handleFsError } from './fs.ts';
 import { audit, auditBrowse, clientInfo } from '../audit.ts';
 import { BLOCKED_MESSAGE, isBlocked } from '../blocks.ts';
+import { limitViewing, visitorThrottle } from '../throttle.ts';
 
 const unlockLimiter = new FailureLimiter(10, 15 * 60 * 1000);
 const ID_RE = /^[A-Za-z0-9]{10}$/;
@@ -198,6 +199,7 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
       const download = req.query.dl === '1';
       return sendFile(req, reply, absPath(rel), {
         download,
+        throttle: download || limitViewing() ? visitorThrottle(req) : null,
         onDownload: (bytes) => {
           if (download) db.prepare('UPDATE shares SET downloads = downloads + 1 WHERE id = ?').run(s.id);
           audit(req, download ? 'share-download' : 'share-view', { path: rel, bytes: download ? bytes : 0, detail: `/s/${s.id}` });
@@ -240,7 +242,9 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
     if (!s) return reply;
     try {
       const name = s.path.split('/').pop()!;
-      const stream = makeZip([{ abs: absPath(s.path), name }]);
+      const zipped = makeZip([{ abs: absPath(s.path), name }]);
+      const limit = visitorThrottle(req);
+      const stream = limit ? zipped.pipe(limit) : zipped;
       db.prepare('UPDATE shares SET downloads = downloads + 1 WHERE id = ?').run(s.id);
       audit(req, 'share-zip', { path: s.path, detail: `/s/${s.id}` });
       reply.header('content-disposition', contentDisposition('attachment', `${name}.zip`));

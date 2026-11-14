@@ -68,13 +68,13 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
 
   app.get('/api/admin/users', async () => ({ users: users.all().map(publicUser) }));
 
-  app.patch<{ Params: { id: string }; Body: { role?: unknown; status?: unknown; name?: unknown; folders?: unknown; password?: unknown; groups?: unknown; downloadDailyGB?: unknown; uploadQuotaGB?: unknown } }>(
+  app.patch<{ Params: { id: string }; Body: { role?: unknown; status?: unknown; name?: unknown; folders?: unknown; password?: unknown; groups?: unknown; downloadDailyGB?: unknown; uploadQuotaGB?: unknown; speedDownMBps?: unknown; speedUpMBps?: unknown } }>(
     '/api/admin/users/:id',
     async (req, reply) => {
       const me = currentUser(req)!;
       const target = users.byId(Number(req.params.id));
       if (!target) return fail(reply, 404, '회원을 찾을 수 없어요.');
-      const { role, status, name, folders, password, groups: groupIds, downloadDailyGB, uploadQuotaGB } = req.body ?? {};
+      const { role, status, name, folders, password, groups: groupIds, downloadDailyGB, uploadQuotaGB, speedDownMBps, speedUpMBps } = req.body ?? {};
       const isSelf = target.id === me.id;
       const who = `${target.name} (@${target.username})`;
       const log = (action: string, detail: string) => audit(req, action, { detail: `${who} · ${detail}` });
@@ -112,6 +112,18 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         if (b === undefined) return fail(reply, 400, '업로드 할당량은 GB 숫자로 적어 주세요.');
         db.prepare('UPDATE users SET upload_quota = ? WHERE id = ?').run(b, target.id);
         log('member-limits', `업로드 할당량 ${b ? `${uploadQuotaGB} GB` : '제한 없음'}`);
+      }
+      // Speeds: null = site default, 0 = no limit, else MB/s.
+      const speed = (v: unknown) => (v === null ? null : v === 0 ? 0 : typeof v === 'number' && v > 0 && v <= 100_000 ? Math.round(v * 1024 * 1024) : undefined);
+      for (const [val, col, label] of [
+        [speedDownMBps, 'speed_down', '다운로드 속도'],
+        [speedUpMBps, 'speed_up', '업로드 속도'],
+      ] as const) {
+        if (val === undefined) continue;
+        const b = speed(val);
+        if (b === undefined) return fail(reply, 400, '속도는 MB/s 숫자로 적어 주세요.');
+        db.prepare(`UPDATE users SET ${col} = ? WHERE id = ?`).run(b, target.id);
+        log('member-limits', `${label} ${b === null ? '기본값' : b === 0 ? '제한 없음' : `${val} MB/s`}`);
       }
       if (groupIds !== undefined) {
         const ids = Array.isArray(groupIds) ? groupIds.filter((x): x is number => Number.isInteger(x)) : [];

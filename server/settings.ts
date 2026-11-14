@@ -30,6 +30,12 @@ const defaults = {
   discordEvents: ['fail', 'block', 'signup', 'write', 'share', 'admin'] as string[],
   /** Folder size caps in GB: { "사진": 500 }. Uploads that would go over are refused (for everyone). */
   folderQuotas: {} as Record<string, number>,
+  /** Default speed limits in MB/s (0 = none): members' downloads / uploads, share-link visitors. */
+  speedDownloadMBps: 0,
+  speedUploadMBps: 0,
+  speedShareMBps: 0,
+  /** Also limit opening / playing (off: videos shouldn't stutter). */
+  speedLimitViewing: false,
 };
 
 export const WEBHOOK_RE = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
@@ -90,6 +96,7 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
       case 'cdnEnabled':
       case 'blockLan':
       case 'blockWholeSite':
+      case 'speedLimitViewing':
         if (typeof v !== 'boolean') throw new Error('설정 값이 올바르지 않아요.');
         next[k] = v;
         break;
@@ -126,6 +133,13 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
       case 'discordEvents': {
         if (!Array.isArray(v) || v.some((x) => !NOTIFY_GROUP_KEYS.includes(x as string))) throw new Error('알림 종류가 올바르지 않아요.');
         next.discordEvents = [...new Set(v as string[])];
+        break;
+      }
+      case 'speedDownloadMBps':
+      case 'speedUploadMBps':
+      case 'speedShareMBps': {
+        if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 100_000) throw new Error('속도는 0 이상의 MB/s 로 적어 주세요. (0 = 제한 없음)');
+        next[k] = Math.round(v * 100) / 100;
         break;
       }
       case 'folderQuotas': {
