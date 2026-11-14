@@ -4,22 +4,22 @@
 > 사용자와는 **한국어로**, 쉬운 말로 이야기해요. 사용자는 "하루"(h4ru1012).
 
 ## 1. 프로젝트 한 줄
-웹 NAS + CDN. 이름은 **aurora (전부 소문자)**. 예전 이름 alpha → 지금 바꾸는 중.
-- 코드: `E:\claude\alpha` (폴더 이름은 아직 alpha, **`E:\claude\aurora` 로 바꿀 예정**)
+웹 NAS + CDN. 이름은 **aurora (전부 소문자)**. 예전 이름 alpha. PC 쪽은 다 바꿨고 NAS 만 남음.
+- 코드: `E:\claude\aurora`
 - GitHub: `h4ru1012/aurora` (비공개, 예전 `h4ru1012/alpha`). main 에 push 하면 GitHub Actions 가 타입 검사·테스트·Docker 이미지(`ghcr.io/h4ru1012/<저장소이름>:latest`)를 만들어요.
 - 운영: https://ftp.h4ru.xyz (Cloudflare → 라즈베리파이 nginx 192.168.219.199 → NAS 192.168.219.200:3100)
 - 스택: Node 24+(TypeScript 그대로 실행), Fastify 5, node:sqlite, sharp, ffmpeg, nodemailer / React 19, Vite 8, Tailwind 4, shadcn 스타일(radix-ui), Lucide, react-query, react-router 7. **패키지는 항상 최신**으로.
 
 ## 2. 지금 하던 일 (이어서 할 것, 순서대로)
 
-### ① alpha → aurora 이름 바꾸기 — 거의 끝
+### ① alpha → aurora 이름 바꾸기 — NAS 옮기기만 남음
 - [x] 코드 안 이름 전부: 쿠키 `aurora_session`(옛 `alpha_session` 도 만료까지 읽음), DB `aurora.db`(첫 실행 때 `alpha.db` 를 자동으로 옮김), 파일 폴더 안 `.aurora`(옛 `.alpha` 자동으로 옮김), 공유 쿠키 `aurora_s_`, localStorage `aurora:*`(옛 값 자동 이전), 화면 기본 이름 `aurora`, 로그 `[aurora]`, docker-compose·deploy 문서
 - [x] 테스트 19개 통과 (`npm test`)
 - [x] 커밋·push (3c4375f)
 - [x] GitHub 저장소 이름 → `h4ru1012/aurora`, remote 바꿈. 이미지 빌드 성공(56f67c1) → `ghcr.io/h4ru1012/aurora:latest` 있음. NAS 이전 가능
-- [ ] PC 폴더 이름: `E:\claude\alpha` → `E:\claude\aurora` (실행 중인 node 서버를 먼저 끄기: PowerShell `Get-CimInstance Win32_Process -Filter "Name='node.exe'" | ? CommandLine -match 'server[\\/]main\.ts' | % { Stop-Process -Id $_.ProcessId -Force }`)
+- [x] PC 폴더 이름: `E:\claude\aurora` 로 바꿈. 새 폴더에서 typecheck·테스트 19개 통과 확인 (2026-11-14)
+- [x] 메모리 파일: `C:\Users\haru\.claude\projects\E--claude\memory\project_aurora.md` (+ `MEMORY.md` 한 줄)
 - [ ] NAS 옮기기 (사용자가 직접. 아래 4번 참고)
-- [ ] 메모리 파일 이름/내용 갱신: `C:\Users\haru\.claude\projects\E--claude\memory\project_alpha.md` (+ `MEMORY.md` 한 줄)
 
 ### ② 약관 새로 쓰기 — 사용자 답 기다리는 중
 사용자가 다른 사이트(RailteyNAS)의 면책조항을 참고로 줬어요. **그대로 베끼지 말고** 우리 말로 새로 써요. 가져올 것 / 피할 것은 정리해서 사용자에게 이미 설명함:
@@ -78,7 +78,7 @@ SMTP_TLS_NAME: h4ru.xyz
 
 ## 6. 로컬에서 돌리기
 ```bash
-cd E:\claude\alpha        # (이름 바꾼 뒤에는 E:\claude\aurora)
+cd E:\claude\aurora
 npm install
 npm run typecheck && npm test   # 테스트 19개 (실제 서버를 띄워서 확인)
 npm run build
@@ -87,6 +87,6 @@ npm start                 # .env 의 PORT=3100, 로컬 관리자 계정은 .env 
 메일 없이 이메일 인증을 확인하려면 `MAIL_CAPTURE_DIR=data/mail` 을 붙여서 켜면 메일이 파일로 저장돼요.
 
 ## 7. 다른 계정에서 시작하는 법
-1. Claude Code(데스크톱 앱 Code 탭이나 터미널 `claude`)를 **`E:\claude\alpha` 폴더**에서 연다 (이름을 이미 바꿨으면 `E:\claude\aurora`).
+1. Claude Code(데스크톱 앱 Code 탭이나 터미널 `claude`)를 **`E:\claude\aurora` 폴더**에서 연다.
 2. 첫 메시지: **"HANDOFF.md 랑 PROGRESS.md 읽고 이어서 해줘"**
 3. 이어받은 쪽은 2번의 체크 안 된 항목부터 진행.
