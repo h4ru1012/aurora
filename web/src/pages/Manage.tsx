@@ -1,5 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
+  Bell,
+  Send,
+  ShieldAlert,
   Activity,
   BrushCleaning,
   CheckCircle2,
@@ -30,6 +33,7 @@ import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/input';
 import { Badge, Progress, Skeleton } from '@/components/ui/misc';
 import { Switch } from '@/components/ui/switch';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api } from '@/lib/api';
 import { queryClient, usePageTitle } from '@/lib/query';
@@ -75,6 +79,12 @@ interface Settings {
   cdnFolder: string;
   maxUploadGB: number;
   shareDefaultDays: number;
+  loginMaxFailures: number;
+  loginFailWindowMinutes: number;
+  blockLan: boolean;
+  blockWholeSite: boolean;
+  discordWebhook: string;
+  discordEvents: string[];
 }
 
 interface SessionRow {
@@ -327,9 +337,38 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
+const NOTIFY_GROUPS = [
+  { value: 'fail', label: '로그인 실패', hint: '비밀번호 틀림, 공유 링크 비밀번호 틀림' },
+  { value: 'block', label: 'IP 차단', hint: '너무 많이 틀려서 IP 가 막혔을 때' },
+  { value: 'signup', label: '가입 신청', hint: '승인할 사람이 생겼을 때' },
+  { value: 'login', label: '로그인·로그아웃' },
+  { value: 'write', label: '편집', hint: '올리기, 새 폴더, 이름 바꾸기, 옮기기, 삭제, 되살리기' },
+  { value: 'share', label: '공유', hint: '공유 링크 만들기·끄기, 방문자가 열거나 내려받음' },
+  { value: 'admin', label: '관리', hint: '승인·거절, 권한, 초대 코드, 설정 변경, IP 차단 풀기' },
+  { value: 'read', label: '읽기', hint: '폴더 열기, 파일 열기·내려받기, 검색' },
+];
+
+function minutesInWords(m: number) {
+  if (!m) return '—';
+  if (m < 60) return `${m}분`;
+  if (m < 1440) return `${(m / 60).toFixed(m % 60 ? 1 : 0)}시간`;
+  const d = m / 1440;
+  return d >= 365 ? `약 ${(d / 365).toFixed(d % 365 < 2 ? 0 : 1)}년 (${Math.round(d)}일)` : `${d.toFixed(d % 1 ? 1 : 0)}일`;
+}
+
+function SectionTitle({ icon, title }: { icon: ReactNode; title: string }) {
+  return (
+    <h3 className="flex items-center gap-2 pb-1 pt-6 text-sm font-semibold text-text-2 [&_svg]:size-4 [&_svg]:text-link">
+      {icon}
+      {title}
+    </h3>
+  );
+}
+
 function SettingsForm() {
   const { data } = useQuery({ queryKey: ['admin-settings'], queryFn: () => api.get<{ settings: Settings }>('/api/admin/settings') });
   const [f, setF] = useState<Settings | null>(null);
+  const [testing, setTesting] = useState(false);
   useEffect(() => {
     if (data) setF(data.settings);
   }, [data]);
@@ -345,7 +384,7 @@ function SettingsForm() {
   if (!f || !data) return <Skeleton className="h-[480px] rounded-2xl" />;
   const dirty = JSON.stringify(f) !== JSON.stringify(data.settings);
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setF({ ...f, [k]: v });
-  const num = (k: 'trashDays' | 'maxUploadGB' | 'shareDefaultDays') => (e: React.ChangeEvent<HTMLInputElement>) => set(k, Number(e.target.value.replace(/\D/g, '')) || 0);
+  const num = (k: 'trashDays' | 'maxUploadGB' | 'shareDefaultDays' | 'loginMaxFailures' | 'loginFailWindowMinutes') => (e: React.ChangeEvent<HTMLInputElement>) => set(k, Number(e.target.value.replace(/\D/g, '')) || 0);
 
   return (
     <form
@@ -417,6 +456,74 @@ function SettingsForm() {
             ))}
           </div>
         </Field>
+
+        <SectionTitle icon={<ShieldAlert />} title="보안" />
+        <Field label="로그인 실패 차단" hint="같은 IP 에서 이 기간 안에 이만큼 틀리면, 관리자가 풀어 줄 때까지 그 IP 를 막아요. (관리 → 접속 기기)">
+          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            <Input inputMode="numeric" value={f.loginFailWindowMinutes} onChange={num('loginFailWindowMinutes')} className="h-11 w-32" aria-label="기간(분)" />
+            <span>분 안에</span>
+            <Input inputMode="numeric" value={f.loginMaxFailures} onChange={num('loginMaxFailures')} className="h-11 w-20" aria-label="횟수" />
+            <span>번 이상 틀리면 차단</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">= {minutesInWords(f.loginFailWindowMinutes)}</p>
+        </Field>
+        <Field label="LAN 도 차단" hint="꺼 두면 집 안(LAN·Tailscale)에서는 아무리 틀려도 막히지 않아요. 내가 갇히지 않게 꺼 두는 걸 추천해요.">
+          <Switch checked={f.blockLan} onCheckedChange={(v) => set('blockLan', v)} />
+        </Field>
+        <Field label="차단되면 사이트 전체 막기" hint="끄면 로그인·가입·공유 비밀번호만 막혀요. 켜면 그 IP 는 아무것도 못 열어요.">
+          <Switch checked={f.blockWholeSite} onCheckedChange={(v) => set('blockWholeSite', v)} />
+        </Field>
+
+        <SectionTitle icon={<Bell />} title="디스코드 알림" />
+        <Field label="웹훅 주소" hint="디스코드 채널 설정 → 연동 → 웹후크 → 새 웹후크 → 'Webhook URL 복사'. 비우면 알림을 보내지 않아요.">
+          <div className="flex max-w-xl flex-wrap gap-2">
+            <Input
+              value={f.discordWebhook}
+              onChange={(e) => set('discordWebhook', e.target.value.trim())}
+              placeholder="https://discord.com/api/webhooks/…"
+              className="h-11 min-w-0 flex-1 font-mono text-[13px]"
+              autoComplete="off"
+            />
+            <Button
+              type="button"
+              variant="glass"
+              disabled={!f.discordWebhook || testing}
+              onClick={async () => {
+                setTesting(true);
+                try {
+                  const r = await api.post<{ ok: boolean; message: string }>('/api/admin/notify/test', { webhook: f.discordWebhook });
+                  (r.ok ? toast.success : toast.error)(r.message);
+                } catch (e) {
+                  toast.error(errorMessage(e));
+                } finally {
+                  setTesting(false);
+                }
+              }}
+            >
+              <Send /> 테스트 보내기
+            </Button>
+          </div>
+        </Field>
+        <Field label="알림 보낼 일" hint="활동 기록에 남는 일 중에서 골라요. '읽기'는 아주 많아질 수 있어요.">
+          <div className="flex max-w-xl flex-wrap gap-1.5">
+            {NOTIFY_GROUPS.map((g) => {
+              const on = f.discordEvents.includes(g.value);
+              return (
+                <label
+                  key={g.value}
+                  className={cn('flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-border px-3 text-sm hover:bg-hover', on && 'border-primary/50 bg-selected')}
+                  title={g.hint}
+                >
+                  <Checkbox
+                    checked={on}
+                    onCheckedChange={(c) => set('discordEvents', c === true ? [...f.discordEvents, g.value] : f.discordEvents.filter((x) => x !== g.value))}
+                  />
+                  {g.label}
+                </label>
+              );
+            })}
+          </div>
+        </Field>
       </div>
       <div className="sticky bottom-[96px] -mx-5 flex items-center justify-end gap-3 rounded-b-2xl border-t border-border bg-[var(--glass-strong)] px-5 py-4 backdrop-blur-xl lg:bottom-0">
         {dirty && <span className="mr-auto text-xs text-warn-soft">저장하지 않은 변경이 있어요.</span>}
@@ -444,6 +551,18 @@ function Sessions() {
       toast.success('로그아웃시켰어요.');
       refresh();
     },
+  });
+  const blocks = useQuery({
+    queryKey: ['admin-blocks'],
+    queryFn: () => api.get<{ blocks: { ip: string; blockedAt: number; failures: number; country: string | null; usernames: string[] }[] }>('/api/admin/blocks'),
+  });
+  const lift = useMutation({
+    mutationFn: (ip: string) => api.del(`/api/admin/blocks/${encodeURIComponent(ip)}`),
+    onSuccess: () => {
+      toast.success('차단을 풀었어요.');
+      void queryClient.invalidateQueries({ queryKey: ['admin-blocks'] });
+    },
+    onError: (e) => toast.error(errorMessage(e)),
   });
   if (isLoading) return <Skeleton className="h-64 rounded-2xl" />;
   const list = data?.sessions ?? [];
@@ -481,6 +600,34 @@ function Sessions() {
           </li>
         ))}
       </ul>
+      <h3 className="mt-5 flex items-center gap-2 text-[15px] font-semibold">
+        <ShieldAlert className="size-4 text-danger-soft" /> 차단된 IP {blocks.data?.blocks.length ? <span className="text-muted-foreground">{blocks.data.blocks.length}개</span> : null}
+      </h3>
+      {!blocks.data?.blocks.length ? (
+        <p className="text-sm text-muted-foreground">차단된 IP 가 없어요.</p>
+      ) : (
+        <ul className="glass divide-y divide-border/60 overflow-hidden rounded-2xl">
+          {blocks.data.blocks.map((b) => (
+            <li key={b.ip} className="flex flex-wrap items-center gap-3 px-4 py-3">
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-danger/15 text-danger-soft">
+                <ShieldAlert className="size-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="tabular truncate text-sm font-semibold">
+                  {b.ip}
+                  {b.country && <span className="font-normal text-muted-foreground"> · {countryName(b.country)}</span>}
+                </div>
+                <div className="truncate text-xs text-muted-foreground">
+                  {formatDate(b.blockedAt, true)} 차단 · {b.failures}번 틀림{b.usernames.length ? ` · 넣은 아이디: ${b.usernames.join(', ')}` : ''}
+                </div>
+              </div>
+              <Button variant="ghost" size="sm" disabled={lift.isPending} onClick={() => lift.mutate(b.ip)}>
+                차단 풀기
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
       <ConfirmDialog
         open={confirmAll}
         onOpenChange={setConfirmAll}
