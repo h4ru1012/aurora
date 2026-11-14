@@ -108,7 +108,7 @@ export async function buildApp() {
     if (req.url.startsWith('/api/')) return reply.code(404).send({ error: '없는 주소예요.' });
     const html = req.method === 'GET' && !req.url.startsWith('/c/') && !/\.[a-z0-9]{2,5}(\?|$)/i.test(req.url) ? indexHtml() : null;
     // The site name chosen by the admin, so the tab and link previews show it before the app loads.
-    const page = html?.replace('<title>Alpha</title>', `<title>${config.siteName.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)}</title>`);
+    const page = html?.replace('<title>Aurora</title>', `<title>${config.siteName.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)}</title>`);
     if (page) {
       // Client-side routes (/files/..., /admin, /s/<id>) all load the app.
       return reply.type('text/html; charset=utf-8').header('cache-control', 'no-cache').send(page);
@@ -136,9 +136,9 @@ function housekeeping(log: { info: (m: string) => void; warn: (m: string) => voi
     const uploads = purgeStaleUploads();
     db.prepare('DELETE FROM activity WHERE at < ?').run(Date.now() - 180 * 86_400_000);
     db.prepare('DELETE FROM shares WHERE expires_at IS NOT NULL AND expires_at < ?').run(Date.now() - 30 * 86_400_000);
-    if (trash || uploads) log.info(`[alpha] 정리: 휴지통 ${trash}개, 멈춘 업로드 ${uploads}개`);
+    if (trash || uploads) log.info(`[aurora] 정리: 휴지통 ${trash}개, 멈춘 업로드 ${uploads}개`);
   } catch (err) {
-    log.warn(`[alpha] 정리 중 문제: ${(err as Error).message}`);
+    log.warn(`[aurora] 정리 중 문제: ${(err as Error).message}`);
   }
 }
 
@@ -159,7 +159,7 @@ if (import.meta.main) {
   process.on('SIGINT', () => void shutdown('SIGINT'));
 
   await app.listen({ port: config.port, host: config.host });
-  app.log.info(`[alpha] 실행 중 → ${config.publicUrl}  (파일: ${config.filesRoot})`);
+  app.log.info(`[aurora] 실행 중 → ${config.publicUrl}  (파일: ${config.filesRoot})`);
   if (needsSetup()) {
     const line = '='.repeat(60);
     console.log(`
@@ -170,5 +170,5 @@ ${line}
 ${line}
 `);
   }
-  if (!fs.existsSync(path.join(config.webDist, 'index.html'))) app.log.warn('[alpha] 웹 화면이 아직 빌드되지 않았어요: npm run build');
+  if (!fs.existsSync(path.join(config.webDist, 'index.html'))) app.log.warn('[aurora] 웹 화면이 아직 빌드되지 않았어요: npm run build');
 }

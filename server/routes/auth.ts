@@ -244,7 +244,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
             db.prepare('UPDATE invites SET uses = uses - 1 WHERE code = ?').run(invite.code);
             db.prepare('DELETE FROM invite_uses WHERE user_id = ?').run(id);
           }
-          req.log.warn(`[alpha] 인증 메일 실패: ${mailError(err)}`);
+          req.log.warn(`[aurora] 인증 메일 실패: ${mailError(err)}`);
           return fail(reply, 502, '인증 메일을 보내지 못했어요. 주소를 확인하거나 잠시 후 다시 해 주세요.');
         }
       }

@@ -38,7 +38,7 @@ export const config = {
   host: env.HOST || '0.0.0.0',
   publicUrl,
   secureCookies: publicUrl.startsWith('https://'),
-  siteName: env.SITE_NAME || 'Alpha',
+  siteName: env.SITE_NAME || 'Aurora',
   /** App data: database, thumbnails. */
   dataDir: path.resolve(env.DATA_DIR || path.join(appRoot, 'data')),
   /** The NAS folders the app shows (each top-level folder is a "shared folder"). */
@@ -61,6 +61,6 @@ export const config = {
 };
 
 if (config.adminPassword.length > 0 && config.adminPassword.length < 8) {
-  console.error('[alpha] ADMIN_PASSWORD 는 8자 이상이어야 해요.');
+  console.error('[aurora] ADMIN_PASSWORD 는 8자 이상이어야 해요.');
   process.exit(1);
 }
