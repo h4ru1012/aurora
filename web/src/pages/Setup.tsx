@@ -124,7 +124,7 @@ export function SetupPage() {
           />
           <div className="relative">
             <Logo name={f.siteName.trim() || info?.siteName || 'Alpha'} />
-            <h1 className="mt-6 text-2xl font-bold tracking-tight">처음 설정</h1>
+            <h1 className="mt-6 text-2xl font-bold tracking-tight">설치 마법사</h1>
             <p className="mt-1.5 text-sm text-muted-foreground">몇 가지만 정하면 바로 쓸 수 있어요.</p>
             <ol className="mt-7 hidden gap-1 md:grid">
               {STEPS.map((s, i) => {

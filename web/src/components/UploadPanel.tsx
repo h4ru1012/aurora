@@ -47,7 +47,7 @@ export function UploadPanel() {
     ? `${active.length}개 올리는 중`
     : failed.length
       ? `${failed.length}개 실패`
-      : `${doneCount}개 다 올렸어요`;
+      : `${doneCount}개 다 올렸어요.`;
 
   return (
     <section className="anim-rise floating fixed bottom-[calc(max(12px,env(safe-area-inset-bottom))+76px)] right-3 z-40 w-[min(380px,calc(100vw-24px))] overflow-hidden rounded-2xl lg:bottom-5 lg:right-5">
@@ -96,7 +96,7 @@ export function UploadPanel() {
                   </div>
                 ) : (
                   <div className={cn('mt-0.5 truncate text-[11px]', i.status === 'error' ? 'text-danger-soft' : 'text-muted-foreground')}>
-                    {i.status === 'done' ? formatBytes(i.size) : i.status === 'canceled' ? '취소했어요' : i.error}
+                    {i.status === 'done' ? formatBytes(i.size) : i.status === 'canceled' ? '취소했어요.' : i.error}
                   </div>
                 )}
               </div>

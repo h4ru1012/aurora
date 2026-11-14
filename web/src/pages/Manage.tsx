@@ -403,7 +403,7 @@ function SettingsForm() {
         </Field>
       </div>
       <div className="sticky bottom-[96px] -mx-5 flex items-center justify-end gap-3 rounded-b-2xl border-t border-border bg-[var(--glass-strong)] px-5 py-4 backdrop-blur-xl lg:bottom-0">
-        {dirty && <span className="mr-auto text-xs text-warn-soft">저장하지 않은 변경이 있어요</span>}
+        {dirty && <span className="mr-auto text-xs text-warn-soft">저장하지 않은 변경이 있어요.</span>}
         <Button type="button" variant="ghost" disabled={!dirty} onClick={() => setF(data.settings)}>
           되돌리기
         </Button>

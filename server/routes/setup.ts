@@ -56,7 +56,7 @@ export async function localOnlyUntilSetup(req: FastifyRequest, reply: FastifyRep
   return reply
     .code(403)
     .type('text/plain; charset=utf-8')
-    .send('처음 설정이 아직 끝나지 않았어요.\n설정이 끝날 때까지는 집 안 네트워크에서만 열 수 있어요.\n');
+    .send('설치 마법사가 아직 끝나지 않았어요.\n끝날 때까지는 LAN에서만 열 수 있어요.\n');
 }
 
 const SUGGESTED = ['사진', '영상', '문서'];

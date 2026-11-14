@@ -156,8 +156,8 @@ if (import.meta.main) {
     const line = '='.repeat(60);
     console.log(`
 ${line}
-  처음 실행이에요. 집 안 네트워크에서 ${config.publicUrl}/setup 을 열어
-  설정을 마쳐 주세요. 끝날 때까지 외부 접속은 막혀 있어요.
+  처음 실행이에요. LAN에서 ${config.publicUrl}/setup 을 열어
+  설치 마법사를 끝내 주세요. 끝날 때까지 외부 접속은 막혀 있어요.
 ${line}
 `);
   }

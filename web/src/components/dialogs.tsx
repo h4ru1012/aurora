@@ -226,7 +226,7 @@ export function MoveDialog({
               <ChevronRight className="size-4 text-muted-foreground" />
             </button>
           ))}
-          {!isLoading && !folders.length && <div className="grid h-32 place-items-center text-sm text-muted-foreground">하위 폴더가 없어요</div>}
+          {!isLoading && !folders.length && <div className="grid h-32 place-items-center text-sm text-muted-foreground">하위 폴더가 없어요.</div>}
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>

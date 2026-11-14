@@ -287,7 +287,7 @@ function ActivityList() {
     refetchInterval: 30_000,
   });
   if (isLoading) return <Skeleton className="h-64 rounded-2xl" />;
-  if (!data?.activity.length) return <div className="glass rounded-2xl"><EmptyState icon={<Activity />} title="아직 기록이 없어요" /></div>;
+  if (!data?.activity.length) return <div className="glass rounded-2xl"><EmptyState icon={<Activity />} title="아직 기록이 없어요." /></div>;
   return (
     <ul className="glass divide-y divide-border/60 overflow-hidden rounded-2xl">
       {data.activity.map((a) => (
@@ -313,7 +313,7 @@ function ActivityList() {
 function InviteList() {
   const { data } = useQuery({ queryKey: ['admin-invites'], queryFn: () => api.get<{ invites: Invite[] }>('/api/admin/invites') });
   const del = useMutation({ mutationFn: (code: string) => api.del(`/api/admin/invites/${encodeURIComponent(code)}`), onSuccess: refresh });
-  if (!data?.invites.length) return <div className="glass rounded-2xl"><EmptyState icon={<Ticket />} title="만든 초대 코드가 없어요" /></div>;
+  if (!data?.invites.length) return <div className="glass rounded-2xl"><EmptyState icon={<Ticket />} title="만든 초대 코드가 없어요." /></div>;
   return (
     <ul className="glass divide-y divide-border/60 overflow-hidden rounded-2xl">
       {data.invites.map((i) => {
