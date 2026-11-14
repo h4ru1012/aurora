@@ -1,0 +1,183 @@
+// End-to-end API tests: starts a real server on a temp data folder.
+import assert from 'node:assert/strict';
+import { spawn, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const tmp = path.join(root, 'data', `test-${process.pid}`);
+const files = path.join(tmp, 'files');
+const PORT = 3900 + (process.pid % 90);
+const base = `http://localhost:${PORT}`;
+let server: ChildProcess;
+
+class Client {
+  cookie = '';
+  async req(method: string, url: string, body?: unknown, raw?: Buffer) {
+    const headers: Record<string, string> = { origin: base };
+    if (this.cookie) headers.cookie = this.cookie;
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    if (raw) headers['content-type'] = 'application/octet-stream';
+    const res = await fetch(base + url, { method, headers, body: raw ? new Uint8Array(raw) : (body !== undefined ? JSON.stringify(body) : undefined) });
+    const set = res.headers.getSetCookie();
+    for (const c of set) {
+      const [kv] = c.split(';');
+      const [k] = kv.split('=');
+      this.cookie = [...this.cookie.split('; ').filter((x) => x && !x.startsWith(k + '=')), kv].join('; ');
+    }
+    const text = await res.text();
+    let json: any = null;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      json = text;
+    }
+    return { status: res.status, json, headers: res.headers };
+  }
+}
+
+const admin = new Client();
+
+before(async () => {
+  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.mkdirSync(path.join(files, '사진', '여행'), { recursive: true });
+  fs.mkdirSync(path.join(files, '비밀'), { recursive: true });
+  fs.mkdirSync(path.join(files, 'CDN'), { recursive: true });
+  fs.writeFileSync(path.join(files, '사진', '여행', '메모.txt'), '안녕');
+  fs.writeFileSync(path.join(files, '비밀', 'key.txt'), 'secret');
+  fs.writeFileSync(path.join(files, 'CDN', 'a.css'), 'body{}');
+  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/main.ts'], {
+    cwd: root,
+    env: { ...process.env, PORT: String(PORT), DATA_DIR: path.join(tmp, 'db'), FILES_ROOT: files, ADMIN_USERNAME: 'boss', ADMIN_PASSWORD: 'boss-password', UPLOAD_CHUNK_SIZE: '1M', LOG_LEVEL: 'warn' },
+    stdio: ['ignore', 'ignore', 'inherit'],
+  });
+  for (let i = 0; i < 50; i++) {
+    try {
+      if ((await fetch(base + '/healthz')).ok) break;
+    } catch {
+      // not yet
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  const r = await admin.req('POST', '/api/auth/login', { username: 'boss', password: 'boss-password' });
+  assert.equal(r.status, 200);
+});
+
+after(async () => {
+  if (server && server.exitCode === null) {
+    const exited = new Promise((r) => server.once('exit', r));
+    server.kill();
+    await exited;
+  }
+  // Windows may hold the database a moment longer.
+  for (let i = 0; i < 10; i++) {
+    try {
+      fs.rmSync(tmp, { recursive: true, force: true });
+      return;
+    } catch {
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  }
+});
+
+test('rejects bad logins, cross-site writes and path tricks', async () => {
+  const c = new Client();
+  assert.equal((await c.req('POST', '/api/auth/login', { username: 'boss', password: 'nope-nope' })).status, 401);
+  assert.equal((await c.req('GET', '/api/fs/list')).status, 401);
+  for (const p of ['..', '../..', '사진/../../x', '.alpha', '사진\\..\\..']) {
+    const r = await admin.req('GET', `/api/fs/list?path=${encodeURIComponent(p)}`);
+    assert.equal(r.status, 400, p);
+  }
+  const res = await fetch(base + '/api/fs/mkdir', { method: 'POST', headers: { origin: 'https://evil.example', cookie: admin.cookie, 'content-type': 'application/json' }, body: '{"path":"","name":"x"}' });
+  assert.equal(res.status, 403);
+});
+
+test('chunked upload lands in the folder with a free name', async () => {
+  const data = Buffer.alloc(2.5 * 1024 * 1024, 7);
+  const start = await admin.req('POST', '/api/uploads', { dir: '사진/여행', name: '메모.txt', size: data.length });
+  assert.equal(start.status, 201);
+  const { id, chunkSize } = start.json;
+  // Out of order, like parallel workers.
+  for (const i of [2, 0, 1]) {
+    const r = await admin.req('PUT', `/api/uploads/${id}?offset=${i * chunkSize}`, undefined, data.subarray(i * chunkSize, (i + 1) * chunkSize));
+    assert.equal(r.status, 200);
+    if (i === 1) assert.equal(r.json.complete, true);
+  }
+  const saved = path.join(files, '사진', '여행', '메모 (1).txt');
+  assert.equal(fs.statSync(saved).size, data.length);
+});
+
+test('folders: mkdir, rename, move, trash and restore', async () => {
+  assert.equal((await admin.req('POST', '/api/fs/mkdir', { path: '사진', name: '새 폴더' })).status, 201);
+  assert.equal((await admin.req('POST', '/api/fs/rename', { path: '사진/새 폴더', name: '모음' })).status, 200);
+  assert.equal((await admin.req('POST', '/api/fs/move', { paths: ['사진/여행/메모.txt'], to: '사진/모음' })).status, 200);
+  assert.ok(fs.existsSync(path.join(files, '사진', '모음', '메모.txt')));
+  assert.equal((await admin.req('POST', '/api/fs/move', { paths: ['사진'], to: '사진/모음' })).status, 400);
+  assert.equal((await admin.req('POST', '/api/fs/delete', { paths: ['사진/모음'] })).status, 200);
+  assert.ok(!fs.existsSync(path.join(files, '사진', '모음')));
+  const trash = await admin.req('GET', '/api/trash');
+  assert.equal(trash.json.items.length, 1);
+  const restored = await admin.req('POST', '/api/trash/restore', { ids: [trash.json.items[0].id] });
+  assert.deepEqual(restored.json.paths, ['사진/모음']);
+  assert.ok(fs.existsSync(path.join(files, '사진', '모음', '메모.txt')));
+});
+
+test('members see only their folders; signup needs approval or an invite', async () => {
+  const pending = new Client();
+  const s = await pending.req('POST', '/api/auth/signup', { username: 'friend1', name: '친구', password: 'friend-pass' });
+  assert.equal(s.json.pending, true);
+  assert.equal((await pending.req('POST', '/api/auth/login', { username: 'friend1', password: 'friend-pass' })).status, 403);
+
+  const inv = await admin.req('POST', '/api/admin/invites', { days: 7, maxUses: 1, folders: ['사진'] });
+  const member = new Client();
+  const s2 = await member.req('POST', '/api/auth/signup', { username: 'friend2', name: '친구2', password: 'friend-pass', inviteCode: inv.json.invite.code });
+  assert.equal(s2.status, 201);
+  assert.equal(s2.json.user.status, 'active');
+  // Invite is used up.
+  assert.equal((await new Client().req('POST', '/api/auth/signup', { username: 'friend3', name: 'x', password: 'friend-pass', inviteCode: inv.json.invite.code })).status, 400);
+
+  const rootList = await member.req('GET', '/api/fs/list');
+  assert.deepEqual(rootList.json.entries.map((e: { name: string }) => e.name), ['사진']);
+  assert.equal((await member.req('GET', '/api/fs/list?path=' + encodeURIComponent('비밀'))).status, 404);
+  assert.equal((await member.req('GET', '/api/fs/file?path=' + encodeURIComponent('비밀/key.txt'))).status, 404);
+  assert.equal((await member.req('GET', '/api/fs/file?path=' + encodeURIComponent('사진/여행/메모 (1).txt'))).status, 200);
+  assert.equal((await member.req('POST', '/api/fs/mkdir', { path: '사진', name: 'x' })).status, 403);
+  const found = await member.req('GET', '/api/fs/search?q=key');
+  assert.equal(found.json.entries.length, 0);
+});
+
+test('share links: expiry, password, no escape from the shared folder', async () => {
+  const s = await admin.req('POST', '/api/shares', { path: '사진', days: 1, password: 'pw12' });
+  const id = s.json.share.id;
+  const visitor = new Client();
+  assert.equal((await visitor.req('GET', `/api/s/${id}`)).json.locked, true);
+  assert.equal((await visitor.req('GET', `/api/s/${id}/list`)).status, 401);
+  assert.equal((await visitor.req('POST', `/api/s/${id}/unlock`, { password: 'wrong' })).status, 401);
+  assert.equal((await visitor.req('POST', `/api/s/${id}/unlock`, { password: 'pw12' })).status, 200);
+  const list = await visitor.req('GET', `/api/s/${id}/list`);
+  assert.ok(list.json.entries.some((e: { name: string }) => e.name === '여행'));
+  assert.equal((await visitor.req('GET', `/api/s/${id}/file?path=${encodeURIComponent('../비밀/key.txt')}`)).status, 400);
+  const zip = await visitor.req('GET', `/api/s/${id}/zip`);
+  assert.equal(zip.status, 200);
+  assert.equal(zip.headers.get('content-type'), 'application/zip');
+});
+
+test('CDN folder is public, everything else is not', async () => {
+  const r = await fetch(`${base}/c/a.css`);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('access-control-allow-origin'), '*');
+  assert.match(r.headers.get('cache-control') ?? '', /public/);
+  assert.equal((await fetch(`${base}/c/${encodeURIComponent('../비밀/key.txt')}`)).status, 404);
+  assert.equal((await fetch(`${base}/c/`)).status, 404);
+});
+
+test('Range requests and HTML served as text', async () => {
+  fs.writeFileSync(path.join(files, '사진', 'x.html'), '<script>alert(1)</script>');
+  const r = await fetch(`${base}/api/fs/file?path=${encodeURIComponent('사진/x.html')}`, { headers: { cookie: admin.cookie, range: 'bytes=0-7' } });
+  assert.equal(r.status, 206);
+  assert.equal(await r.text(), '<script>');
+  assert.match(r.headers.get('content-type') ?? '', /text\/plain/);
+  assert.match(r.headers.get('content-security-policy') ?? '', /sandbox/);
+});
