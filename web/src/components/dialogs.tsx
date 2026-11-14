@@ -3,6 +3,7 @@ import { Check, ChevronRight, Copy, CornerLeftUp, FolderInput, Link2, Lock } fro
 import { useEffect, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { api, ApiError, type Entry, type Share } from '@/lib/api';
+import { useMe } from '@/lib/query';
 import { cn, formatDate } from '@/lib/utils';
 import { FileIcon } from './FileIcon';
 import { Button } from './ui/button';
@@ -249,12 +250,15 @@ const EXPIRY = [
 
 /** Share link settings: expiry + optional password, then copy the link. */
 export function SharePanel({ path, compact }: { path: string; compact?: boolean }) {
-  const [days, setDays] = useState<number | null>(7);
+  const { data: me } = useMe();
+  const def = me?.shareDefaultDays ?? 7;
+  const [days, setDays] = useState<number | null>(def || null);
   const [usePw, setUsePw] = useState(false);
   const [pw, setPw] = useState('');
   const [share, setShare] = useState<Share | null>(null);
   useEffect(() => {
     setShare(null);
+    setDays(def || null);
     setPw('');
     setUsePw(false);
   }, [path]);

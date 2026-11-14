@@ -181,3 +181,34 @@ test('Range requests and HTML served as text', async () => {
   assert.match(r.headers.get('content-type') ?? '', /text\/plain/);
   assert.match(r.headers.get('content-security-policy') ?? '', /sandbox/);
 });
+
+test('admin settings apply immediately; members cannot reach admin APIs', async () => {
+  const sys = await admin.req('GET', '/api/admin/system');
+  assert.equal(sys.status, 200);
+  assert.ok(sys.json.disk.total > 0);
+
+  assert.equal((await admin.req('PATCH', '/api/admin/settings', { trashDays: 0 })).status, 400);
+  assert.equal((await admin.req('PATCH', '/api/admin/settings', { cdnFolder: '../x' })).status, 400);
+  const r = await admin.req('PATCH', '/api/admin/settings', { siteName: '테스트 NAS', signupOpen: false, cdnEnabled: false });
+  assert.equal(r.status, 200);
+  assert.equal((await new Client().req('GET', '/api/me')).json.siteName, '테스트 NAS');
+  // Signup closed without an invite; CDN off.
+  assert.equal((await new Client().req('POST', '/api/auth/signup', { username: 'late1', name: 'x', password: 'late-pass1' })).status, 403);
+  assert.equal((await fetch(`${base}/c/a.css`)).status, 404);
+  await admin.req('PATCH', '/api/admin/settings', { signupOpen: true, cdnEnabled: true });
+  assert.equal((await fetch(`${base}/c/a.css`)).status, 200);
+
+  const member = new Client();
+  await member.req('POST', '/api/auth/login', { username: 'friend2', password: 'friend-pass' });
+  assert.equal((await member.req('GET', '/api/admin/system')).status, 403);
+  assert.equal((await member.req('PATCH', '/api/admin/settings', { signupOpen: true })).status, 403);
+
+  // Sessions: admin can see and end the member's login.
+  const list = await admin.req('GET', '/api/admin/sessions');
+  const theirs = list.json.sessions.find((s: { username: string }) => s.username === 'friend2');
+  assert.ok(theirs);
+  assert.equal((await admin.req('DELETE', `/api/admin/sessions/${theirs.id}`)).status, 200);
+  assert.equal((await member.req('GET', '/api/fs/list')).status, 401);
+  assert.equal((await admin.req('POST', '/api/admin/maintenance', { action: 'cleanup' })).status, 200);
+  assert.equal((await admin.req('GET', '/api/fs/list')).status, 200); // still logged in
+});

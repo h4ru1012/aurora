@@ -12,6 +12,7 @@ import {
   Users,
 
   Menu,
+  Settings,
   X,
 } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -166,6 +167,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         {isAdmin && <NavItem to="/shares" icon={<Link2 />} label="공유 링크" />}
         {isAdmin && <NavItem to="/trash" icon={<Trash2 />} label="휴지통" />}
         {isAdmin && <NavItem to="/admin" icon={<Users />} label="회원 관리" badge={stats?.pending} />}
+        {isAdmin && <NavItem to="/manage" icon={<Settings />} label="관리" />}
       </nav>
       {!!favs?.favorites.length && (
         <div className="grid gap-1">
@@ -216,6 +218,11 @@ function UserMenu() {
         <DropdownMenuItem onSelect={() => navigate('/me')}>
           <UserRound /> 내 정보
         </DropdownMenuItem>
+        {user.role === 'admin' && (
+          <DropdownMenuItem onSelect={() => navigate('/manage')}>
+            <Settings /> 관리
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem danger onSelect={() => void logout()}>
           <LogOut /> 로그아웃
