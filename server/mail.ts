@@ -58,7 +58,10 @@ function shell(title: string, inner: string, foot?: string): string {
 <body style="margin:0;padding:0;background:#07080d;font-family:-apple-system,'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif;color:#f4f5f7">
 <div style="background:#07080d;background-image:linear-gradient(160deg,#1a1740 0%,#0b0c14 45%,#07080d 100%);padding:36px 16px">
 <div style="max-width:520px;margin:0 auto;background:#141722;background-image:linear-gradient(140deg,rgba(90,79,207,0.30) 0%,rgba(91,127,230,0.08) 38%,rgba(20,23,34,0) 65%);border:1px solid #2a2e42;border-radius:18px;padding:32px">
-<div style="font-weight:700;font-size:15px;color:#aba4f2;margin-bottom:22px">${esc(config.siteName)}</div>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px"><tr>
+<td style="padding-right:10px;vertical-align:middle"><img src="${esc(config.publicUrl)}/icon-192.png" width="36" height="36" alt="" style="display:block;border:0;border-radius:11px"></td>
+<td style="vertical-align:middle;font-weight:700;font-size:17px;color:#f4f5f7">${esc(config.siteName)}</td>
+</tr></table>
 <h1 style="font-size:20px;line-height:1.4;margin:0 0 16px;color:#f4f5f7">${esc(title)}</h1>
 ${inner}
 ${foot ? `<div style="border-top:1px solid #2a2e42;margin-top:26px;padding-top:16px;${SMALL}">${esc(foot)}</div>` : ''}
