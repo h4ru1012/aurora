@@ -15,6 +15,7 @@ export interface MeResponse {
   user: User | null;
   siteName: string;
   signupOpen?: boolean;
+  setupRequired?: boolean;
   loginNotice?: string;
   shareDefaultDays?: number;
 }

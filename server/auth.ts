@@ -59,8 +59,7 @@ export function ensureAdmin(log: { info: (m: string) => void; warn: (m: string) 
   const hasAdmin = db.prepare("SELECT 1 FROM users WHERE role = 'admin' LIMIT 1").get();
   if (hasAdmin) return;
   if (!config.adminPassword) {
-    log.warn('[alpha] 관리자가 없어요. ADMIN_PASSWORD 를 설정하고 다시 시작하세요.');
-    return;
+    return; // the setup wizard (/setup) creates it
   }
   db.prepare(
     "INSERT INTO users (username, name, password_hash, role, status, created_at) VALUES (?, ?, ?, 'admin', 'active', ?)",

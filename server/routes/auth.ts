@@ -14,6 +14,7 @@ import {
 } from '../auth.ts';
 import { config } from '../config.ts';
 import { getSettings } from '../settings.ts';
+import { needsSetup } from './setup.ts';
 import { db, type Invite } from '../db.ts';
 import { fail } from '../util.ts';
 
@@ -33,6 +34,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const s = getSettings();
     return {
       user: u ? publicUser(u) : null,
+      setupRequired: needsSetup(),
       siteName: config.siteName,
       signupOpen: s.signupOpen,
       loginNotice: s.loginNotice,

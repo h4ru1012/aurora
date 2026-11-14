@@ -13,6 +13,7 @@ import { cdnRoutes } from './routes/cdn.ts';
 import { fsRoutes } from './routes/fs.ts';
 import { shareRoutes } from './routes/share.ts';
 import { systemRoutes } from './routes/system.ts';
+import { setupCode, setupRoutes } from './routes/setup.ts';
 import './settings.ts';
 import { purgeStaleUploads, uploadRoutes } from './routes/upload.ts';
 import { sendStatus } from './util.ts';
@@ -67,6 +68,7 @@ export async function buildApp() {
   await app.register(shareRoutes);
   await app.register(cdnRoutes);
   await app.register(systemRoutes);
+  await app.register(setupRoutes);
 
   app.get('/healthz', async () => ({ ok: true }));
   // The static plugin answers "/" (a folder) with 403; the app decides where to go.
@@ -149,5 +151,17 @@ if (import.meta.main) {
 
   await app.listen({ port: config.port, host: config.host });
   app.log.info(`[alpha] 실행 중 → ${config.publicUrl}  (파일: ${config.filesRoot})`);
+  const code = setupCode();
+  if (code) {
+    const line = '='.repeat(56);
+    console.log(`
+${line}
+  처음 실행이에요. 브라우저에서 ${config.publicUrl}/setup 을 열고
+  아래 설치 코드를 넣어 주세요.
+
+      설치 코드:  ${code}
+${line}
+`);
+  }
   if (!fs.existsSync(path.join(config.webDist, 'index.html'))) app.log.warn('[alpha] 웹 화면이 아직 빌드되지 않았어요: npm run build');
 }

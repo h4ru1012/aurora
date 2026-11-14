@@ -9,6 +9,7 @@ import { LoginPage } from '@/pages/Login';
 import { MePage, SharesPage, TrashPage } from '@/pages/Other';
 import { ShareViewPage } from '@/pages/ShareView';
 import { ManagePage } from '@/pages/Manage';
+import { SetupPage } from '@/pages/Setup';
 
 function Loading() {
   return (
@@ -29,6 +30,7 @@ function RequireUser({ admin, children }: { admin?: boolean; children: ReactNode
       </div>
     );
   }
+  if (data?.setupRequired) return <Navigate to="/setup" replace />;
   if (!data?.user) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
   if (admin && data.user.role !== 'admin') return <Navigate to="/files" replace />;
   return <AppShell>{children}</AppShell>;
@@ -37,6 +39,7 @@ function RequireUser({ admin, children }: { admin?: boolean; children: ReactNode
 function LoginRoute() {
   const { data, isLoading } = useMe();
   if (isLoading) return <Loading />;
+  if (data?.setupRequired) return <Navigate to="/setup" replace />;
   if (data?.user) return <Navigate to="/files" replace />;
   return <LoginPage />;
 }
@@ -45,6 +48,7 @@ export function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginRoute />} />
+      <Route path="/setup" element={<SetupPage />} />
       <Route path="/s/:id" element={<ShareViewPage />} />
       <Route path="/files/*" element={<RequireUser><FilesPage /></RequireUser>} />
       <Route path="/search" element={<RequireUser><SearchPage /></RequireUser>} />
