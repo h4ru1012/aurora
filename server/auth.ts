@@ -208,5 +208,7 @@ export function publicUser(u: User) {
     groups: groups.of(u.id),
     /** What they may actually do: groups + own permissions combined. */
     grants: u.role === 'admin' ? null : effectiveGrants(u.id),
+    downloadDaily: u.download_daily ?? null,
+    uploadQuota: u.upload_quota ?? null,
   };
 }

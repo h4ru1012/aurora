@@ -379,3 +379,52 @@ test('groups: combined permissions, hidden sub-folders, personal grant wins, inv
   assert.equal((await admin.req('DELETE', `/api/admin/groups/${fri.id}`)).status, 200);
   assert.deepEqual((await admin.req('GET', '/api/admin/groups')).json.groups.map((g: { name: string }) => g.name), ['가족']);
 });
+
+test('limits: daily download amount, member upload quota, folder size cap; usage and own activity', async () => {
+  const m = new Client();
+  await m.req('POST', '/api/auth/signup', { username: 'lim1', name: '제한', password: 'lim1-pass' });
+  const id = (await admin.req('GET', '/api/admin/users')).json.users.find((u: { username: string }) => u.username === 'lim1').id;
+  fs.writeFileSync(path.join(files, 'CDN', 'big.bin'), Buffer.alloc(8 * 1024));
+  await admin.req('PATCH', `/api/admin/users/${id}`, {
+    status: 'active',
+    folders: [{ path: 'CDN', perms: ['list', 'open', 'download', 'zip', 'upload'] }],
+    downloadDailyGB: 10 / 1024 / 1024, // 10 KB a day
+    uploadQuotaGB: 4 / 1024 / 1024, // 4 KB in total
+  });
+  await m.req('POST', '/api/auth/login', { username: 'lim1', password: 'lim1-pass' });
+
+  assert.equal((await m.req('GET', '/api/fs/file?path=CDN/big.bin&dl=1')).status, 200); // 8 KB
+  const second = await m.req('GET', '/api/fs/file?path=CDN/big.bin&dl=1'); // 16 KB > 10 KB
+  assert.equal(second.status, 429);
+  assert.match(second.json.error, /하루에 내려받을 수 있는 양/);
+  assert.equal((await m.req('POST', '/api/fs/zip', { paths: ['CDN/big.bin'] })).status, 429);
+  assert.equal((await m.req('GET', '/api/fs/file?path=CDN/big.bin')).status, 200); // opening isn't limited
+
+  assert.equal((await m.req('POST', '/api/uploads', { dir: 'CDN', name: 'a.txt', size: 3000 })).status, 201);
+  // Only finished uploads count, so starting a second one is still fine.
+  const over = await m.req('POST', '/api/uploads', { dir: 'CDN', name: 'b.txt', size: 3000 });
+  assert.equal(over.status, 201);
+  const usage = (await m.req('GET', '/api/me/usage')).json;
+  assert.equal(usage.downloadToday, 8 * 1024);
+  assert.equal(usage.downloadLimit, 10 * 1024);
+  assert.equal(usage.uploadQuota, 4 * 1024);
+
+  // Finish one 3 KB upload → the next 3 KB is over the 4 KB quota.
+  const up = await m.req('POST', '/api/uploads', { dir: 'CDN', name: 'c.txt', size: 3 * 1024 });
+  await m.req('PUT', `/api/uploads/${up.json.id}?offset=0`, undefined, Buffer.alloc(3 * 1024, 1));
+  assert.equal((await m.req('GET', '/api/me/usage')).json.uploaded, 3 * 1024);
+  const quota = await m.req('POST', '/api/uploads', { dir: 'CDN', name: 'd.txt', size: 3 * 1024 });
+  assert.equal(quota.status, 507);
+  assert.match(quota.json.error, /올릴 수 있는 양/);
+
+  // Folder cap applies to admins too.
+  await admin.req('PATCH', '/api/admin/settings', { folderQuotas: { CDN: 20 / 1024 / 1024 } }); // 20 KB
+  const cap = await admin.req('POST', '/api/uploads', { dir: 'CDN', name: 'e.bin', size: 50 * 1024 });
+  assert.equal(cap.status, 507);
+  assert.match(cap.json.error, /'CDN' 폴더는/);
+  await admin.req('PATCH', '/api/admin/settings', { folderQuotas: {} });
+
+  const mine = (await m.req('GET', '/api/me/activity')).json.activity as { action: string; userId: number }[];
+  assert.ok(mine.length && mine.every((r) => r.userId === id));
+  assert.ok(mine.some((r) => r.action === 'download') && mine.some((r) => r.action === 'upload'));
+});

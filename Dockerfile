@@ -10,7 +10,8 @@ RUN npm run build
 FROM node:26-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-ENV NODE_ENV=production DATA_DIR=/data/db FILES_ROOT=/data/files PORT=3000
+# TZ: "today" (daily download amounts, logs) starts at Korean midnight.
+ENV NODE_ENV=production DATA_DIR=/data/db FILES_ROOT=/data/files PORT=3000 TZ=Asia/Seoul
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY server ./server

@@ -118,8 +118,13 @@ export function assertCan(user: User, rel: string, perm: Perm): void {
 
 // ------------------------------------------------------------ ownership
 
-export function setOwner(rel: string, userId: number): void {
-  db.prepare('INSERT OR REPLACE INTO file_owners (path, user_id, at) VALUES (?, ?, ?)').run(rel, userId, Date.now());
+export function setOwner(rel: string, userId: number, size = 0): void {
+  db.prepare('INSERT OR REPLACE INTO file_owners (path, user_id, at, size) VALUES (?, ?, ?, ?)').run(rel, userId, Date.now(), size);
+}
+
+/** A deleted item (and everything inside it) no longer belongs to anyone or counts toward a quota. */
+export function forgetOwners(rel: string): void {
+  db.prepare("DELETE FROM file_owners WHERE path = ? OR path LIKE ? ESCAPE '\\'").run(rel, `${rel.replace(/[\\%_]/g, '\\$&')}/%`);
 }
 
 const ownerOf = (rel: string) => (db.prepare('SELECT user_id FROM file_owners WHERE path = ?').get(rel) as { user_id: number } | undefined)?.user_id;

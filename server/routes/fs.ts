@@ -13,6 +13,8 @@ import {
   assertChange,
   ownedSet,
   permsAt,
+  dirSize,
+  forgetOwners,
   setOwner,
   cleanName,
   cleanRel,
@@ -30,6 +32,7 @@ import { mediaInfo, thumbnail, THUMB_SIZES } from '../thumbs.ts';
 import { contentDisposition, fail, fsErrorMessage, randomId } from '../util.ts';
 import { cdnLink } from './cdn.ts';
 import { audit, auditBrowse } from '../audit.ts';
+import { assertDownloadAllowed, forgetFolderSizes } from '../limits.ts';
 
 /** Turns PathError / fs errors into a JSON reply; rethrows anything else. */
 export function handleFsError(reply: FastifyReply, err: unknown): FastifyReply {
@@ -50,7 +53,7 @@ function relsFrom(input: unknown, user: User): string[] {
 }
 
 /** One-time zip tokens: POST picks the files, the browser then GETs the zip like a normal download. */
-const zipTokens = new Map<string, { userId: number; paths: string[]; name: string; expires: number }>();
+const zipTokens = new Map<string, { userId: number; paths: string[]; name: string; expires: number; bytes: number }>();
 
 // Storage usage by kind is a full tree walk, so it's cached and refreshed in the background.
 let usageCache: { at: number; data: unknown } | null = null;
@@ -184,6 +187,8 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       if (!rel) throw new PathError(400, '파일을 골라 주세요.');
       const download = req.query.dl === '1';
       assertCan(u, rel, download ? 'download' : 'open');
+      // Only a fresh download counts (resuming the same file with a Range request doesn't count twice).
+      if (download && !String(req.headers.range ?? '').match(/^bytes=[1-9]/)) assertDownloadAllowed(u, fs.statSync(absPath(rel)).size);
       return sendFile(req, reply, absPath(rel), {
         download,
         // Opening (preview/play) and downloading are both logged, once per start (not per video seek).
@@ -238,12 +243,17 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const rels = relsFrom(req.body?.paths, u);
       if (rels.includes('')) throw new PathError(400, '최상위 전체는 묶을 수 없어요.');
       for (const r of rels) assertCan(u, r, 'zip');
-      for (const r of rels) fs.statSync(absPath(r)); // 404 now rather than a broken zip later
+      let total = 0;
+      for (const r of rels) {
+        const st = fs.statSync(absPath(r)); // 404 now rather than a broken zip later
+        total += st.isDirectory() ? dirSize(absPath(r)) : st.size;
+      }
+      assertDownloadAllowed(u, total);
       const base = rels.length === 1 ? rels[0].split('/').pop()! : typeof req.body?.name === 'string' && req.body.name.trim() ? req.body.name.trim() : `${config.siteName}-${new Date().toISOString().slice(0, 10)}`;
       const token = randomId(24);
       const now = Date.now();
       for (const [k, v] of zipTokens) if (v.expires < now) zipTokens.delete(k);
-      zipTokens.set(token, { userId: u.id, paths: rels, name: `${base}.zip`, expires: now + 5 * 60_000 });
+      zipTokens.set(token, { userId: u.id, paths: rels, name: `${base}.zip`, expires: now + 5 * 60_000, bytes: total });
       return { url: `/api/fs/zip/${token}` };
     } catch (err) {
       return handleFsError(reply, err);
@@ -258,7 +268,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
     try {
       const items = t.paths.map((rel) => ({ abs: absPath(rel), name: rel.split('/').pop()! }));
       const stream = makeZip(items);
-      audit(req, 'zip', { path: t.paths.length === 1 ? t.paths[0] : '', detail: `${t.name} · ${t.paths.length}개: ${t.paths.slice(0, 10).join(', ')}${t.paths.length > 10 ? ' …' : ''}` });
+      audit(req, 'zip', { bytes: t.bytes, path: t.paths.length === 1 ? t.paths[0] : '', detail: `${t.name} · ${t.paths.length}개: ${t.paths.slice(0, 10).join(', ')}${t.paths.length > 10 ? ' …' : ''}` });
       reply.header('content-disposition', contentDisposition('attachment', t.name));
       reply.header('cache-control', 'no-store');
       return reply.type('application/zip').send(stream);
@@ -328,6 +338,8 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const rels = relsFrom(req.body?.paths, u);
       for (const r of rels) assertChange(u, r, 'delete');
       const n = trashItems(rels, u.id);
+      for (const r of rels) forgetOwners(r);
+      forgetFolderSizes();
       for (const r of rels) audit(req, 'delete', { path: r });
       invalidateUsage();
       return { trashed: n };
