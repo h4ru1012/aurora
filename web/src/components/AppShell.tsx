@@ -64,9 +64,9 @@ function StorageCard() {
   const k = data.byKind;
   const parts = k
     ? [
-        { label: '영상', v: k.video ?? 0, c: 'bg-[#22D3EE]' },
+        { label: '영상', v: k.video ?? 0, c: 'bg-[#5B7FE6]' },
         { label: '사진', v: k.image ?? 0, c: 'bg-[#EC4899]' },
-        { label: '기타', v: (k.audio ?? 0) + (k.doc ?? 0) + (k.other ?? 0), c: 'bg-[#7C6CFF]' },
+        { label: '기타', v: (k.audio ?? 0) + (k.doc ?? 0) + (k.other ?? 0), c: 'bg-[#5A4FCF]' },
       ]
     : [];
   return (
@@ -100,8 +100,8 @@ function StorageCard() {
 }
 
 const DOT: Record<string, string> = {
-  violet: 'bg-[#7C6CFF]',
-  cyan: 'bg-[#22D3EE]',
+  violet: 'bg-[#5A4FCF]',
+  cyan: 'bg-[#5B7FE6]',
   pink: 'bg-[#EC4899]',
   amber: 'bg-[#F59E0B]',
   green: 'bg-[#34D399]',

@@ -120,7 +120,7 @@ export function SetupPage() {
           <div
             aria-hidden
             className="pointer-events-none absolute inset-0"
-            style={{ background: 'radial-gradient(380px 300px at 0% 0%, rgba(124,108,255,0.3), transparent 70%), radial-gradient(300px 260px at 100% 100%, rgba(34,211,238,0.16), transparent 70%)' }}
+            style={{ background: 'radial-gradient(380px 300px at 0% 0%, rgba(90,79,207,0.38), transparent 70%), radial-gradient(300px 260px at 100% 100%, rgba(91,127,230,0.16), transparent 70%)' }}
           />
           <div className="relative">
             <Logo name={f.siteName.trim() || info?.siteName || 'Alpha'} />

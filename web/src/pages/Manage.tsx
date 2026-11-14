@@ -152,8 +152,8 @@ function WeekChart({ week }: { week: System['week'] }) {
       <div className="flex h-36 items-end gap-2">
         {days.map((d) => (
           <div key={d.day} className="group relative flex h-full flex-1 items-end justify-center gap-1">
-            <div className="w-full max-w-3 rounded-t-[4px] bg-[#22D3EE]/80" style={{ height: `${(d.downloads / max) * 100}%`, minHeight: d.downloads ? 3 : 0 }} />
-            <div className="w-full max-w-3 rounded-t-[4px] bg-[#7C6CFF]" style={{ height: `${(d.uploads / max) * 100}%`, minHeight: d.uploads ? 3 : 0 }} />
+            <div className="w-full max-w-3 rounded-t-[4px] bg-[#8AA6F5]" style={{ height: `${(d.downloads / max) * 100}%`, minHeight: d.downloads ? 3 : 0 }} />
+            <div className="w-full max-w-3 rounded-t-[4px] bg-[#5A4FCF]" style={{ height: `${(d.uploads / max) * 100}%`, minHeight: d.uploads ? 3 : 0 }} />
             <div className="floating pointer-events-none absolute bottom-full z-10 mb-2 hidden whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs group-hover:block">
               다운로드 {d.downloads}번 · {formatBytes(d.downBytes)}
               <br />
@@ -171,10 +171,10 @@ function WeekChart({ week }: { week: System['week'] }) {
       </div>
       <div className="mt-3 flex gap-4 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5">
-          <span className="size-2 rounded-full bg-[#22D3EE]" /> 다운로드
+          <span className="size-2 rounded-full bg-[#8AA6F5]" /> 다운로드
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="size-2 rounded-full bg-[#7C6CFF]" /> 업로드
+          <span className="size-2 rounded-full bg-[#5A4FCF]" /> 업로드
         </span>
       </div>
     </div>

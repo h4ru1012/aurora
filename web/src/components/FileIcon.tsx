@@ -15,16 +15,17 @@ import { useState } from 'react';
 import type { Kind } from '@/lib/api';
 import { cn, extOf } from '@/lib/utils';
 
+// Every type is a shade of the brand colour (#5A4FCF), nudged in hue so types stay tellable apart.
 const STYLE: Record<Kind, string> = {
-  folder: 'from-[#7C6CFF] to-[#5B4DF0]',
-  image: 'from-[#EC4899] to-[#F59E0B]',
-  video: 'from-[#22D3EE] to-[#3B82F6]',
-  audio: 'from-[#34D399] to-[#0EA5E9]',
-  pdf: 'from-[#F43F5E] to-[#BE123C]',
-  text: 'from-[#94A3B8] to-[#475569]',
-  doc: 'from-[#60A5FA] to-[#6366F1]',
-  archive: 'from-[#F59E0B] to-[#B45309]',
-  other: 'from-[#64748B] to-[#334155]',
+  folder: 'from-[#7D74E6] to-[#4A40C0]',
+  image: 'from-[#9C74E4] to-[#6A48C8]',
+  video: 'from-[#6F8DF0] to-[#4D52C9]',
+  audio: 'from-[#83A2F2] to-[#5A6BD3]',
+  pdf: 'from-[#B072DC] to-[#7A42BF]',
+  text: 'from-[#8E8BBE] to-[#58548A]',
+  doc: 'from-[#7598F2] to-[#4C60CB]',
+  archive: 'from-[#A585DA] to-[#6748AE]',
+  other: 'from-[#7D7A9F] to-[#4B4869]',
 };
 
 function iconFor(kind: Kind, name: string) {
@@ -90,7 +91,7 @@ export function FileIcon({
 export function Logo({ className, name = 'Alpha' }: { className?: string; name?: string }) {
   return (
     <span className={cn('flex items-center gap-2.5', className)}>
-      <span className="bg-logo-gradient grid size-9 place-items-center rounded-[11px] text-white shadow-[0_6px_20px_rgba(124,108,255,0.35)]">
+      <span className="bg-logo-gradient grid size-9 place-items-center rounded-[11px] text-white shadow-[0_6px_20px_rgba(90,79,207,0.45)]">
         <Layers className="size-[19px]" strokeWidth={2.2} />
       </span>
       <span className="text-[17px] font-bold tracking-tight">{name}</span>
