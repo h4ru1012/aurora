@@ -16,7 +16,7 @@
 - [x] 코드 안 이름 전부: 쿠키 `aurora_session`(옛 `alpha_session` 도 만료까지 읽음), DB `aurora.db`(첫 실행 때 `alpha.db` 를 자동으로 옮김), 파일 폴더 안 `.aurora`(옛 `.alpha` 자동으로 옮김), 공유 쿠키 `aurora_s_`, localStorage `aurora:*`(옛 값 자동 이전), 화면 기본 이름 `aurora`, 로그 `[aurora]`, docker-compose·deploy 문서
 - [x] 테스트 19개 통과 (`npm test`)
 - [x] 커밋·push (3c4375f)
-- [x] GitHub 저장소 이름 → `h4ru1012/aurora`, remote 바꿈. 이미지 빌드 시작함(run 43598977026) → `gh run list -R h4ru1012/aurora` 로 성공했는지 확인. 성공하면 `ghcr.io/h4ru1012/aurora:latest` 가 생김
+- [x] GitHub 저장소 이름 → `h4ru1012/aurora`, remote 바꿈. 이미지 빌드 성공(56f67c1) → `ghcr.io/h4ru1012/aurora:latest` 있음. NAS 이전 가능
 - [ ] PC 폴더 이름: `E:\claude\alpha` → `E:\claude\aurora` (실행 중인 node 서버를 먼저 끄기: PowerShell `Get-CimInstance Win32_Process -Filter "Name='node.exe'" | ? CommandLine -match 'server[\\/]main\.ts' | % { Stop-Process -Id $_.ProcessId -Force }`)
 - [ ] NAS 옮기기 (사용자가 직접. 아래 4번 참고)
 - [ ] 메모리 파일 이름/내용 갱신: `C:\Users\haru\.claude\projects\E--claude\memory\project_alpha.md` (+ `MEMORY.md` 한 줄)
