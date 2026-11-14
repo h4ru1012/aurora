@@ -10,6 +10,7 @@ import { Input, Label } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, type User } from '@/lib/api';
 import { queryClient, useMe, type MeResponse } from '@/lib/query';
+import { cn } from '@/lib/utils';
 
 function PasswordInput(props: React.ComponentProps<typeof Input>) {
   const [show, setShow] = useState(false);
@@ -38,7 +39,18 @@ function ErrorText({ children }: { children?: string }) {
   );
 }
 
-function LoginForm() {
+function SwitchLine({ question, action, onClick }: { question: string; action: string; onClick: () => void }) {
+  return (
+    <p className="mt-auto pt-2 text-center text-[13px] text-muted-foreground">
+      {question}{' '}
+      <button type="button" onClick={onClick} className="font-semibold text-link outline-none hover:underline focus-visible:underline">
+        {action}
+      </button>
+    </p>
+  );
+}
+
+function LoginForm({ onSwitch }: { onSwitch: () => void }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(true);
@@ -54,7 +66,7 @@ function LoginForm() {
   });
   return (
     <form
-      className="grid gap-4"
+      className="flex h-full flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         login.mutate();
@@ -76,11 +88,13 @@ function LoginForm() {
       <Button type="submit" variant="primary" size="lg" disabled={login.isPending}>
         로그인
       </Button>
+      <SwitchLine question="처음이신가요?" action="회원가입" onClick={onSwitch} />
     </form>
   );
 }
 
 function SignupForm({ onDone }: { onDone: () => void }) {
+  const fieldH = 'h-11 rounded-[11px] text-[14px]';
   const [f, setF] = useState({ username: '', name: '', password: '', confirm: '', inviteCode: '' });
   const [localError, setLocalError] = useState<string>();
   const [pending, setPending] = useState(false);
@@ -96,9 +110,11 @@ function SignupForm({ onDone }: { onDone: () => void }) {
     },
   });
 
+  const err = localError ?? (signup.error ? errorMessage(signup.error) : undefined);
+
   if (pending) {
     return (
-      <div className="grid justify-items-center gap-4 py-6 text-center">
+      <div className="grid h-full content-center justify-items-center gap-4 text-center">
         <CheckCircle2 className="size-12 text-ok" />
         <div className="text-lg font-bold">가입 신청을 보냈어요</div>
         <p className="max-w-[300px] text-sm leading-relaxed text-muted-foreground">관리자가 승인하면 알림 없이 바로 로그인돼요. 조금 뒤에 다시 들어와 주세요.</p>
@@ -111,7 +127,7 @@ function SignupForm({ onDone }: { onDone: () => void }) {
 
   return (
     <form
-      className="grid gap-4"
+      className="flex h-full flex-col gap-3.5"
       onSubmit={(e) => {
         e.preventDefault();
         setLocalError(undefined);
@@ -121,35 +137,38 @@ function SignupForm({ onDone }: { onDone: () => void }) {
         signup.mutate();
       }}
     >
-      <div className="grid gap-2">
+      <div className="grid gap-1.5">
         <Label htmlFor="su-id">아이디</Label>
-        <Input id="su-id" placeholder="영문 숫자 4~20자" autoComplete="username" autoCapitalize="none" value={f.username} onChange={set('username')} required />
+        <Input id="su-id" placeholder="영문 숫자 4~20자" autoComplete="username" autoCapitalize="none" value={f.username} onChange={set('username')} required className={fieldH} />
       </div>
-      <div className="grid gap-2">
+      <div className="grid gap-1.5">
         <Label htmlFor="su-name">이름</Label>
-        <Input id="su-name" placeholder="관리자가 알아볼 수 있는 이름" autoComplete="name" value={f.name} onChange={set('name')} required />
+        <Input id="su-name" placeholder="관리자가 알아볼 수 있는 이름" autoComplete="name" value={f.name} onChange={set('name')} required className={fieldH} />
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="grid gap-2">
+      <div className="grid grid-cols-2 gap-3">
+        <div className="grid gap-1.5">
           <Label htmlFor="su-pw">비밀번호</Label>
-          <PasswordInput id="su-pw" placeholder="8자 이상" autoComplete="new-password" value={f.password} onChange={set('password')} required />
+          <PasswordInput id="su-pw" placeholder="8자 이상" autoComplete="new-password" value={f.password} onChange={set('password')} required className={fieldH} />
         </div>
-        <div className="grid gap-2">
+        <div className="grid gap-1.5">
           <Label htmlFor="su-pw2">비밀번호 확인</Label>
-          <PasswordInput id="su-pw2" autoComplete="new-password" value={f.confirm} onChange={set('confirm')} required />
+          <PasswordInput id="su-pw2" autoComplete="new-password" value={f.confirm} onChange={set('confirm')} required className={fieldH} />
         </div>
       </div>
-      <div className="grid gap-2">
+      <div className="grid gap-1.5">
         <Label htmlFor="su-invite" className="flex items-center gap-1.5">
           <Ticket className="size-3.5" /> 초대 코드 <span className="text-muted-foreground">(선택)</span>
         </Label>
-        <Input id="su-invite" placeholder="있으면 승인 없이 바로 들어가요" autoCapitalize="characters" value={f.inviteCode} onChange={set('inviteCode')} className="border-dashed font-mono uppercase tracking-wider placeholder:font-sans placeholder:normal-case placeholder:tracking-normal" />
+        <Input id="su-invite" placeholder="있으면 승인 없이 바로 들어가요" autoCapitalize="characters" value={f.inviteCode} onChange={set('inviteCode')} className="h-11 rounded-[11px] border-dashed font-mono uppercase tracking-wider placeholder:font-sans placeholder:normal-case placeholder:tracking-normal" />
       </div>
-      <ErrorText>{localError ?? (signup.error ? errorMessage(signup.error) : undefined)}</ErrorText>
-      <Button type="submit" variant="primary" size="lg" disabled={signup.isPending}>
+      <Button type="submit" variant="primary" size="lg" className="mt-1" disabled={signup.isPending}>
         가입 신청
       </Button>
-      <p className="text-center text-xs text-muted-foreground">관리자가 승인하면 알림 없이 바로 로그인돼요.</p>
+      {/* One line that is either the hint or the error, so nothing below moves. */}
+      <p role={err ? 'alert' : undefined} className={cn('min-h-[18px] text-center text-xs', err ? 'text-danger-soft' : 'text-muted-foreground')}>
+        {err ?? '관리자가 승인하면 알림 없이 바로 로그인돼요.'}
+      </p>
+      <SwitchLine question="이미 계정이 있나요?" action="로그인" onClick={onDone} />
     </form>
   );
 }
@@ -190,18 +209,29 @@ export function LoginPage() {
         </section>
 
         {/* Right: login / sign up */}
-        <section className="p-6 sm:p-8 md:flex md:flex-col md:justify-center md:p-10">
+        <section className="p-6 sm:p-8 md:flex md:flex-col md:justify-center md:p-10 [&_[role=tabpanel]]:h-full">
           <Tabs value={tab} onValueChange={setTab}>
             <TabsList className="mb-6">
               <TabsTrigger value="login">로그인</TabsTrigger>
               <TabsTrigger value="signup">회원가입</TabsTrigger>
             </TabsList>
-            <TabsContent value="login" className="outline-none">
-              <LoginForm />
-            </TabsContent>
-            <TabsContent value="signup" className="outline-none">
-              <SignupForm onDone={() => setTab('login')} />
-            </TabsContent>
+            <div className="grid">
+              {(
+                [
+                  ['login', <LoginForm key="l" onSwitch={() => setTab('signup')} />],
+                  ['signup', <SignupForm key="s" onDone={() => setTab('login')} />],
+                ] as const
+              ).map(([value, form]) => (
+                <TabsContent
+                  key={value}
+                  value={value}
+                  forceMount
+                  className="outline-none transition-[opacity,translate] duration-200 [grid-area:1/1] data-[state=inactive]:pointer-events-none data-[state=inactive]:invisible data-[state=inactive]:translate-y-1 data-[state=inactive]:opacity-0"
+                >
+                  {form}
+                </TabsContent>
+              ))}
+            </div>
           </Tabs>
         </section>
       </div>
