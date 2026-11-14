@@ -39,6 +39,8 @@ export interface Invite {
   uses: number;
   /** JSON array of folder paths new members get. */
   folders: string;
+  /** JSON array of group ids new members join. */
+  groups: string;
 }
 
 fs.mkdirSync(config.dataDir, { recursive: true });
@@ -145,6 +147,7 @@ function addColumn(table: string, column: string, type: string): void {
   if (!cols.some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
 }
 addColumn('users', 'invite_code', 'TEXT');
+addColumn('invites', 'groups', "TEXT NOT NULL DEFAULT '[]'");
 // Per-folder permissions (older rows get the old behaviour: look + download).
 addColumn('user_folders', 'perms', `TEXT NOT NULL DEFAULT '${JSON.stringify(['list', 'open', 'download', 'zip'])}'`);
 addColumn('user_folders', 'own_only', 'INTEGER NOT NULL DEFAULT 0');
