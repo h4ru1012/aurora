@@ -38,7 +38,7 @@ export const config = {
   host: env.HOST || '0.0.0.0',
   publicUrl,
   secureCookies: publicUrl.startsWith('https://'),
-  siteName: env.SITE_NAME || 'Aurora',
+  siteName: env.SITE_NAME || 'aurora',
   /** App data: database, thumbnails. */
   dataDir: path.resolve(env.DATA_DIR || path.join(appRoot, 'data')),
   /** The NAS folders the app shows (each top-level folder is a "shared folder"). */

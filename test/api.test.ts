@@ -86,7 +86,7 @@ test('rejects bad logins, cross-site writes and path tricks', async () => {
   const c = new Client();
   assert.equal((await c.req('POST', '/api/auth/login', { username: 'boss', password: 'nope-nope' })).status, 401);
   assert.equal((await c.req('GET', '/api/fs/list')).status, 401);
-  for (const p of ['..', '../..', '사진/../../x', '.alpha', '사진\\..\\..']) {
+  for (const p of ['..', '../..', '사진/../../x', '.aurora', '.alpha', '사진\\..\\..']) {
     const r = await admin.req('GET', `/api/fs/list?path=${encodeURIComponent(p)}`);
     assert.equal(r.status, 400, p);
   }

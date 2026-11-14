@@ -54,7 +54,17 @@ export interface Invite {
 fs.mkdirSync(config.dataDir, { recursive: true });
 fs.mkdirSync(config.filesRoot, { recursive: true });
 
-export const db = new DatabaseSync(path.join(config.dataDir, 'alpha.db'));
+// Renamed from "alpha": move an existing database and the hidden folder over on first start.
+const DB_FILE = path.join(config.dataDir, 'aurora.db');
+const LEGACY_DB = path.join(config.dataDir, 'alpha.db');
+if (!fs.existsSync(DB_FILE) && fs.existsSync(LEGACY_DB)) {
+  for (const ext of ['', '-wal', '-shm']) if (fs.existsSync(LEGACY_DB + ext)) fs.renameSync(LEGACY_DB + ext, DB_FILE + ext);
+}
+const LEGACY_DIR = path.join(config.filesRoot, '.alpha');
+const INTERNAL = path.join(config.filesRoot, '.aurora');
+if (!fs.existsSync(INTERNAL) && fs.existsSync(LEGACY_DIR)) fs.renameSync(LEGACY_DIR, INTERNAL);
+
+export const db = new DatabaseSync(DB_FILE);
 
 db.exec(`
   PRAGMA journal_mode = WAL;
@@ -107,7 +117,7 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS activity_at ON activity(at);
 
-  -- Deleted files waiting in the trash (moved under <filesRoot>/.alpha/trash).
+  -- Deleted files waiting in the trash (moved under <filesRoot>/.aurora/trash).
   CREATE TABLE IF NOT EXISTS trash (
     id            TEXT PRIMARY KEY,
     original_path TEXT NOT NULL,

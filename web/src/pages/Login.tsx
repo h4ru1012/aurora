@@ -65,7 +65,7 @@ function LoginForm({ onSwitch }: { onSwitch: () => void }) {
       if (err instanceof ApiError && err.data.emailUnverified) setCodeFor((err.data.email as string | null) ?? null);
     },
     onSuccess: ({ user }) => {
-      queryClient.setQueryData<MeResponse>(['me'], (old) => ({ siteName: old?.siteName ?? 'Aurora', user }));
+      queryClient.setQueryData<MeResponse>(['me'], (old) => ({ siteName: old?.siteName ?? 'aurora', user }));
       const next = params.get('next');
       navigate(next && next.startsWith('/') && !next.startsWith('//') ? next : '/files', { replace: true });
     },
@@ -132,7 +132,7 @@ function SignupForm({ onDone, inviteOnly, emailRequired }: { onDone: () => void;
     onSuccess: (r) => {
       if (r.emailSent) setCodeFor(r.email ?? f.email);
       else if (r.user) {
-        queryClient.setQueryData<MeResponse>(['me'], (old) => ({ siteName: old?.siteName ?? 'Aurora', user: r.user }));
+        queryClient.setQueryData<MeResponse>(['me'], (old) => ({ siteName: old?.siteName ?? 'aurora', user: r.user }));
         navigate('/files', { replace: true });
       } else setPending(true);
     },

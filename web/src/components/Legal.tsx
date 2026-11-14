@@ -64,7 +64,7 @@ export function LegalPage({ which }: { which: 'terms' | 'privacy' }) {
     <div className="min-h-dvh">
       <header className="flex h-16 items-center gap-4 px-4 sm:px-6">
         <Link to="/login">
-          <Logo name={data?.siteName ?? 'Aurora'} />
+          <Logo name={data?.siteName ?? 'aurora'} />
         </Link>
         <nav className="ml-auto flex gap-1 text-sm">
           <Link to="/terms" className={cn('rounded-lg px-3 py-1.5 text-muted-foreground hover:bg-hover hover:text-foreground', which === 'terms' && 'bg-hover text-foreground')}>

@@ -6,11 +6,11 @@ import { db, PERMS, type Grant, type Perm, type User } from './db.ts';
 import { effectiveGrants } from './groups.ts';
 
 /** App-internal folder inside the files root (uploads in progress, trash). Never listed. */
-export const INTERNAL_DIR = '.alpha';
+export const INTERNAL_DIR = '.aurora';
 export const internalPath = (...parts: string[]) => path.join(config.filesRoot, INTERNAL_DIR, ...parts);
 
 /** Names that are never shown: our own folder and NAS system folders. */
-const HIDDEN = /^(\.alpha|@eaDir|#recycle|#snapshot|\.DS_Store|Thumbs\.db|desktop\.ini)$/i;
+const HIDDEN = /^(\.aurora|\.alpha|@eaDir|#recycle|#snapshot|\.DS_Store|Thumbs\.db|desktop\.ini)$/i;
 export const isHiddenName = (name: string) => HIDDEN.test(name);
 
 export class PathError extends Error {

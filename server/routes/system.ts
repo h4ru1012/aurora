@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { currentUser, purgeExpiredSessions, requireAdmin } from '../auth.ts';
+import { currentUser, purgeExpiredSessions, requireAdmin, sessionToken } from '../auth.ts';
 import { appRoot, config } from '../config.ts';
 import { db } from '../db.ts';
 import { internalPath } from '../files.ts';
@@ -75,7 +75,7 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/admin/system', async () => {
     const one = (sql: string, ...a: number[]) => (db.prepare(sql).get(...a) as { n: number }).n;
     const disk = fs.statfsSync(config.filesRoot);
-    const dbFile = path.join(config.dataDir, 'alpha.db');
+    const dbFile = path.join(config.dataDir, 'aurora.db');
     const uploadsDir = internalPath('uploads');
     let uploadsActive = 0;
     try {
@@ -170,7 +170,8 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
 
   // Logged-in devices. The id is a short prefix of the token hash (never the token).
   app.get('/api/admin/sessions', async (req) => {
-    const mine = req.cookies['alpha_session'] ? sha256(req.cookies['alpha_session']) : '';
+    const tok = sessionToken(req);
+    const mine = tok ? sha256(tok) : '';
     const rows = db
       .prepare(
         `SELECT s.token_hash, s.created_at, s.expires_at, s.ip, s.country, s.ua, s.last_seen_at, u.id AS user_id, u.username, u.name, u.role
@@ -210,7 +211,8 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
 
   /** Log out everyone except me. */
   app.post('/api/admin/sessions/revoke-others', async (req) => {
-    const mine = req.cookies['alpha_session'] ? sha256(req.cookies['alpha_session']) : '';
+    const tok = sessionToken(req);
+    const mine = tok ? sha256(tok) : '';
     const r = db.prepare('DELETE FROM sessions WHERE token_hash != ?').run(mine);
     audit(req, 'session-end-all', { detail: `${r.changes}개 기기` });
     return { removed: Number(r.changes) };

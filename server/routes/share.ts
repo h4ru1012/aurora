@@ -15,7 +15,7 @@ import { limitViewing, visitorThrottle } from '../throttle.ts';
 
 const unlockLimiter = new FailureLimiter(10, 15 * 60 * 1000);
 const ID_RE = /^[A-Za-z0-9]{10}$/;
-const cookieName = (id: string) => `alpha_s_${id}`;
+const cookieName = (id: string) => `aurora_s_${id}`;
 
 function publicShare(s: Share) {
   const name = s.path.split('/').pop() ?? s.path;
@@ -49,7 +49,8 @@ function unlocked(req: FastifyRequest, s: Share): boolean {
   if (!s.password_hash) return true;
   const u = currentUser(req);
   if (u?.role === 'admin') return true;
-  return req.cookies[cookieName(s.id)] === unlockValue(s);
+  // (alpha_s_… = before the rename)
+  return (req.cookies[cookieName(s.id)] ?? req.cookies[`alpha_s_${s.id}`]) === unlockValue(s);
 }
 
 /** A path inside the shared folder (or the shared file itself). */

@@ -106,9 +106,9 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
   const navigate = useNavigate();
   const user = useUser();
   const { pick, setUploadDir } = useShell();
-  const [view, setView] = usePref<View>('alpha:view', 'list');
-  const [sortKey, setSortKey] = usePref<SortKey>('alpha:sort', 'name');
-  const [sortDir, setSortDir] = usePref<'asc' | 'desc'>('alpha:sortDir', 'asc');
+  const [view, setView] = usePref<View>('aurora:view', 'list');
+  const [sortKey, setSortKey] = usePref<SortKey>('aurora:sort', 'name');
+  const [sortDir, setSortDir] = usePref<'asc' | 'desc'>('aurora:sortDir', 'asc');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [preview, setPreview] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);

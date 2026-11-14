@@ -8,6 +8,17 @@ import { queryClient } from '@/lib/query';
 import { App } from './App';
 import './index.css';
 
+// Renamed from "alpha": keep this browser's saved view, sort and unfinished uploads.
+try {
+  for (const k of ['view', 'sort', 'sortDir', 'uploads']) {
+    const old = localStorage.getItem(`alpha:${k}`);
+    if (old !== null && localStorage.getItem(`aurora:${k}`) === null) localStorage.setItem(`aurora:${k}`, old);
+    localStorage.removeItem(`alpha:${k}`);
+  }
+} catch {
+  // storage blocked
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>

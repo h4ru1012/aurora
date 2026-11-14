@@ -227,7 +227,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     const uses = typeof maxUses === 'number' && Number.isInteger(maxUses) ? Math.min(Math.max(maxUses, 1), 100) : 1;
     const list = folders === undefined ? [] : cleanFolders(folders);
     const inviteGroups = Array.isArray(groupIds) ? groupIds.filter((x): x is number => Number.isInteger(x) && !!groups.byId(x)) : [];
-    // Readable code: ALPHA-XXXX-XXXX
+    // Readable code: SITENAME-XXXX-XXXX (letters of the site name, or INVITE)
     const code = `${config.siteName.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'INVITE'}-${randomId(4).toUpperCase()}-${randomId(4).toUpperCase()}`;
     const now = Date.now();
     db.prepare('INSERT INTO invites (code, created_by, created_at, expires_at, max_uses, uses, folders, groups) VALUES (?, ?, ?, ?, ?, 0, ?, ?)').run(

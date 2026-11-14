@@ -169,7 +169,7 @@ export function ShareViewPage() {
   return (
     <div className="min-h-dvh">
       <header className="flex h-16 items-center px-4 sm:px-6">
-        <Logo name={s?.siteName ?? 'Aurora'} />
+        <Logo name={s?.siteName ?? 'aurora'} />
       </header>
       <main className="mx-auto w-full max-w-[960px] px-4 pb-16 pt-4 sm:px-6">{body}</main>
       {preview !== null && <Preview items={previewable} index={preview} onIndex={setPreview} onClose={() => setPreview(null)} src={src} />}
