@@ -32,9 +32,8 @@ import { Input, Label } from '@/components/ui/input';
 import { Badge, EmptyState, Skeleton } from '@/components/ui/misc';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, type Grant, type Invite, type User } from '@/lib/api';
-import { queryClient, useUser, usePageTitle } from '@/lib/query';
+import { queryClient, useUser } from '@/lib/query';
 import { cn, formatBytes, formatDate, relativeTime } from '@/lib/utils';
-import { Link } from 'react-router-dom';
 import { GrantEditor } from '@/components/GrantEditor';
 import { permSummary } from '@/lib/perms';
 import { GroupPicker, GroupsPanel, LimitsDialog, limitSummary, MemberGroupsDialog } from '@/components/AdminGroups';
@@ -334,7 +333,8 @@ function InviteList() {
   );
 }
 
-export function AdminPage() {
+/** 관리 → 회원: people waiting, members, groups, invite codes. */
+export function MembersPanel() {
   const me = useUser();
   const { data: stats } = useQuery({ queryKey: ['admin-stats'], queryFn: () => api.get<Stats>('/api/admin/stats'), refetchInterval: 30_000 });
   const { data, isLoading } = useQuery({ queryKey: ['admin-users'], queryFn: () => api.get<{ users: User[] }>('/api/admin/users') });
@@ -345,8 +345,6 @@ export function AdminPage() {
   const [groupsOf, setGroupsOf] = useState<User | null>(null);
   const [limitsOf, setLimitsOf] = useState<User | null>(null);
   const [confirm, setConfirm] = useState<{ title: string; description?: string; label: string; run: () => Promise<unknown> } | null>(null);
-
-  usePageTitle('회원 관리');
 
   const pending = data?.users.filter((u) => u.status === 'pending') ?? [];
   const members = data?.users.filter((u) => u.status !== 'pending') ?? [];
@@ -360,18 +358,8 @@ export function AdminPage() {
       .catch((e) => toast.error(errorMessage(e)));
 
   return (
-    <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8">
-      <section className="mb-6 flex flex-wrap items-end gap-4">
-        <div className="min-w-0 flex-1">
-          <p className="text-[13px] text-muted-foreground">누가 들어오고 무엇을 볼 수 있는지</p>
-          <h1 className="mt-1 text-[26px] font-bold tracking-tight sm:text-[28px]">회원 관리</h1>
-        </div>
-        <Button variant="primary" onClick={() => setInvite(true)}>
-          <Plus /> 초대 코드 만들기
-        </Button>
-      </section>
-
-      <div className="mb-8 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+    <div>
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard icon={<Users />} label="전체 회원" value={stats?.members ?? '–'} tone="bg-primary/15 text-link" />
         <StatCard icon={<Hourglass />} label="승인 대기" value={stats?.pending ?? '–'} tone="bg-warn/15 text-warn-soft" />
         <StatCard icon={<Download />} label="오늘 다운로드" value={stats?.downloadsToday ?? '–'} sub={stats ? formatBytes(stats.bytesToday) : undefined} tone="bg-accent-2/15 text-accent-2" />
@@ -432,14 +420,16 @@ export function AdminPage() {
       )}
 
       <Tabs defaultValue="members">
-        <TabsList className="mb-4 inline-grid w-full max-w-[520px]">
-          <TabsTrigger value="members">회원</TabsTrigger>
-          <TabsTrigger value="groups">그룹</TabsTrigger>
-          <TabsTrigger value="invites">초대 코드</TabsTrigger>
-          <Link to="/manage?tab=activity" className="grid h-10 place-items-center rounded-lg text-sm font-semibold text-muted-foreground hover:text-foreground">
-            활동 기록
-          </Link>
-        </TabsList>
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <TabsList className="inline-grid w-full max-w-[400px]">
+            <TabsTrigger value="members">회원 목록</TabsTrigger>
+            <TabsTrigger value="groups">그룹</TabsTrigger>
+            <TabsTrigger value="invites">초대 코드</TabsTrigger>
+          </TabsList>
+          <Button variant="primary" className="ml-auto" onClick={() => setInvite(true)}>
+            <Plus /> 초대 코드 만들기
+          </Button>
+        </div>
         <TabsContent value="members" className="outline-none">
           {isLoading ? (
             <Skeleton className="h-64 rounded-2xl" />

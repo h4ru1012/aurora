@@ -3,7 +3,6 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from '@/components/AppShell';
 import { Spinner } from '@/components/ui/misc';
 import { useMe } from '@/lib/query';
-import { AdminPage } from '@/pages/Admin';
 import { FilesPage, RecentPage, SearchPage } from '@/pages/Files';
 import { LoginPage } from '@/pages/Login';
 import { MePage, SharesPage, TrashPage } from '@/pages/Other';
@@ -63,7 +62,7 @@ export function App() {
       <Route path="/shares" element={<RequireUser><SharesPage /></RequireUser>} />
       <Route path="/trash" element={<RequireUser admin><TrashPage /></RequireUser>} />
       <Route path="/manage" element={<RequireUser admin><ManagePage /></RequireUser>} />
-      <Route path="/admin" element={<RequireUser admin><AdminPage /></RequireUser>} />
+      <Route path="/admin" element={<Navigate to="/manage?tab=members" replace />} />
       <Route path="*" element={<Navigate to="/files" replace />} />
     </Routes>
   );
