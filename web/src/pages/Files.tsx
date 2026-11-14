@@ -203,7 +203,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
           </DropdownMenuItem>
         )}
         {e.cdn && (
-          <DropdownMenuItem onSelect={() => void copyText(e.cdn!)}>
+          <DropdownMenuItem onSelect={() => void copyText(e.cdn!, 'CDN 링크')}>
             <Globe /> CDN 링크 복사
           </DropdownMenuItem>
         )}

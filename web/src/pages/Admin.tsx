@@ -222,7 +222,7 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
                 {created.maxUses}명까지 · {created.expiresAt ? `${formatDate(created.expiresAt)}까지` : '기한 없음'}
               </span>
             </div>
-            <Button variant="primary" onClick={() => void copyText(created.code)}>
+            <Button variant="primary" onClick={() => void copyText(created.code, '초대 코드')}>
               <Copy /> 코드 복사
             </Button>
           </div>
@@ -328,7 +328,7 @@ function InviteList() {
             {!!i.folders.length && <span className="truncate text-xs text-muted-foreground">· {i.folders.join(', ')}</span>}
             <span className="ml-auto flex gap-1">
               {!expired && (
-                <Button variant="ghost" size="icon-sm" onClick={() => void copyText(i.code)}>
+                <Button variant="ghost" size="icon-sm" onClick={() => void copyText(i.code, '초대 코드')}>
                   <Copy />
                   <span className="sr-only">복사</span>
                 </Button>
