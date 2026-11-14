@@ -8,7 +8,7 @@ NAS는 vidhost 때 `docker login ghcr.io` 를 해 둬서 그대로 받을 수 �
 ## 1. NAS (SSH: `ssh -p 2020 haru@192.168.219.200`)
 
 ```bash
-sudo mkdir -p /volume2/docker/alpha && cd /volume2/docker/alpha
+sudo mkdir -p /volume1/docker/alpha && cd /volume1/docker/alpha
 sudo tee docker-compose.yml > /dev/null <<'EOF'
 services:
   alpha:
@@ -50,11 +50,11 @@ sudo docker compose up -d && sleep 3 && sudo docker logs alpha --tail 15
 ## 업데이트
 
 ```bash
-cd /volume2/docker/alpha && sudo docker compose pull && sudo docker compose up -d
+cd /volume1/docker/alpha && sudo docker compose pull && sudo docker compose up -d
 ```
 
 ## 알아 둘 것
 
 - `/volume2/ftp` 안에 `.alpha` 폴더가 생겨요 (휴지통, 올리는 중인 파일). 화면에는 안 보여요.
 - 웹에서 올린 파일은 컨테이너(root) 소유로 만들어져요. DSM 공유 폴더 권한(ACL)은 상속되니 보통은 문제없어요.
-- 데이터베이스·썸네일은 `/volume2/docker/alpha/db` 에 있어요. 백업은 이 폴더만 챙기면 돼요.
+- 데이터베이스·썸네일은 `/volume1/docker/alpha/db` 에 있어요. 백업은 이 폴더만 챙기면 돼요.
