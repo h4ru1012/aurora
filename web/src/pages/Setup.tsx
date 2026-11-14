@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, Check, FolderPlus, Globe, KeyRound, PartyPopper, Plus, Sparkles, UserRound, UserPlus, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, FolderPlus, Globe, PartyPopper, Plus, Sparkles, UserRound, UserPlus, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { Logo } from '@/components/FileIcon';
@@ -22,7 +22,6 @@ interface SetupInfo {
 }
 
 const STEPS = [
-  { title: '설치 코드', desc: '내 서버가 맞는지 확인', icon: <KeyRound /> },
   { title: '이름 정하기', desc: '사이트 이름', icon: <Sparkles /> },
   { title: '관리자 계정', desc: '모든 걸 관리할 계정', icon: <UserRound /> },
   { title: '폴더와 공개 설정', desc: '시작할 폴더, 가입, CDN', icon: <FolderPlus /> },
@@ -50,7 +49,6 @@ export function SetupPage() {
   const [step, setStep] = useState(0);
   const [error, setError] = useState<string>();
   const [f, setF] = useState({
-    code: '',
     siteName: '',
     username: '',
     name: '',
@@ -64,11 +62,9 @@ export function SetupPage() {
   });
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((o) => ({ ...o, [k]: v }));
 
-  const check = useMutation({ mutationFn: () => api.post('/api/setup/check', { code: f.code }) });
   const finish = useMutation({
     mutationFn: () =>
       api.post<{ user: User }>('/api/setup', {
-        code: f.code,
         siteName: f.siteName.trim() || info?.siteName || 'Alpha',
         username: f.username,
         name: f.name,
@@ -78,7 +74,7 @@ export function SetupPage() {
         cdnEnabled: f.cdnEnabled,
         cdnFolder: f.cdnFolder,
       }),
-    onSuccess: () => setStep(4),
+    onSuccess: () => setStep(3),
   });
 
   if (isLoading) {
@@ -88,7 +84,7 @@ export function SetupPage() {
       </div>
     );
   }
-  if (info && !info.needed && step < 4) return <Navigate to="/login" replace />;
+  if (info && !info.needed && step < 3) return <Navigate to="/login" replace />;
 
   const existing = info?.existing ?? [];
   const suggestions = [...new Set([...(info?.suggested ?? []), ...(f.folders ?? []).filter((x) => !existing.includes(x))])].filter((x) => !existing.includes(x));
@@ -97,16 +93,12 @@ export function SetupPage() {
   const next = async () => {
     setError(undefined);
     try {
-      if (step === 0) {
-        if (!f.code.trim()) return setError('설치 코드를 넣어 주세요.');
-        await check.mutateAsync();
-      }
-      if (step === 2) {
+      if (step === 1) {
         if (!/^[A-Za-z0-9]{4,20}$/.test(f.username)) return setError('아이디는 영문과 숫자 4~20자로 만들어 주세요.');
         if (f.password.length < 8) return setError('비밀번호는 8자 이상이어야 해요.');
         if (f.password !== f.confirm) return setError('비밀번호가 서로 달라요.');
       }
-      if (step === 3) {
+      if (step === 2) {
         if (f.cdnEnabled && !f.cdnFolder.trim()) return setError('CDN 폴더 이름을 넣어 주세요.');
         await finish.mutateAsync();
         return;
@@ -117,8 +109,8 @@ export function SetupPage() {
     }
   };
 
-  const busy = check.isPending || finish.isPending;
-  const done = step === 4;
+  const busy = finish.isPending;
+  const done = step === 3;
 
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center px-4 py-8 sm:py-10">
@@ -187,31 +179,6 @@ export function SetupPage() {
           <div key={step} className="anim-rise grid content-start gap-4">
             {step === 0 && (
               <>
-                <p className="text-sm leading-relaxed text-muted-foreground">
-                  서버를 켜면 기록(로그)에 <b className="text-text-2">설치 코드</b>가 나와요. 서버 주인만 볼 수 있어서, 다른 사람이 먼저 관리자가 되는 걸 막아 줘요.
-                </p>
-                <div className="rounded-xl border border-border bg-black/25 px-4 py-3 font-mono text-xs leading-relaxed text-muted-foreground">
-                  NAS: Container Manager → alpha → 로그
-                  <br />
-                  PC: 서버를 켠 터미널 창
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="setup-code">설치 코드</Label>
-                  <Input
-                    id="setup-code"
-                    value={f.code}
-                    onChange={(e) => set('code', e.target.value.toUpperCase())}
-                    placeholder="ABC-123"
-                    autoFocus
-                    autoComplete="off"
-                    className="text-center font-mono text-lg tracking-[0.3em] uppercase placeholder:tracking-[0.3em]"
-                  />
-                </div>
-              </>
-            )}
-
-            {step === 1 && (
-              <>
                 <p className="text-sm text-muted-foreground">로고 옆과 브라우저 탭에 보이는 이름이에요. 나중에 관리 → 설정에서 바꿀 수 있어요.</p>
                 <div className="grid gap-2">
                   <Label htmlFor="setup-site">사이트 이름</Label>
@@ -220,7 +187,7 @@ export function SetupPage() {
               </>
             )}
 
-            {step === 2 && (
+            {step === 1 && (
               <>
                 <p className="text-sm text-muted-foreground">이 계정으로 파일을 올리고, 회원을 승인하고, 설정을 바꿔요. 관리자는 나중에 더 만들 수 있어요.</p>
                 <div className="grid grid-cols-2 gap-3">
@@ -244,7 +211,7 @@ export function SetupPage() {
               </>
             )}
 
-            {step === 3 && (
+            {step === 2 && (
               <>
                 <div className="grid gap-2">
                   <Label>시작할 폴더</Label>
@@ -342,7 +309,7 @@ export function SetupPage() {
                   </Button>
                 )}
                 <Button type="submit" variant="primary" size="lg" className="ml-auto min-w-[140px]" disabled={busy}>
-                  {step === 3 ? (
+                  {step === 2 ? (
                     <>
                       <Check /> 설정 끝내기
                     </>
