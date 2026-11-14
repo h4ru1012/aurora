@@ -1,0 +1,199 @@
+// Admin "관리" API: system status, settings, sessions, maintenance.
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { FastifyInstance } from 'fastify';
+import { currentUser, purgeExpiredSessions, requireAdmin } from '../auth.ts';
+import { appRoot, config } from '../config.ts';
+import { db } from '../db.ts';
+import { internalPath } from '../files.ts';
+import { purgeOldTrash } from '../ops.ts';
+import { getSettings, updateSettings } from '../settings.ts';
+import { fail, sha256 } from '../util.ts';
+import { invalidateUsage } from './fs.ts';
+import { purgeStaleUploads } from './upload.ts';
+
+const startedAt = Date.now();
+const version = (JSON.parse(fs.readFileSync(path.join(appRoot, 'package.json'), 'utf8')) as { version: string }).version;
+
+/** ffmpeg/ffprobe present? Checked once (it doesn't change while running). */
+let tools: { ffmpeg: string | null; ffprobe: string | null } | null = null;
+function toolVersions() {
+  if (tools) return tools;
+  const v = (cmd: string) => {
+    const r = spawnSync(cmd, ['-version'], { encoding: 'utf8', timeout: 5000, windowsHide: true });
+    return r.status === 0 ? (/version (\S+)/.exec(r.stdout)?.[1] ?? '있음') : null;
+  };
+  const probe = config.ffmpegPath === 'ffmpeg' ? 'ffprobe' : config.ffmpegPath.replace(/ffmpeg(\.exe)?$/i, 'ffprobe$1');
+  tools = { ffmpeg: v(config.ffmpegPath), ffprobe: v(probe) };
+  return tools;
+}
+
+function dirBytes(dir: string): { bytes: number; files: number } {
+  let bytes = 0;
+  let files = 0;
+  const walk = (d: string) => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.isFile()) {
+        try {
+          bytes += fs.statSync(p).size;
+          files++;
+        } catch {
+          // gone
+        }
+      }
+    }
+  };
+  walk(dir);
+  return { bytes, files };
+}
+
+const fileSize = (p: string) => {
+  try {
+    return fs.statSync(p).size;
+  } catch {
+    return 0;
+  }
+};
+
+export async function systemRoutes(app: FastifyInstance): Promise<void> {
+  app.addHook('preHandler', requireAdmin);
+
+  app.get('/api/admin/system', async () => {
+    const one = (sql: string, ...a: number[]) => (db.prepare(sql).get(...a) as { n: number }).n;
+    const disk = fs.statfsSync(config.filesRoot);
+    const dbFile = path.join(config.dataDir, 'alpha.db');
+    const uploadsDir = internalPath('uploads');
+    let uploadsActive = 0;
+    try {
+      uploadsActive = fs.readdirSync(uploadsDir).filter((f) => f.endsWith('.json')).length;
+    } catch {
+      // none
+    }
+    const mem = process.memoryUsage();
+    return {
+      version,
+      node: process.version,
+      platform: `${process.platform} ${process.arch}`,
+      startedAt,
+      uptime: Date.now() - startedAt,
+      memory: mem.rss,
+      tools: toolVersions(),
+      publicUrl: config.publicUrl,
+      cdnUrl: `${config.cdnUrl}/c/`,
+      paths: { files: config.filesRoot, data: config.dataDir },
+      disk: { total: disk.blocks * disk.bsize, free: disk.bavail * disk.bsize },
+      db: { bytes: fileSize(dbFile) + fileSize(`${dbFile}-wal`) },
+      thumbs: dirBytes(path.join(config.dataDir, 'thumbs')),
+      counts: {
+        users: one("SELECT COUNT(*) AS n FROM users WHERE status = 'active'"),
+        pending: one("SELECT COUNT(*) AS n FROM users WHERE status = 'pending'"),
+        disabled: one("SELECT COUNT(*) AS n FROM users WHERE status = 'disabled'"),
+        sessions: one('SELECT COUNT(*) AS n FROM sessions WHERE expires_at > ?', Date.now()),
+        shares: one('SELECT COUNT(*) AS n FROM shares WHERE expires_at IS NULL OR expires_at > ?', Date.now()),
+        trash: one('SELECT COUNT(*) AS n FROM trash'),
+        trashBytes: one('SELECT COALESCE(SUM(size), 0) AS n FROM trash'),
+        invites: one('SELECT COUNT(*) AS n FROM invites WHERE uses < max_uses AND (expires_at IS NULL OR expires_at > ?)', Date.now()),
+        uploadsActive,
+      },
+      week: db
+        .prepare(
+          `SELECT date(at / 1000, 'unixepoch', 'localtime') AS day,
+                  SUM(action = 'download') AS downloads, SUM(action = 'upload') AS uploads,
+                  COALESCE(SUM(CASE WHEN action = 'download' THEN bytes END), 0) AS downBytes,
+                  COALESCE(SUM(CASE WHEN action = 'upload' THEN bytes END), 0) AS upBytes
+           FROM activity WHERE at > ? GROUP BY day ORDER BY day`,
+        )
+        .all(Date.now() - 7 * 86_400_000),
+    };
+  });
+
+  app.get('/api/admin/settings', async () => ({ settings: getSettings() }));
+
+  app.patch<{ Body: Record<string, unknown> }>('/api/admin/settings', async (req, reply) => {
+    try {
+      return { settings: updateSettings(req.body ?? {}) };
+    } catch (err) {
+      return fail(reply, 400, (err as Error).message);
+    }
+  });
+
+  // Logged-in devices. The id is a short prefix of the token hash (never the token).
+  app.get('/api/admin/sessions', async (req) => {
+    const mine = req.cookies['alpha_session'] ? sha256(req.cookies['alpha_session']) : '';
+    const rows = db
+      .prepare(
+        `SELECT s.token_hash, s.created_at, s.expires_at, u.id AS user_id, u.username, u.name, u.role
+         FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.expires_at > ? ORDER BY s.created_at DESC`,
+      )
+      .all(Date.now()) as { token_hash: string; created_at: number; expires_at: number; user_id: number; username: string; name: string; role: string }[];
+    return {
+      sessions: rows.map((r) => ({
+        id: r.token_hash.slice(0, 16),
+        userId: r.user_id,
+        username: r.username,
+        name: r.name,
+        role: r.role,
+        createdAt: r.created_at,
+        expiresAt: r.expires_at,
+        current: r.token_hash === mine,
+      })),
+    };
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/admin/sessions/:id', async (req, reply) => {
+    if (!/^[0-9a-f]{16}$/.test(req.params.id)) return fail(reply, 400, '세션이 올바르지 않아요.');
+    db.prepare('DELETE FROM sessions WHERE substr(token_hash, 1, 16) = ?').run(req.params.id);
+    return { ok: true };
+  });
+
+  /** Log out everyone except me. */
+  app.post('/api/admin/sessions/revoke-others', async (req) => {
+    const mine = req.cookies['alpha_session'] ? sha256(req.cookies['alpha_session']) : '';
+    const r = db.prepare('DELETE FROM sessions WHERE token_hash != ?').run(mine);
+    return { removed: Number(r.changes) };
+  });
+
+  app.post<{ Body: { action?: unknown } }>('/api/admin/maintenance', async (req, reply) => {
+    const me = currentUser(req)!;
+    switch (req.body?.action) {
+      case 'thumbs': {
+        const dir = path.join(config.dataDir, 'thumbs');
+        const before = dirBytes(dir);
+        fs.rmSync(dir, { recursive: true, force: true });
+        fs.mkdirSync(dir, { recursive: true });
+        return { message: `썸네일 ${before.files}개를 지웠어요. 다시 볼 때 새로 만들어요.` };
+      }
+      case 'cleanup': {
+        purgeExpiredSessions();
+        const trash = purgeOldTrash();
+        const uploads = purgeStaleUploads();
+        const shares = Number(db.prepare('DELETE FROM shares WHERE expires_at IS NOT NULL AND expires_at < ?').run(Date.now()).changes);
+        const invites = Number(db.prepare('DELETE FROM invites WHERE uses >= max_uses OR (expires_at IS NOT NULL AND expires_at < ?)').run(Date.now()).changes);
+        return { message: `정리했어요: 휴지통 ${trash}개, 멈춘 업로드 ${uploads}개, 만료 링크 ${shares}개, 끝난 초대 코드 ${invites}개` };
+      }
+      case 'usage':
+        invalidateUsage();
+        return { message: '저장 공간을 다시 계산하고 있어요. 잠시 뒤에 반영돼요.' };
+      case 'vacuum': {
+        db.exec('PRAGMA wal_checkpoint(TRUNCATE); VACUUM;');
+        return { message: '데이터베이스를 정리했어요.' };
+      }
+      case 'activity': {
+        const r = db.prepare('DELETE FROM activity').run();
+        db.prepare('INSERT INTO activity (user_id, action, path, bytes, at) VALUES (?, ?, ?, 0, ?)').run(me.id, 'clear-log', '', Date.now());
+        return { message: `활동 기록 ${r.changes}개를 지웠어요.` };
+      }
+      default:
+        return fail(reply, 400, '모르는 작업이에요.');
+    }
+  });
+}

@@ -1,0 +1,106 @@
+// Settings an admin can change from the web; stored in the database and applied onto `config`
+// at runtime, so the rest of the server just reads `config` as before.
+import { config } from './config.ts';
+import { db } from './db.ts';
+
+db.exec(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
+
+const defaults = {
+  siteName: config.siteName,
+  signupOpen: true,
+  /** Shown on the login page (empty = nothing). */
+  loginNotice: '',
+  trashDays: config.trashDays,
+  cdnEnabled: config.cdnFolder !== '',
+  cdnFolder: config.cdnFolder || 'CDN',
+  maxUploadGB: Math.round(config.maxUploadSize / 1024 ** 3),
+  /** Default expiry (days) preselected for new share links; 0 = no expiry. */
+  shareDefaultDays: 7,
+};
+export type Settings = typeof defaults;
+export const SETTING_KEYS = Object.keys(defaults) as (keyof Settings)[];
+
+let current: Settings = { ...defaults };
+
+function apply(s: Settings): void {
+  config.siteName = s.siteName;
+  config.trashDays = s.trashDays;
+  config.cdnFolder = s.cdnEnabled ? s.cdnFolder : '';
+  config.maxUploadSize = s.maxUploadGB * 1024 ** 3;
+}
+
+export function loadSettings(): Settings {
+  const rows = db.prepare('SELECT key, value FROM settings').all() as { key: string; value: string }[];
+  const next: Settings = { ...defaults };
+  for (const r of rows) {
+    if (!(r.key in defaults)) continue;
+    try {
+      (next as Record<string, unknown>)[r.key] = JSON.parse(r.value);
+    } catch {
+      // ignore broken value
+    }
+  }
+  current = next;
+  apply(current);
+  return current;
+}
+
+export const getSettings = (): Settings => current;
+
+/** Validates and saves; throws Error with a Korean message on bad input. */
+export function updateSettings(patch: Record<string, unknown>): Settings {
+  const next: Settings = { ...current };
+  const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : null);
+  const int = (v: unknown, min: number, max: number) => (typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : null);
+  for (const [k, v] of Object.entries(patch)) {
+    switch (k) {
+      case 'siteName': {
+        const s = str(v, 40);
+        if (!s) throw new Error('사이트 이름을 입력해 주세요.');
+        next.siteName = s;
+        break;
+      }
+      case 'loginNotice':
+        next.loginNotice = str(v, 300) ?? '';
+        break;
+      case 'signupOpen':
+      case 'cdnEnabled':
+        if (typeof v !== 'boolean') throw new Error('설정 값이 올바르지 않아요.');
+        next[k] = v;
+        break;
+      case 'trashDays': {
+        const n = int(v, 1, 365);
+        if (n === null) throw new Error('휴지통 보관 기간은 1~365일이에요.');
+        next.trashDays = n;
+        break;
+      }
+      case 'maxUploadGB': {
+        const n = int(v, 1, 10_000);
+        if (n === null) throw new Error('업로드 최대 크기는 1GB 이상이에요.');
+        next.maxUploadGB = n;
+        break;
+      }
+      case 'shareDefaultDays': {
+        const n = int(v, 0, 3650);
+        if (n === null) throw new Error('공유 기본 기간이 올바르지 않아요.');
+        next.shareDefaultDays = n;
+        break;
+      }
+      case 'cdnFolder': {
+        const s = str(v, 100);
+        if (!s || /[/\\]|^\.|\.\./.test(s)) throw new Error('CDN 폴더는 최상위 폴더 이름 하나여야 해요.');
+        next.cdnFolder = s;
+        break;
+      }
+      default:
+        throw new Error('모르는 설정이에요.');
+    }
+  }
+  const ins = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
+  for (const k of SETTING_KEYS) if (next[k] !== defaults[k] || current[k] !== next[k]) ins.run(k, JSON.stringify(next[k]));
+  current = next;
+  apply(current);
+  return current;
+}
+
+loadSettings();

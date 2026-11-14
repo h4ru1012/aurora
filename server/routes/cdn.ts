@@ -10,9 +10,8 @@ import { sendStatus } from '../util.ts';
  * cacheable by browsers and Cloudflare, loadable from any site. Folders are never listed.
  */
 export async function cdnRoutes(app: FastifyInstance): Promise<void> {
-  if (!config.cdnFolder) return;
-
   const handler = async (req: import('fastify').FastifyRequest<{ Params: { '*': string }; Querystring: { dl?: string } }>, reply: import('fastify').FastifyReply) => {
+    if (!config.cdnFolder) return sendStatus(reply, 404); // turned off in settings
     let rel: string;
     try {
       rel = cleanRel(decodeURIComponent(req.params['*'] ?? ''));
