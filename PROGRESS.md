@@ -42,8 +42,9 @@ npm run typecheck
 
 - 처음 설정 마법사(/setup): 관리자가 없으면 자동으로 열림. 설정이 끝날 때까지는 집 안 네트워크(이 PC·공유기·Tailscale)에서만 접속 가능, 프록시 헤더로 온 외부 접속도 차단 → 사이트 이름 → 관리자 계정 → 시작 폴더·가입 허용·CDN. 끝나면 바로 로그인. ADMIN_USERNAME/PASSWORD 는 이제 선택. 테스트 9개 통과
 
+- **NAS 배포 완료 (2026-11-14)**: GitHub h4ru1012/alpha(비공개) → GHCR 이미지 → NAS Container Manager 프로젝트 alpha(/volume1/docker/alpha, 포트 3100, 파일 /volume2/ftp) → 파이 nginx ftp.h4ru.xyz → Cloudflare. 설치 마법사 완료, 사이트 이름 '하루의 FTP'. 업데이트: 프로젝트 → 작업 → 빌드
+
 ## 남은 것 (순서대로)
-4. GitHub Actions (CI + GHCR 이미지) — 저장소 만든 뒤
 5. vidhost 영상 기능(HLS 변환, 임베드) 을 CDN 쪽으로 합치기 — 나중에
 
 ## 정할 것 (사용자)
