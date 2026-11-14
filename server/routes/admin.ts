@@ -8,6 +8,7 @@ import { fail, randomId } from '../util.ts';
 import { validPassword } from './auth.ts';
 import { audit } from '../audit.ts';
 import { bumpGrants, groups } from '../groups.ts';
+import { emailRequired } from '../email.ts';
 
 const ROLES: Role[] = ['admin', 'user'];
 const STATUSES: UserStatus[] = ['pending', 'active', 'disabled'];
@@ -88,6 +89,9 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       if (status !== undefined) {
         if (!STATUSES.includes(status as UserStatus)) return fail(reply, 400, '상태가 올바르지 않아요.');
         if (isSelf && status !== 'active') return fail(reply, 400, '내 계정은 정지할 수 없어요.');
+        if (status === 'active' && target.status === 'pending' && emailRequired() && !target.email_verified_at) {
+          return fail(reply, 400, '이 사람은 아직 메일 인증을 안 했어요. 인증하면 승인할 수 있어요.');
+        }
         db.prepare('UPDATE users SET status = ? WHERE id = ?').run(status as string, target.id);
         if (status !== 'active') destroyUserSessions(target.id);
         if (status !== target.status)
@@ -274,7 +278,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       args.push(Number(req.query.user));
     }
     const kinds: Record<string, string[]> = {
-      auth: ['login', 'login-fail', 'logout', 'signup', 'password', 'profile', 'consent', 'withdraw'],
+      auth: ['login', 'login-fail', 'logout', 'signup', 'password', 'profile', 'consent', 'withdraw', 'email-verified', 'email-change'],
       read: ['browse', 'view', 'download', 'zip', 'search'],
       write: ['upload', 'upload-cancel', 'mkdir', 'rename', 'move', 'delete', 'restore', 'purge'],
       share: ['share', 'share-edit', 'share-delete', 'share-view', 'share-download', 'share-zip', 'share-unlock', 'share-unlock-fail', 'browse-share'],

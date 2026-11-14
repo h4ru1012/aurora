@@ -50,7 +50,7 @@ before(async () => {
   fs.writeFileSync(path.join(files, 'CDN', 'a.css'), 'body{}');
   server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/main.ts'], {
     cwd: root,
-    env: { ...process.env, PORT: String(PORT), DATA_DIR: path.join(tmp, 'db'), FILES_ROOT: files, ADMIN_USERNAME: 'boss', TRUST_PROXY: '127.0.0.1', ADMIN_PASSWORD: 'boss-password', UPLOAD_CHUNK_SIZE: '1M', LOG_LEVEL: 'warn' },
+    env: { ...process.env, PORT: String(PORT), DATA_DIR: path.join(tmp, 'db'), FILES_ROOT: files, ADMIN_USERNAME: 'boss', TRUST_PROXY: '127.0.0.1', MAIL_CAPTURE_DIR: path.join(tmp, 'mail'), ADMIN_PASSWORD: 'boss-password', UPLOAD_CHUNK_SIZE: '1M', LOG_LEVEL: 'warn' },
     stdio: ['ignore', 'ignore', 'inherit'],
   });
   for (let i = 0; i < 50; i++) {
@@ -519,4 +519,56 @@ test('terms: agree to sign up; a new version must be agreed before using the sit
   assert.equal((await m.req('GET', '/api/me')).json.user, null);
   assert.ok(!(await admin.req('GET', '/api/admin/users')).json.users.some((u: { username: string }) => u.username === 'terms1'));
   assert.equal((await admin.req('POST', '/api/me/withdraw', { password: 'boss-password' })).status, 400); // admins can't
+});
+
+test('e-mail verification: 8-digit code on the signup screen, approval only after, existing members add one', async () => {
+  const mailDir = path.join(tmp, 'mail');
+  const lastCode = (to: string) => {
+    const mails = fs.readdirSync(mailDir).sort().map((f) => JSON.parse(fs.readFileSync(path.join(mailDir, f), 'utf8')) as { to: string; text: string });
+    const m = mails.filter((x) => x.to === to).pop()!;
+    return /인증 코드: (\d{4}) (\d{4})/.exec(m.text)!.slice(1).join('');
+  };
+  assert.equal((await admin.req('PATCH', '/api/admin/settings', { emailVerification: true })).status, 200);
+  assert.equal((await fetch(base + '/api/me').then((r) => r.json())).emailRequired, true);
+
+  const post = (url: string, body: unknown) =>
+    fetch(base + url, { method: 'POST', headers: { 'content-type': 'application/json', origin: base, 'x-forwarded-for': '192.0.2.120' }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, json: await r.json() }));
+  assert.equal((await post('/api/auth/signup', { agree: true, username: 'mail1', name: '메일', password: 'mail1-pass' })).status, 400); // e-mail needed
+  const s = await post('/api/auth/signup', { agree: true, username: 'mail1', name: '메일', password: 'mail1-pass', email: 'Mail1@Example.com' });
+  assert.equal(s.status, 201);
+  assert.equal(s.json.emailSent, true);
+  const code = lastCode('mail1@example.com');
+  assert.match(code, /^\d{8}$/);
+
+  // Can't log in or be approved before confirming.
+  const login = await post('/api/auth/login', { username: 'mail1', password: 'mail1-pass' });
+  assert.equal(login.status, 403);
+  assert.equal(login.json.emailUnverified, true);
+  const id = (await admin.req('GET', '/api/admin/users')).json.users.find((u: { username: string }) => u.username === 'mail1').id;
+  assert.equal((await admin.req('PATCH', `/api/admin/users/${id}`, { status: 'active' })).status, 400);
+
+  const wrong = code === '00000000' ? '11111111' : '00000000';
+  const bad = await post('/api/auth/verify', { username: 'mail1', code: wrong });
+  assert.equal(bad.status, 400);
+  assert.match(bad.json.error, /4번 더/);
+  assert.equal((await post('/api/auth/verify', { username: 'mail1', code: `${code.slice(0, 4)} ${code.slice(4)}` })).status, 200);
+  assert.equal((await admin.req('PATCH', `/api/admin/users/${id}`, { status: 'active' })).status, 200);
+  assert.equal((await post('/api/auth/login', { username: 'mail1', password: 'mail1-pass' })).status, 200);
+  // Someone else can't take that address.
+  assert.equal((await post('/api/auth/signup', { agree: true, username: 'mail2', name: 'x', password: 'mail2-pass', email: 'mail1@example.com' })).status, 409);
+
+  // An existing member without an e-mail is asked for one before anything else.
+  const old = new Client();
+  await old.req('POST', '/api/auth/login', { username: 'friend2', password: 'friend-pass' });
+  // (Terms changed in an earlier test: that screen comes first.)
+  const v = (await fetch(base + '/api/legal').then((r) => r.json())).version;
+  await old.req('POST', '/api/me/consent', { version: v });
+  const blocked = await old.req('GET', '/api/fs/list');
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.json.emailRequired, true);
+  assert.equal((await old.req('POST', '/api/me/email', { email: 'friend2@example.com' })).status, 200);
+  assert.equal((await old.req('POST', '/api/me/email/verify', { code: lastCode('friend2@example.com') })).status, 200);
+  assert.equal((await old.req('GET', '/api/fs/list')).status, 200);
+
+  await admin.req('PATCH', '/api/admin/settings', { emailVerification: false });
 });

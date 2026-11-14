@@ -45,6 +45,8 @@ const defaults = {
   legalVersion: 1,
   /** Members must agree (at signup, and again after a new version) before using the site. */
   legalRequired: true,
+  /** New members confirm their e-mail before the admin can approve them; members without one add it at login. */
+  emailVerification: false,
 };
 
 export const WEBHOOK_RE = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
@@ -111,6 +113,7 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
       case 'blockWholeSite':
       case 'speedLimitViewing':
       case 'legalRequired':
+      case 'emailVerification':
         if (typeof v !== 'boolean') throw new Error('설정 값이 올바르지 않아요.');
         next[k] = v;
         break;

@@ -23,6 +23,8 @@ import { clientInfo } from '../audit.ts';
 import { groups } from '../groups.ts';
 import { usageOf } from '../limits.ts';
 import { legalDocs } from '../legal.ts';
+import { checkCode, cleanEmail, EMAIL_RE, emailRequired, emailTaken, MailRateError, pendingEmail, sendCode } from '../email.ts';
+import { mailError, mailInfo } from '../mail.ts';
 
 export const USERNAME_RE = /^[A-Za-z0-9]{4,20}$/;
 export const MIN_PASSWORD = 8;
@@ -42,6 +44,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       setupRequired: needsSetup(),
       siteName: config.siteName,
       signupOpen: s.signupOpen,
+      emailRequired: emailRequired(),
       loginNotice: s.loginNotice,
       loginTitle: s.loginTitle,
       shareDefaultDays: s.shareDefaultDays,
@@ -69,7 +72,11 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       }
       // Status is only revealed after a correct password.
       if (u.status !== 'active') {
-        audit(req, 'login-fail', { userId: u.id, detail: u.status === 'pending' ? '승인 대기 중' : '정지된 계정' });
+        const unconfirmed = u.status === 'pending' && emailRequired() && !u.email_verified_at;
+        audit(req, 'login-fail', { userId: u.id, detail: u.status === 'pending' ? (unconfirmed ? '메일 인증 전' : '승인 대기 중') : '정지된 계정' });
+        if (unconfirmed) {
+          return reply.code(403).send({ error: '이메일 인증을 아직 안 했어요. 메일로 받은 코드를 넣어 주세요.', emailUnverified: true, email: pendingEmail(u.id) });
+        }
         return fail(reply, 403, u.status === 'pending' ? '아직 관리자 승인을 기다리고 있어요.' : '정지된 계정이에요. 관리자에게 문의해 주세요.');
       }
       createSession(reply, u.id, remember === true);
@@ -83,6 +90,68 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     if (currentUser(req)) audit(req, 'logout');
     destroySession(req, reply);
     return { ok: true };
+  });
+
+  // The 8-digit code from the mail, typed on the signup / login screen.
+  app.post<{ Body: { username?: unknown; code?: unknown } }>('/api/auth/verify', async (req, reply) => {
+    if (isBlocked(clientInfo(req).ip)) return fail(reply, 403, BLOCKED_MESSAGE);
+    const u = typeof req.body?.username === 'string' ? users.byUsername(req.body.username.trim()) : undefined;
+    if (!u) return fail(reply, 400, '코드가 맞지 않아요.');
+    const r = checkCode(u.id, req.body?.code);
+    if (!r.ok) return fail(reply, 400, r.message);
+    audit(req, r.purpose === 'signup' ? 'email-verified' : 'email-change', { userId: u.id, detail: r.email });
+    return { ok: true, email: r.email, pending: u.status === 'pending' };
+  });
+
+  // "코드 다시 보내기" for someone who signed up but can't log in yet (needs their password).
+  app.post<{ Body: { username?: unknown; password?: unknown } }>('/api/auth/resend', async (req, reply) => {
+    if (isBlocked(clientInfo(req).ip)) return fail(reply, 403, BLOCKED_MESSAGE);
+    const { username, password } = req.body ?? {};
+    const u = typeof username === 'string' ? users.byUsername(username.trim()) : undefined;
+    if (!u || typeof password !== 'string' || !verifyPassword(password, u.password_hash)) {
+      if (typeof password === 'string') burnPasswordCheck(password);
+      recordLoginFailure(req, typeof username === 'string' ? username : '');
+      return fail(reply, 401, '아이디나 비밀번호가 맞지 않아요.');
+    }
+    if (u.email_verified_at) return { ok: true, already: true };
+    const to = pendingEmail(u.id) ?? u.email;
+    if (!to) return fail(reply, 400, '등록된 이메일이 없어요. 로그인해서 이메일을 넣어 주세요.');
+    try {
+      await sendCode(u, to, 'signup');
+    } catch (err) {
+      if (err instanceof MailRateError) return fail(reply, 429, err.message);
+      return fail(reply, 502, `메일을 보내지 못했어요. ${mailError(err)}`);
+    }
+    return { ok: true, email: to };
+  });
+
+  // Add or change one's e-mail: a code goes to the new address; it counts once typed in.
+  app.post<{ Body: { email?: unknown } }>('/api/me/email', { preHandler: requireUser }, async (req, reply) => {
+    const u = currentUser(req)!;
+    const email = cleanEmail(req.body?.email);
+    if (!EMAIL_RE.test(email)) return fail(reply, 400, '이메일 주소가 올바르지 않아요.');
+    if (emailTaken(email, u.id)) return fail(reply, 409, '다른 계정이 쓰고 있는 이메일이에요.');
+    if (!mailInfo().configured) {
+      if (u.role !== 'admin') return fail(reply, 503, '지금은 메일을 보낼 수 없어요. 관리자에게 알려 주세요.');
+      // Admin without a mail server: just save it.
+      db.prepare('UPDATE users SET email = ?, email_verified_at = NULL WHERE id = ?').run(email, u.id);
+      return { ok: true, sent: false };
+    }
+    try {
+      await sendCode(u, email, u.email_verified_at ? 'change' : 'signup');
+    } catch (err) {
+      if (err instanceof MailRateError) return fail(reply, 429, err.message);
+      return fail(reply, 502, `메일을 보내지 못했어요. ${mailError(err)}`);
+    }
+    return { ok: true, sent: true, email };
+  });
+
+  app.post<{ Body: { code?: unknown } }>('/api/me/email/verify', { preHandler: requireUser }, async (req, reply) => {
+    const u = currentUser(req)!;
+    const r = checkCode(u.id, req.body?.code);
+    if (!r.ok) return fail(reply, 400, r.message);
+    audit(req, r.purpose === 'signup' ? 'email-verified' : 'email-change', { detail: r.email });
+    return { user: publicUser(users.byId(u.id)!) };
   });
 
   // Public: anyone can read the terms and privacy policy (login page links here).
@@ -111,12 +180,13 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true };
   });
 
-  app.post<{ Body: { username?: unknown; name?: unknown; password?: unknown; inviteCode?: unknown; agree?: unknown } }>(
+  app.post<{ Body: { username?: unknown; name?: unknown; password?: unknown; inviteCode?: unknown; agree?: unknown; email?: unknown } }>(
     '/api/auth/signup',
     async (req, reply) => {
       if (isBlocked(clientInfo(req).ip)) return fail(reply, 403, BLOCKED_MESSAGE);
       if (signupLimiter.isBlocked(req.ip)) return fail(reply, 429, '가입 시도가 너무 많아요. 나중에 다시 해 주세요.');
       const { username, name, password, inviteCode, agree } = req.body ?? {};
+      const email = cleanEmail(req.body?.email);
       if (typeof username !== 'string' || !USERNAME_RE.test(username)) {
         return fail(reply, 400, '아이디는 영문과 숫자 4~20자로 만들어 주세요.');
       }
@@ -124,6 +194,10 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       if (!displayName) return fail(reply, 400, '이름을 입력해 주세요.');
       if (!validPassword(password)) return fail(reply, 400, `비밀번호는 ${MIN_PASSWORD}자 이상이어야 해요.`);
       if (getSettings().legalRequired && agree !== true) return fail(reply, 400, '이용약관과 개인정보 처리방침에 동의해 주세요.');
+      const mustConfirm = emailRequired();
+      if (mustConfirm && !email) return fail(reply, 400, '이메일을 입력해 주세요.');
+      if (email && !EMAIL_RE.test(email)) return fail(reply, 400, '이메일 주소가 올바르지 않아요.');
+      if (email && emailTaken(email)) return fail(reply, 409, '이미 가입에 쓰인 이메일이에요.');
 
       // An invite code lets someone apply while open signup is off and pre-selects their folders.
       // Either way the admin approves every new member.
@@ -144,8 +218,8 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       let id: number;
       try {
         const res = db
-          .prepare("INSERT INTO users (id, username, name, password_hash, role, status, created_at, invite_code, terms_version, terms_agreed_at) VALUES (?, ?, ?, ?, 'user', 'pending', ?, ?, ?, ?)")
-          .run(nextUserId(), username, displayName, hashPassword(password), Date.now(), invite?.code ?? null, agree === true ? getSettings().legalVersion : null, agree === true ? Date.now() : null);
+          .prepare("INSERT INTO users (id, username, name, password_hash, role, status, created_at, invite_code, terms_version, terms_agreed_at, email) VALUES (?, ?, ?, ?, 'user', 'pending', ?, ?, ?, ?, ?)")
+          .run(nextUserId(), username, displayName, hashPassword(password), Date.now(), invite?.code ?? null, agree === true ? getSettings().legalVersion : null, agree === true ? Date.now() : null, mustConfirm ? null : email || null);
         id = Number(res.lastInsertRowid);
         if (invite) {
           db.prepare('UPDATE invites SET uses = uses + 1 WHERE code = ?').run(invite.code);
@@ -160,10 +234,24 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         db.exec('ROLLBACK');
         throw err;
       }
-      audit(req, 'signup', { userId: id, detail: invite ? `초대 코드 ${invite.code}` : undefined });
+      if (mustConfirm) {
+        try {
+          await sendCode(users.byId(id)!, email, 'signup');
+        } catch (err) {
+          // No mail, no account: undo the signup so they can simply try again.
+          db.prepare('DELETE FROM users WHERE id = ?').run(id);
+          if (invite) {
+            db.prepare('UPDATE invites SET uses = uses - 1 WHERE code = ?').run(invite.code);
+            db.prepare('DELETE FROM invite_uses WHERE user_id = ?').run(id);
+          }
+          req.log.warn(`[alpha] 인증 메일 실패: ${mailError(err)}`);
+          return fail(reply, 502, '인증 메일을 보내지 못했어요. 주소를 확인하거나 잠시 후 다시 해 주세요.');
+        }
+      }
+      audit(req, 'signup', { userId: id, detail: [email, invite ? `초대 코드 ${invite.code}` : ''].filter(Boolean).join(' · ') || undefined });
       // Counts towards the limit so nobody can flood the approval list.
       if (!invite) signupLimiter.recordFailure(req.ip);
-      return reply.code(201).send({ user: null, pending: true });
+      return reply.code(201).send({ user: null, pending: true, emailSent: mustConfirm, email: mustConfirm ? email : null });
     },
   );
 

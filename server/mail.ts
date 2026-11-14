@@ -1,0 +1,106 @@
+// Sending e-mail (verification links) through an SMTP server such as Synology MailPlus.
+// Settings come from the environment so the password never sits in the database:
+//   SMTP_HOST, SMTP_PORT (587), SMTP_SECURE (true for 465), SMTP_USER, SMTP_PASS, MAIL_FROM,
+//   SMTP_TLS_NAME (certificate name when connecting by IP, e.g. h4ru.xyz), SMTP_INSECURE (skip the cert check).
+// Tests set MAIL_CAPTURE_DIR: mails are written there as JSON instead of being sent.
+import fs from 'node:fs';
+import path from 'node:path';
+import nodemailer, { type Transporter } from 'nodemailer';
+import { config } from './config.ts';
+
+const env = process.env;
+const capture = env.MAIL_CAPTURE_DIR ? path.resolve(env.MAIL_CAPTURE_DIR) : '';
+
+export const mailInfo = () => ({
+  configured: !!capture || !!(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS),
+  host: env.SMTP_HOST ?? null,
+  port: Number(env.SMTP_PORT || (env.SMTP_SECURE === 'true' ? 465 : 587)),
+  from: env.MAIL_FROM || env.SMTP_USER || null,
+});
+
+let transport: Transporter | null = null;
+function getTransport(): Transporter {
+  if (transport) return transport;
+  if (capture) {
+    fs.mkdirSync(capture, { recursive: true });
+    transport = nodemailer.createTransport({ jsonTransport: true });
+    return transport;
+  }
+  const info = mailInfo();
+  if (!info.configured) throw new Error('메일 서버가 설정되지 않았어요. (SMTP_HOST, SMTP_USER, SMTP_PASS)');
+  transport = nodemailer.createTransport({
+    host: env.SMTP_HOST,
+    port: info.port,
+    secure: env.SMTP_SECURE === 'true',
+    requireTLS: env.SMTP_SECURE !== 'true', // 587: always upgrade to TLS before sending the password
+    auth: { user: env.SMTP_USER!, pass: env.SMTP_PASS! },
+    tls: {
+      ...(env.SMTP_TLS_NAME ? { servername: env.SMTP_TLS_NAME } : {}),
+      ...(env.SMTP_INSECURE === 'true' ? { rejectUnauthorized: false } : {}),
+    },
+    connectionTimeout: 15_000,
+    greetingTimeout: 15_000,
+  });
+  return transport;
+}
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+function layout(title: string, lines: string[], button?: { label: string; url: string }, foot?: string): { html: string; text: string } {
+  const html = `<!doctype html><html lang="ko"><body style="margin:0;background:#f4f4f8;font-family:-apple-system,'Segoe UI','Noto Sans KR',sans-serif;color:#1f2030">
+<div style="max-width:520px;margin:32px auto;background:#fff;border-radius:16px;padding:32px;border:1px solid #e6e6ef">
+<div style="font-weight:700;font-size:15px;color:#5a4fcf;margin-bottom:20px">${esc(config.siteName)}</div>
+<h1 style="font-size:20px;margin:0 0 16px">${esc(title)}</h1>
+${lines.map((l) => `<p style="font-size:14px;line-height:1.7;margin:0 0 12px;color:#3c3d52">${esc(l)}</p>`).join('\n')}
+${button ? `<p style="margin:24px 0"><a href="${esc(button.url)}" style="display:inline-block;background:#5a4fcf;color:#fff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:10px">${esc(button.label)}</a></p>
+<p style="font-size:12px;color:#8a8ba0;word-break:break-all">버튼이 안 되면 이 주소를 복사해 열어 주세요: ${esc(button.url)}</p>` : ''}
+${foot ? `<p style="font-size:12px;color:#8a8ba0;margin-top:24px">${esc(foot)}</p>` : ''}
+</div></body></html>`;
+  const text = [config.siteName, '', title, '', ...lines, ...(button ? ['', `${button.label}: ${button.url}`] : []), ...(foot ? ['', foot] : [])].join('\n');
+  return { html, text };
+}
+
+export async function sendMail(to: string, subject: string, body: { html: string; text: string }): Promise<void> {
+  const info = mailInfo();
+  const res = await getTransport().sendMail({
+    from: { name: config.siteName, address: info.from ?? 'alpha@localhost' },
+    to,
+    subject: `[${config.siteName}] ${subject}`,
+    html: body.html,
+    text: body.text,
+  });
+  if (capture) {
+    const file = path.join(capture, `${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
+    fs.writeFileSync(file, JSON.stringify({ to, subject, text: body.text }));
+    void res;
+  }
+}
+
+/** Plain-language reason for a failed send (shown to the admin on "테스트 메일"). */
+export function mailError(err: unknown): string {
+  const e = err as { code?: string; responseCode?: number; message?: string };
+  if (e.code === 'EAUTH' || e.responseCode === 535) return '메일 계정 아이디나 비밀번호가 맞지 않아요. (SMTP_USER, SMTP_PASS)';
+  if (e.code === 'ECONNREFUSED' || e.code === 'ETIMEDOUT' || e.code === 'ESOCKET' || e.code === 'ECONNECTION')
+    return `메일 서버에 연결하지 못했어요. 주소와 포트를 확인해 주세요. (${mailInfo().host}:${mailInfo().port})`;
+  if (/certificate|self.signed|altnames/i.test(e.message ?? '')) return '메일 서버 인증서를 확인하지 못했어요. SMTP_TLS_NAME 에 인증서 도메인(예: h4ru.xyz)을 넣어 주세요.';
+  if (e.responseCode && e.responseCode >= 500) return `메일 서버가 거절했어요: ${e.message}`;
+  return e.message || '메일을 보내지 못했어요.';
+}
+
+/** A big, easy-to-read 8-digit code. */
+export function codeMail(name: string, code: string, purpose: 'signup' | 'change', minutes: number) {
+  const pretty = `${code.slice(0, 4)} ${code.slice(4)}`;
+  const intro = purpose === 'signup' ? `${name} 님, ${config.siteName} 가입 화면에 아래 인증 코드를 넣어 주세요.` : `${name} 님, 이메일을 바꾸려면 아래 인증 코드를 넣어 주세요.`;
+  const html = `<!doctype html><html lang="ko"><body style="margin:0;background:#f4f4f8;font-family:-apple-system,'Segoe UI','Noto Sans KR',sans-serif;color:#1f2030">
+<div style="max-width:520px;margin:32px auto;background:#fff;border-radius:16px;padding:32px;border:1px solid #e6e6ef">
+<div style="font-weight:700;font-size:15px;color:#5a4fcf;margin-bottom:20px">${esc(config.siteName)}</div>
+<h1 style="font-size:20px;margin:0 0 16px">이메일 인증 코드</h1>
+<p style="font-size:14px;line-height:1.7;margin:0 0 20px;color:#3c3d52">${esc(intro)}</p>
+<div style="font-size:34px;font-weight:700;letter-spacing:6px;text-align:center;background:#f1f0fc;color:#3f35a8;border-radius:12px;padding:18px 0;font-family:ui-monospace,Menlo,Consolas,monospace">${pretty}</div>
+<p style="font-size:12px;color:#8a8ba0;margin-top:24px">이 코드는 ${minutes}분 동안 쓸 수 있어요. 요청한 적이 없다면 이 메일은 무시해 주세요. 코드는 다른 사람에게 알려 주지 마세요.</p>
+</div></body></html>`;
+  const text = `${config.siteName}\n\n이메일 인증 코드: ${pretty}\n\n${intro}\n이 코드는 ${minutes}분 동안 쓸 수 있어요. 요청한 적이 없다면 이 메일은 무시해 주세요.`;
+  return { html, text };
+}
+
+export const testMail = (by: string) => layout('메일 설정 테스트', [`${by} 님이 관리 화면에서 보낸 테스트 메일이에요.`, '이 메일이 보이면 인증 메일도 잘 보내져요.']);
