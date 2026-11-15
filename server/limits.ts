@@ -1,5 +1,6 @@
 // Size limits: a member's daily download amount, a member's upload quota, and folder size caps.
 import fs from 'node:fs';
+import path from 'node:path';
 import { users } from './auth.ts';
 import { CONTAINER_DIR, containerNameOf, containerPath, containerQuota } from './containers.ts';
 import { db, type User } from './db.ts';
@@ -49,21 +50,88 @@ export function uploadedBy(userId: number): number {
   return (db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM file_owners WHERE user_id = ?').get(userId) as { n: number }).n;
 }
 
-const folderSizeCache = new Map<string, { at: number; size: number }>();
+// How much a capped folder (a 컨테이너, or a folder with a size limit) holds. Walking a big folder is slow, so:
+// measured once, then kept current as uploads finish, and measured again in the background now and then
+// (files can also arrive over the NAS's own file sharing). Deleting or moving forgets it, so the next check measures afresh.
+interface SizeEntry {
+  at: number;
+  size: number;
+  refreshing: boolean;
+  /** Bytes that arrived while a background measurement was running (it may have missed them). */
+  added: number;
+}
+const SIZE_TTL = 60_000;
+const folderSizeCache = new Map<string, SizeEntry>();
+
+async function dirSizeAsync(abs: string, budget = { files: 200_000 }): Promise<number> {
+  let total = 0;
+  let entries: fs.Dirent[];
+  try {
+    entries = await fs.promises.readdir(abs, { withFileTypes: true });
+  } catch {
+    return 0;
+  }
+  for (const e of entries) {
+    if (budget.files-- <= 0) break;
+    const p = path.join(abs, e.name);
+    if (e.isDirectory()) total += await dirSizeAsync(p, budget);
+    else if (e.isFile()) {
+      try {
+        total += (await fs.promises.stat(p)).size;
+      } catch {
+        // vanished
+      }
+    }
+  }
+  return total;
+}
+
 function folderSize(rel: string): number {
   const hit = folderSizeCache.get(rel);
-  if (hit && Date.now() - hit.at < 60_000) return hit.size;
-  let size = 0;
-  try {
-    const abs = absPath(rel);
-    size = fs.statSync(abs).isDirectory() ? dirSize(abs, { files: 200_000 }) : 0;
-  } catch {
-    size = 0;
+  if (!hit) {
+    let size = 0;
+    try {
+      const abs = absPath(rel);
+      size = fs.statSync(abs).isDirectory() ? dirSize(abs, { files: 200_000 }) : 0;
+    } catch {
+      size = 0;
+    }
+    folderSizeCache.set(rel, { at: Date.now(), size, refreshing: false, added: 0 });
+    return size;
   }
-  folderSizeCache.set(rel, { at: Date.now(), size });
-  return size;
+  if (Date.now() - hit.at > SIZE_TTL && !hit.refreshing) {
+    hit.refreshing = true;
+    hit.added = 0;
+    let abs: string;
+    try {
+      abs = absPath(rel);
+    } catch {
+      hit.refreshing = false;
+      return hit.size;
+    }
+    void dirSizeAsync(abs)
+      .then((size) => {
+        hit.size = size + hit.added;
+        hit.at = Date.now();
+      })
+      .catch(() => {})
+      .finally(() => {
+        hit.refreshing = false;
+      });
+  }
+  return hit.size;
 }
 export const forgetFolderSizes = () => folderSizeCache.clear();
+
+/** A finished upload: every measured folder above it grows by that much (no need to walk it all again). */
+export function addFolderSize(rel: string, bytes: number): void {
+  for (const [p, e] of folderSizeCache) {
+    if (rel === p || rel.startsWith(p + '/')) {
+      e.size += bytes;
+      if (e.refreshing) e.added += bytes;
+    }
+  }
+}
 
 /** The capped folder that covers this path (most specific), if any. */
 export function folderQuotaFor(rel: string): { path: string; bytes: number } | null {

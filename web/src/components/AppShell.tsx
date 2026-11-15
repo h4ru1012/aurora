@@ -40,6 +40,14 @@ interface Usage {
   byKind: Record<string, number> | null;
 }
 
+interface ServerStatsData {
+  uptime: number;
+  osUptime: number;
+  cpu: number;
+  memTotal: number;
+  memFree: number;
+}
+
 export function Avatar({ name, className }: { name: string; className?: string }) {
   const initial = (name.trim()[0] ?? '?').toUpperCase();
   // Stable hue per name.
@@ -55,6 +63,48 @@ export function Avatar({ name, className }: { name: string; className?: string }
   );
 }
 
+/** "12일 3시간", "4시간 20분", "7분" */
+function span(ms: number): string {
+  const m = Math.floor(ms / 60_000);
+  const d = Math.floor(m / 1440);
+  const h = Math.floor((m % 1440) / 60);
+  if (d) return `${d}일 ${h}시간`;
+  if (h) return `${h}시간 ${m % 60}분`;
+  return `${Math.max(1, m)}분`;
+}
+
+function Meter({ label, pct }: { label: string; pct: number }) {
+  return (
+    <div className="grid grid-cols-[44px_1fr_34px] items-center gap-2 text-[11px] text-muted-foreground">
+      <span>{label}</span>
+      <span className="h-1 overflow-hidden rounded-full bg-white/[0.07]">
+        <span className={cn('block h-full rounded-full', pct >= 90 ? 'bg-danger' : pct >= 70 ? 'bg-warn' : 'bg-[#34D399]')} style={{ width: `${pct}%` }} />
+      </span>
+      <span className="tabular text-right">{pct.toFixed(0)}%</span>
+    </div>
+  );
+}
+
+function ServerStats() {
+  const { data } = useQuery({ queryKey: ['server-stats'], queryFn: () => api.get<ServerStatsData>('/api/server/stats'), refetchInterval: 15_000 });
+  if (!data) return null;
+  const mem = data.memTotal ? ((data.memTotal - data.memFree) / data.memTotal) * 100 : 0;
+  return (
+    <div className="mt-3 grid gap-1.5 border-t border-border pt-3">
+      <div className="flex items-baseline justify-between">
+        <span className="text-[13px] font-semibold">서버</span>
+        <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <span className="size-1.5 rounded-full bg-[#34D399]" />
+          켜진 지 {span(data.osUptime)}
+        </span>
+      </div>
+      <Meter label="CPU" pct={data.cpu} />
+      <Meter label="메모리" pct={mem} />
+      <div className="text-[11px] text-muted-foreground">사이트를 다시 켠 지 {span(data.uptime)}</div>
+    </div>
+  );
+}
+
 function StorageCard() {
   const { data } = useQuery({ queryKey: ['usage'], queryFn: () => api.get<Usage>('/api/fs/usage'), staleTime: 60_000, refetchInterval: (q) => (q.state.data?.byKind ? false : 15_000) });
   if (!data) return null;
@@ -65,9 +115,14 @@ function StorageCard() {
     ? [
         { label: '영상', v: k.video ?? 0, c: 'bg-[#5B7FE6]' },
         { label: '사진', v: k.image ?? 0, c: 'bg-[#EC4899]' },
-        { label: '기타', v: (k.audio ?? 0) + (k.doc ?? 0) + (k.other ?? 0), c: 'bg-[#5A4FCF]' },
+        { label: '음악', v: k.audio ?? 0, c: 'bg-[#34D399]' },
+        { label: '문서', v: k.doc ?? 0, c: 'bg-[#F59E0B]' },
+        { label: '압축', v: k.archive ?? 0, c: 'bg-[#22D3EE]' },
+        { label: '기타', v: k.other ?? 0, c: 'bg-[#5A4FCF]' },
       ]
     : [];
+  // Whatever else is on the disk (other shared folders, the system) is the grey rest of the bar.
+  const known = parts.reduce((n, p) => n + p.v, 0);
   return (
     <div className="rounded-2xl border border-border bg-white/[0.03] p-4">
       <div className="flex items-baseline justify-between">
@@ -79,21 +134,27 @@ function StorageCard() {
       </div>
       <div className="mt-3 flex h-1.5 overflow-hidden rounded-full bg-white/[0.07]">
         {k ? (
-          parts.map((p) => <div key={p.label} className={p.c} style={{ width: `${data.total ? (p.v / data.total) * 100 : 0}%` }} />)
+          <>
+            {parts.map((p) => (
+              <div key={p.label} className={p.c} style={{ width: `${data.total ? (p.v / data.total) * 100 : 0}%` }} />
+            ))}
+            <div className="bg-white/25" style={{ width: `${data.total ? (Math.max(0, used - known) / data.total) * 100 : 0}%` }} />
+          </>
         ) : (
           <div className="bg-logo-gradient" style={{ width: `${pct}%` }} />
         )}
       </div>
       {k && (
-        <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1">
+        <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1">
           {parts.map((p) => (
             <span key={p.label} className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-              <span className={cn('size-1.5 rounded-full', p.c)} />
-              {p.label} {formatBytes(p.v, 0)}
+              <span className={cn('size-1.5 shrink-0 rounded-full', p.c)} />
+              {p.label} <span className="tabular ml-auto">{formatBytes(p.v, 0)}</span>
             </span>
           ))}
         </div>
       )}
+      <ServerStats />
     </div>
   );
 }
@@ -105,6 +166,15 @@ const DOT: Record<string, string> = {
   amber: 'bg-[#F59E0B]',
   green: 'bg-[#34D399]',
 };
+
+/** decodeURI throws on a hand-typed broken address; the menu shouldn't break over that. */
+function safeDecode(s: string): string {
+  try {
+    return decodeURI(s);
+  } catch {
+    return s;
+  }
+}
 
 function NavItem({ to, icon, label, badge, end, off }: { to: string; icon: ReactNode; label: string; badge?: number; end?: boolean; off?: boolean }) {
   return (
@@ -131,7 +201,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const isAdmin = user.role === 'admin';
   const home = user.container ? `/files/${encodePath(user.container)}` : null;
   const { pathname } = useLocation();
-  const inHome = /^\/files\/컨테이너(\/|$)/.test(decodeURI(pathname));
+  const inHome = /^\/files\/컨테이너(\/|$)/.test(safeDecode(pathname));
   const { data: favs } = useQuery({ queryKey: ['favorites'], queryFn: () => api.get<{ favorites: { path: string; color: string }[] }>('/api/favorites') });
   const { data: stats } = useQuery({
     queryKey: ['admin-stats'],

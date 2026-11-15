@@ -3,7 +3,7 @@ import { Check, ChevronRight, Copy, CornerLeftUp, FolderInput, Link2, Lock } fro
 import { useEffect, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { api, ApiError, type Entry, type Share } from '@/lib/api';
-import { useMe } from '@/lib/query';
+import { useMe, useUser } from '@/lib/query';
 import { cn, formatDate } from '@/lib/utils';
 import { FileIcon } from './FileIcon';
 import { Button } from './ui/button';
@@ -177,6 +177,11 @@ export function MoveDialog({
     queryFn: () => api.get<{ entries: Entry[] }>(`/api/fs/list?path=${encodeURIComponent(dir)}`),
     enabled: open,
   });
+  const user = useUser();
+  const isAdmin = user.role === 'admin';
+  // 컨테이너 isn't in the 스토리지 list, so it gets its own row at the top: a member's own one, all of them for an admin.
+  const boxRoot = user.container ? (isAdmin ? '컨테이너' : user.container) : null;
+  const inOwnBox = !isAdmin && !!user.container && (dir === user.container || dir.startsWith(user.container + '/'));
   const folders = (data?.entries ?? []).filter((e) => e.kind === 'folder' && !paths.includes(e.path)).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   const move = useMutation({
     mutationFn: () => api.post('/api/fs/move', { paths, to: dir }),
@@ -187,7 +192,16 @@ export function MoveDialog({
     },
     onError: (err) => toast.error(errorMessage(err)),
   });
-  const crumbs = dir ? dir.split('/') : [];
+  // A member's trail inside their 컨테이너 starts at "컨테이너" (the folder above it isn't theirs to open).
+  const crumbs: { label: string; path: string }[] = [];
+  if (inOwnBox) {
+    crumbs.push({ label: '컨테이너', path: user.container! });
+    const rest = dir.slice(user.container!.length + 1);
+    rest.split('/').filter(Boolean).forEach((c, i, all) => crumbs.push({ label: c, path: `${user.container}/${all.slice(0, i + 1).join('/')}` }));
+  } else {
+    dir.split('/').filter(Boolean).forEach((c, i, all) => crumbs.push({ label: c, path: all.slice(0, i + 1).join('/') }));
+  }
+  const parent = inOwnBox && dir === user.container ? '' : dir.split('/').slice(0, -1).join('/');
   const blocked = paths.some((p) => dir === p || dir.startsWith(p + '/'));
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -200,19 +214,26 @@ export function MoveDialog({
           <button className="rounded-md px-1.5 py-0.5 text-text-2 hover:bg-hover" onClick={() => setDir('')}>
             스토리지
           </button>
-          {crumbs.map((c, i) => (
-            <span key={i} className="flex items-center gap-1">
+          {crumbs.map((c) => (
+            <span key={c.path} className="flex items-center gap-1">
               <ChevronRight className="size-3.5 text-muted-foreground" />
-              <button className="max-w-[160px] truncate rounded-md px-1.5 py-0.5 text-text-2 hover:bg-hover" onClick={() => setDir(crumbs.slice(0, i + 1).join('/'))}>
-                {c}
+              <button className="max-w-[160px] truncate rounded-md px-1.5 py-0.5 text-text-2 hover:bg-hover" onClick={() => setDir(c.path)}>
+                {c.label}
               </button>
             </span>
           ))}
         </div>
         <div className="h-[300px] overflow-y-auto rounded-xl border border-border bg-white/[0.02] p-1.5">
           {dir && (
-            <button className="flex h-11 w-full items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground hover:bg-hover" onClick={() => setDir(dir.split('/').slice(0, -1).join('/'))}>
+            <button className="flex h-11 w-full items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground hover:bg-hover" onClick={() => setDir(parent)}>
               <CornerLeftUp className="size-4" /> 위 폴더로
+            </button>
+          )}
+          {!dir && boxRoot && (
+            <button className="flex h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm hover:bg-hover" onClick={() => setDir(boxRoot)}>
+              <FileIcon kind="folder" name="컨테이너" size="sm" />
+              <span className="flex-1 truncate">컨테이너</span>
+              <ChevronRight className="size-4 text-muted-foreground" />
             </button>
           )}
           {isLoading && (
@@ -227,7 +248,7 @@ export function MoveDialog({
               <ChevronRight className="size-4 text-muted-foreground" />
             </button>
           ))}
-          {!isLoading && !folders.length && <div className="grid h-32 place-items-center text-sm text-muted-foreground">하위 폴더가 없어요.</div>}
+          {!isLoading && !folders.length && !(!dir && boxRoot) && <div className="grid h-32 place-items-center text-sm text-muted-foreground">하위 폴더가 없어요.</div>}
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>

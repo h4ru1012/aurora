@@ -609,6 +609,30 @@ test('컨테이너: own folder with a size cap, private to its member, kept when
   assert.equal((await a.req('POST', '/api/fs/rename', { path: '컨테이너/boxa/자료/메모.txt', name: '메모2.txt' })).status, 200);
   assert.equal((await a.req('POST', '/api/shares', { path: '컨테이너/boxa/자료/메모2.txt' })).status, 201);
 
+  // Search stays inside what each person may see: a's 컨테이너 is found by a and the admin, never by b.
+  const find = async (c: Client, q: string) => ((await c.req('GET', '/api/fs/search?q=' + encodeURIComponent(q))).json.entries as { path: string }[]).map((e) => e.path);
+  assert.deepEqual(await find(a, '메모2'), ['컨테이너/boxa/자료/메모2.txt']);
+  assert.deepEqual(await find(b, '메모2'), []);
+  assert.deepEqual(await find(b, 'boxa'), []);
+  assert.ok((await find(admin, '메모2')).includes('컨테이너/boxa/자료/메모2.txt'));
+  // Wildcards, several words, first consonants.
+  assert.deepEqual(await find(a, '*.txt'), ['컨테이너/boxa/자료/메모2.txt']);
+  assert.deepEqual(await find(a, '메모?.txt'), ['컨테이너/boxa/자료/메모2.txt']);
+  assert.deepEqual(await find(a, '메모?'), []);
+  assert.deepEqual(await find(a, 'txt 메모'), ['컨테이너/boxa/자료/메모2.txt']);
+  assert.deepEqual(await find(a, 'txt 없는말'), []);
+  assert.deepEqual(await find(a, 'ㅈㄹ'), ['컨테이너/boxa/자료']);
+  assert.equal((await a.req('GET', '/api/fs/search?q=' + encodeURIComponent('메모2'))).json.more, null);
+  // A pattern built to make a regular expression crawl answers at once (it is matched by hand).
+  assert.equal((await a.req('POST', '/api/fs/newfile', { path: '컨테이너/boxa', name: 'a'.repeat(150) + '.log' })).status, 201);
+  const t0 = Date.now();
+  assert.deepEqual(await find(a, '*a'.repeat(40) + '*b'), []);
+  assert.ok(Date.now() - t0 < 2000, 'wildcard search must not hang');
+  assert.deepEqual(await find(a, 'a*a.log'), ['컨테이너/boxa/' + 'a'.repeat(150) + '.log']);
+  assert.equal((await a.req('POST', '/api/fs/delete', { paths: ['컨테이너/boxa/' + 'a'.repeat(150) + '.log'] })).status, 200);
+  const stats = (await a.req('GET', '/api/server/stats')).json;
+  assert.ok(stats.uptime >= 0 && stats.osUptime > 0 && stats.memTotal > 0);
+
   // Not the container itself, not anyone else's, and the other member can't see in.
   assert.equal((await a.req('POST', '/api/fs/rename', { path: '컨테이너/boxa', name: 'x' })).status, 403);
   assert.equal((await a.req('POST', '/api/fs/delete', { paths: ['컨테이너/boxa'] })).status, 403);
@@ -623,6 +647,20 @@ test('컨테이너: own folder with a size cap, private to its member, kept when
   assert.equal((await start(17 * 1024 ** 3)).status, 507);
   assert.equal((await admin.req('PATCH', `/api/admin/users/${me.id}`, { containerQuotaGB: 0.001 })).status, 200);
   assert.equal((await start(2 * 1024 ** 2)).status, 507);
+  // Two uploads that each fit, started side by side: the cap still holds, the one that finishes second is turned away.
+  const one = await start(700_000);
+  const two = await start(700_000);
+  assert.equal(one.status, 201);
+  assert.equal(two.status, 201);
+  const sent = await a.req('PUT', `/api/uploads/${one.json.id}?offset=0`, undefined, Buffer.alloc(700_000, 1));
+  assert.equal(sent.json.complete, true);
+  const late = await a.req('PUT', `/api/uploads/${two.json.id}?offset=0`, undefined, Buffer.alloc(700_000, 1));
+  assert.equal(late.status, 507);
+  assert.match(late.json.error, /컨테이너는/);
+  assert.equal((await a.req('GET', `/api/uploads/${two.json.id}`)).status, 404);
+  assert.equal((await a.req('GET', '/api/me/usage')).json.container.used, 700_000);
+  // A folder dropped by the admin lands in sub-folders of the 컨테이너: the same cap applies there.
+  assert.equal((await admin.req('POST', '/api/uploads', { dir: '', sub: ['컨테이너', 'boxa', '새로'], name: 'x.bin', size: 700_000 })).status, 507);
   assert.equal((await admin.req('PATCH', `/api/admin/users/${me.id}`, { containerQuotaGB: null })).status, 200);
   assert.equal((await a.req('GET', '/api/me')).json.user.containerQuota, 16 * 1024 ** 3);
   assert.equal((await a.req('GET', '/api/me/usage')).json.container.path, '컨테이너/boxa');

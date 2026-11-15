@@ -261,35 +261,132 @@ export function freeName(dirAbs: string, name: string): string {
   throw new PathError(409, '같은 이름이 너무 많아요.');
 }
 
-/** Recursive name search inside the folders the user can see. */
-export function search(user: User, query: string, limit = 200): Entry[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return [];
+const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+/** "제주 여행" -> "ㅈㅈ ㅇㅎ" (first consonants), so "ㅈㅈㅇㅎ"-style typing finds it. */
+const chosung = (s: string) =>
+  [...s].map((ch) => {
+    const c = ch.charCodeAt(0) - 0xac00;
+    return c >= 0 && c < 11172 ? CHO[Math.floor(c / 588)] : ch;
+  }).join('');
+
+/**
+ * `*` = any run of characters, `?` = exactly one; the whole name has to fit.
+ * Done by hand rather than as a regular expression: a typed pattern like "*a*a*a*a*b" must not be able
+ * to make the server think for minutes (this is at worst pattern length x name length).
+ */
+function globMatch(pattern: string[], text: string[]): boolean {
+  let p = 0;
+  let t = 0;
+  let star = -1;
+  let mark = 0;
+  while (t < text.length) {
+    if (p < pattern.length && (pattern[p] === '?' || pattern[p] === text[t])) {
+      p++;
+      t++;
+    } else if (p < pattern.length && pattern[p] === '*') {
+      star = p++;
+      mark = t;
+    } else if (star !== -1) {
+      p = star + 1;
+      t = ++mark;
+    } else return false;
+  }
+  while (p < pattern.length && pattern[p] === '*') p++;
+  return p === pattern.length;
+}
+
+/**
+ * Turns what was typed into a scorer for file names (0 = no match, higher = closer).
+ * - several words: every word must be in the name ("제주 2026")
+ * - `*` (anything) and `?` (one character) match the whole name ("*.zip", "IMG_????.jpg")
+ * - only first consonants ("ㅈㅈㅇㅎ") match the Korean initials
+ * Case and Unicode form (macOS stores Korean decomposed) don't matter.
+ */
+export function nameMatcher(query: string): ((name: string) => number) | null {
+  const terms = query.normalize('NFC').toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
+  if (!terms.length) return null;
+  const tests = terms.map((t) => {
+    if (/[*?]/.test(t)) {
+      const pattern = [...t.replace(/\*+/g, '*')];
+      return (n: string) => (globMatch(pattern, [...n]) ? 2 : 0);
+    }
+    if ([...t].every((ch) => CHO.includes(ch))) return (n: string) => (chosung(n).includes(t) || n.includes(t) ? 1 : 0);
+    return (n: string) => (n === t ? 4 : n.startsWith(t) ? 3 : n.includes(t) ? 2 : 0);
+  });
+  return (name) => {
+    const n = name.normalize('NFC').toLowerCase();
+    let score = 0;
+    for (const test of tests) {
+      const s = test(n);
+      if (!s) return 0;
+      score += s;
+    }
+    return score;
+  };
+}
+
+export interface SearchResult {
+  entries: Entry[];
+  /** Why the list may be incomplete: it hit the result limit, or the time allowed on a very large tree. */
+  more: 'limit' | 'time' | null;
+}
+
+/**
+ * Recursive name search, only ever inside what this user may list:
+ * a member's granted folders and their own 컨테이너; everything for an admin.
+ * Reads folders without blocking the server (other people's downloads keep going while it looks),
+ * nearest folders first, and says so when it had to stop early.
+ */
+export async function search(user: User, query: string, limit = 300): Promise<SearchResult> {
+  const match = nameMatcher(query);
+  if (!match) return { entries: [], more: null };
   const roots = allowedRoots(user) ?? [''];
-  const out: Entry[] = [];
-  const deadline = Date.now() + 3000; // keep the NAS responsive on huge trees
-  const walk = (rel: string, depth: number) => {
-    if (out.length >= limit || depth > 12 || Date.now() > deadline) return;
+  const out: { e: Entry; score: number }[] = [];
+  const deadline = Date.now() + 8000;
+  let more: SearchResult['more'] = null;
+  const queue: { rel: string; depth: number }[] = [];
+  for (const r of roots) {
+    // A granted folder (or the 컨테이너) can itself be what they are looking for.
+    if (r) {
+      const name = r.split('/').pop()!;
+      const score = match(name);
+      const e = score ? statEntry(r, name) : null;
+      if (e) out.push({ e, score });
+    }
+    queue.push({ rel: r, depth: 0 });
+  }
+  const visit = async ({ rel, depth }: { rel: string; depth: number }) => {
     let dirents: fs.Dirent[];
     try {
-      dirents = fs.readdirSync(absPath(rel), { withFileTypes: true });
+      dirents = await fs.promises.readdir(absPath(rel), { withFileTypes: true });
     } catch {
       return;
     }
     for (const d of dirents) {
-      if (out.length >= limit) return;
       if (isHiddenName(d.name)) continue;
       const childRel = rel ? `${rel}/${d.name}` : d.name;
       if (!canAccess(user, childRel)) continue; // a hidden sub-folder: not listed, not searched
-      if (d.name.toLowerCase().includes(q)) {
+      const score = match(d.name);
+      if (score) {
+        if (out.length >= limit) {
+          more = 'limit';
+          return;
+        }
         const e = statEntry(childRel, d.name);
-        if (e) out.push(e);
+        if (e) out.push({ e, score });
       }
-      if (d.isDirectory()) walk(childRel, depth + 1);
+      if (d.isDirectory() && depth < 24) queue.push({ rel: childRel, depth: depth + 1 });
     }
   };
-  for (const r of roots) walk(r, 0);
-  return out;
+  while (queue.length && !more) {
+    if (Date.now() > deadline) {
+      more = 'time';
+      break;
+    }
+    await Promise.all(queue.splice(0, 8).map(visit));
+  }
+  const entries = out.sort((a, b) => b.score - a.score || a.e.name.localeCompare(b.e.name, 'ko')).map((x) => x.e);
+  return { entries, more };
 }
 
 /** Total size of a folder (for trash and activity); bounded so huge trees don't stall. */
