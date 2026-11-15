@@ -7,7 +7,7 @@
 웹 NAS + CDN. 이름은 **aurora (전부 소문자)**. 예전 이름 alpha. PC 쪽은 다 바꿨고 NAS 만 남음.
 - 코드: `E:\claude\aurora`
 - GitHub: `h4ru1012/aurora` (비공개, 예전 `h4ru1012/alpha`). main 에 push 하면 GitHub Actions 가 타입 검사·테스트·Docker 이미지(`ghcr.io/h4ru1012/<저장소이름>:latest`)를 만들어요.
-- 운영: https://ftp.h4ru.xyz (Cloudflare → 라즈베리파이 nginx 192.168.219.199 → NAS 192.168.219.200:3100)
+- 운영: https://ftp.h4ru.xyz (Cloudflare 는 DNS 전용(회색 구름), 2026-11-15 부터 프록시 안 씀 → 집 IP → 라즈베리파이 nginx 192.168.219.199 → NAS 192.168.219.200:3100)
 - 스택: Node 24+(TypeScript 그대로 실행), Fastify 5, node:sqlite, sharp, ffmpeg, nodemailer / React 19, Vite 8, Tailwind 4, shadcn 스타일(radix-ui), Lucide, react-query, react-router 7. **패키지는 항상 최신**으로.
 
 ## 2. 지금 하던 일 (이어서 할 것, 순서대로)
