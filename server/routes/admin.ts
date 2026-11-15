@@ -284,7 +284,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
    * Activity log, newest first. Filters: user (id, or "guest" for visitors), kind (a group of actions),
    * q (path / detail / IP / name), before (id, for "더 보기").
    */
-  app.get<{ Querystring: { limit?: string; before?: string; user?: string; kind?: string; q?: string } }>('/api/admin/activity', async (req) => {
+  app.get<{ Querystring: { limit?: string; before?: string; user?: string; kind?: string; action?: string; q?: string } }>('/api/admin/activity', async (req) => {
     const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500);
     const where: string[] = [];
     const args: (string | number)[] = [];
@@ -306,6 +306,11 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       admin: ['member-approve', 'member-reject', 'member-role', 'member-status', 'member-edit', 'member-folders', 'member-password', 'member-delete', 'member-groups', 'member-limits', 'group-create', 'group-edit', 'group-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'setup'],
       fail: ['login-fail', 'share-unlock-fail'],
     };
+    // One exact action ("올리기") narrows further than a kind.
+    if (/^[a-z-]{1,40}$/.test(req.query.action ?? '')) {
+      where.push('a.action = ?');
+      args.push(req.query.action!);
+    }
     const k = kinds[req.query.kind ?? ''];
     if (k) {
       where.push(`a.action IN (${k.map(() => '?').join(',')})`);

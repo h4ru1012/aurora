@@ -654,7 +654,7 @@ export function FilesPage() {
     <FileBrowser
       key={rel}
       title={title}
-      crumbs={rel === '컨테이너' ? <p className="text-[13px] text-muted-foreground">회원마다 하나씩 있는 폴더예요.</p> : rel === user.container ? <p className="text-[13px] text-muted-foreground">나만 쓰는 폴더예요.</p> : rel ? <Crumbs rel={rel} /> : <p className="text-[13px] text-muted-foreground">안녕하세요, {user.name}님</p>}
+      crumbs={rel === '컨테이너' ? <p className="text-[13px] text-muted-foreground">회원마다 하나씩 있는 폴더예요.</p> : rel === user.container ? <p className="text-[13px] text-muted-foreground">나만의 스토리지</p> : rel ? <Crumbs rel={rel} /> : <p className="text-[13px] text-muted-foreground">안녕하세요, {user.name}님</p>}
       entries={data?.entries}
       loading={isLoading}
       error={error ? errorMessage(error) : undefined}

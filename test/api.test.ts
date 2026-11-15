@@ -626,6 +626,9 @@ test('컨테이너: own folder with a size cap, private to its member, kept when
   assert.equal((await admin.req('PATCH', `/api/admin/users/${me.id}`, { containerQuotaGB: null })).status, 200);
   assert.equal((await a.req('GET', '/api/me')).json.user.containerQuota, 16 * 1024 ** 3);
   assert.equal((await a.req('GET', '/api/me/usage')).json.container.path, '컨테이너/boxa');
+  // The log can be narrowed to one exact action.
+  const onlyNew = (await admin.req('GET', '/api/admin/activity?action=mkdir')).json.activity;
+  assert.ok(onlyNew.length && onlyNew.every((r: { action: string }) => r.action === 'mkdir'));
 
   // Account removed: the files stay for the admin under a name a new "boxa" can't inherit.
   assert.equal((await admin.req('DELETE', `/api/admin/users/${me.id}`)).status, 200);

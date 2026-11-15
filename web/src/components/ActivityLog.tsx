@@ -6,11 +6,13 @@ import {
   FolderInput,
   FolderOpen,
   FolderPlus,
+  Gauge,
   Globe,
   KeyRound,
   Link2,
   LogIn,
   LogOut,
+  Mail,
   Pencil,
   RotateCcw,
   Search,
@@ -46,6 +48,10 @@ const ACTIONS: Record<string, { label: string; icon: ReactNode; tone: Tone }> = 
   signup: { label: '가입 신청', icon: <UserPlus />, tone: 'auth' },
   password: { label: '비밀번호 변경', icon: <KeyRound />, tone: 'auth' },
   profile: { label: '이름 변경', icon: <Pencil />, tone: 'auth' },
+  consent: { label: '약관 동의', icon: <ShieldCheck />, tone: 'auth' },
+  withdraw: { label: '회원 탈퇴', icon: <UserX />, tone: 'auth' },
+  'email-verified': { label: '메일 인증 완료', icon: <Mail />, tone: 'auth' },
+  'email-change': { label: '이메일 변경', icon: <Mail />, tone: 'auth' },
   browse: { label: '폴더 열기', icon: <FolderOpen />, tone: 'read' },
   view: { label: '열어 보기', icon: <Eye />, tone: 'read' },
   download: { label: '내려받기', icon: <Download />, tone: 'read' },
@@ -75,6 +81,13 @@ const ACTIONS: Record<string, { label: string; icon: ReactNode; tone: Tone }> = 
   'member-folders': { label: '볼 수 있는 폴더 변경', icon: <FolderOpen />, tone: 'admin' },
   'member-password': { label: '비밀번호 새로 정함', icon: <KeyRound />, tone: 'admin' },
   'member-delete': { label: '계정 삭제', icon: <UserX />, tone: 'admin' },
+  'member-groups': { label: '회원의 그룹 변경', icon: <Users />, tone: 'admin' },
+  'member-limits': { label: '용량·속도 제한 변경', icon: <Gauge />, tone: 'admin' },
+  'group-create': { label: '그룹 만들기', icon: <Users />, tone: 'admin' },
+  'group-edit': { label: '그룹 수정', icon: <Users />, tone: 'admin' },
+  'group-delete': { label: '그룹 지우기', icon: <Users />, tone: 'admin' },
+  'ip-blocked': { label: 'IP 차단', icon: <ShieldAlert />, tone: 'fail' },
+  'ip-unblock': { label: 'IP 차단 풀기', icon: <ShieldCheck />, tone: 'admin' },
   'invite-create': { label: '초대 코드 만들기', icon: <Ticket />, tone: 'admin' },
   'invite-delete': { label: '초대 코드 지우기', icon: <Ticket />, tone: 'admin' },
   settings: { label: '설정 변경', icon: <Settings />, tone: 'admin' },
@@ -103,6 +116,14 @@ const KINDS: { value: string; label: string }[] = [
   { value: 'admin', label: '관리' },
   { value: 'fail', label: '실패' },
 ];
+
+/** The action picker: every action, under the same headings as the buttons. */
+const TONE_LABEL: Record<Tone, string> = { auth: '로그인·계정', read: '읽기', write: '편집', share: '공유', admin: '관리', fail: '실패·차단' };
+const ACTION_GROUPS = (Object.keys(TONE_LABEL) as Tone[]).map((tone) => ({
+  tone,
+  label: TONE_LABEL[tone],
+  items: Object.entries(ACTIONS).filter(([, a]) => a.tone === tone).map(([value, a]) => [value, a.label] as const),
+}));
 
 const time = new Intl.DateTimeFormat('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 const full = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'full', timeStyle: 'medium' });
@@ -206,6 +227,7 @@ function Row({ r }: { r: ActivityRow }) {
 /** The whole site's log (관리), or with `mine` just the logged-in member's own (내 정보). */
 export function ActivityLog({ mine = false }: { mine?: boolean } = {}) {
   const [kind, setKind] = useState('');
+  const [action, setAction] = useState('');
   const [user, setUser] = useState('');
   const [qInput, setQInput] = useState('');
   const [q, setQ] = useState('');
@@ -216,12 +238,13 @@ export function ActivityLog({ mine = false }: { mine?: boolean } = {}) {
 
   const { data: users } = useQuery({ queryKey: ['admin-users'], queryFn: () => api.get<{ users: User[] }>('/api/admin/users'), enabled: !mine });
   const log = useInfiniteQuery({
-    queryKey: ['admin-activity', mine, kind, user, q],
+    queryKey: ['admin-activity', mine, kind, action, user, q],
     initialPageParam: 0,
     queryFn: ({ pageParam }) => {
       const p = new URLSearchParams({ limit: '100' });
       if (pageParam) p.set('before', String(pageParam));
       if (kind) p.set('kind', kind);
+      if (action) p.set('action', action);
       if (user) p.set('user', user);
       if (q) p.set('q', q);
       return api.get<{ activity: ActivityRow[]; more: boolean }>(mine ? `/api/me/activity?${p}` : `/api/admin/activity?${p}`);
@@ -247,7 +270,7 @@ export function ActivityLog({ mine = false }: { mine?: boolean } = {}) {
           {KINDS.map((k) => (
             <button
               key={k.value}
-              onClick={() => setKind(k.value)}
+              onClick={() => (setKind(k.value), setAction(''))}
               className={cn(
                 'h-8 rounded-lg px-3 text-[13px] font-semibold text-muted-foreground hover:text-foreground',
                 kind === k.value && 'bg-white/[0.08] text-foreground',
@@ -258,6 +281,26 @@ export function ActivityLog({ mine = false }: { mine?: boolean } = {}) {
             </button>
           ))}
         </div>
+        <label className="relative">
+          <Activity className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <select
+            value={action}
+            onChange={(e) => setAction(e.target.value)}
+            aria-label="행동"
+            className="h-10 max-w-[220px] appearance-none rounded-xl border border-border bg-white/[0.03] pl-9 pr-8 text-[13px] text-text-2 outline-none focus-visible:border-primary/60"
+          >
+            <option value="">모든 행동</option>
+            {ACTION_GROUPS.map((g) => (
+              <optgroup key={g.tone} label={g.label}>
+                {g.items.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
         <label className="relative">
           <Users className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <select
