@@ -14,6 +14,7 @@ import {
   List,
   MoreVertical,
   Pencil,
+  Plus,
   Star,
   StarOff,
   Trash2,
@@ -302,15 +303,26 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
               </DropdownMenuContent>
             </DropdownMenu>
           )}
-          {here?.upload && (
-            <Button variant="glass" onClick={() => setDialog({ type: 'newfile' })}>
-              <FilePlus /> <span className="hidden sm:inline">새 파일</span>
-            </Button>
-          )}
-          {here?.edit && (
-            <Button variant="glass" onClick={() => setDialog({ type: 'mkdir' })}>
-              <FolderPlus /> <span className="hidden sm:inline">새 폴더</span>
-            </Button>
+          {(here?.upload || here?.edit) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="glass">
+                  <Plus /> <span className="hidden sm:inline">생성</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {here?.upload && (
+                  <DropdownMenuItem onSelect={() => setDialog({ type: 'newfile' })}>
+                    <FilePlus /> 새 파일
+                  </DropdownMenuItem>
+                )}
+                {here?.edit && (
+                  <DropdownMenuItem onSelect={() => setDialog({ type: 'mkdir' })}>
+                    <FolderPlus /> 새 폴더
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
           {!showLocation && (
             <DropdownMenu>

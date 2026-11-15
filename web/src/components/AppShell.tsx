@@ -207,9 +207,9 @@ function UserMenu() {
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      <Button variant="danger" className="px-3 md:px-4" onClick={() => void logout()}>
-        <LogOut /> <span className="hidden md:inline">로그아웃</span>
-        <span className="sr-only md:hidden">로그아웃</span>
+      <Button variant="danger" size="icon-sm" className="rounded-full" title="로그아웃" onClick={() => void logout()}>
+        <LogOut />
+        <span className="sr-only">로그아웃</span>
       </Button>
     </div>
   );
