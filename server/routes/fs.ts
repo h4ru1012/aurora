@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { currentUser, requireAdmin, requireUser } from '../auth.ts';
+import { currentUser, requireAdmin, requireUser, users } from '../auth.ts';
 import { config } from '../config.ts';
 import { db, type User } from '../db.ts';
 import {
@@ -33,7 +33,7 @@ import { contentDisposition, fail, fsErrorMessage, randomId } from '../util.ts';
 import { cdnLink } from './cdn.ts';
 import { audit, auditBrowse } from '../audit.ts';
 import { assertContainerRoom, assertDownloadAllowed, forgetFolderSizes } from '../limits.ts';
-import { containerNameOf } from '../containers.ts';
+import { CONTAINER_DIR, containerNameOf, ensureContainer } from '../containers.ts';
 import { limitViewing, memberThrottle } from '../throttle.ts';
 
 /** Turns PathError / fs errors into a JSON reply; rethrows anything else. */
@@ -153,6 +153,8 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const rel = cleanRel(req.query.path);
       const u = user(req);
       const here = permsAt(u, rel);
+      // The admin's 컨테이너 list has every approved member, whether or not they have logged in since.
+      if (rel === CONTAINER_DIR && u.role === 'admin') for (const m of users.all()) ensureContainer(m);
       const list = listDir(u, rel);
       // "Own files only": tell the UI which entries are theirs, so it only offers what will work.
       const mine = here.ownOnly ? ownedSet(u.id, list.map((e) => e.path)) : null;
