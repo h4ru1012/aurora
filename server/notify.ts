@@ -28,8 +28,22 @@ const LABEL: Record<string, string> = {
   'session-end-all': '모든 기기 로그아웃', maintenance: '유지보수 실행', setup: '설치 마법사 완료', 'ip-blocked': 'IP 차단', 'ip-unblock': 'IP 차단 풀기',
 };
 
+// One hue per group so a glance at the channel tells them apart; a few actions inside a group get their own shade.
 const COLOR: Record<string, number> = {
-  login: 0x5a4fcf, fail: 0xf43f5e, block: 0xe11d48, signup: 0xf59e0b, read: 0x8aa6f5, write: 0x8a5ad8, share: 0x34d399, admin: 0xf59e0b,
+  login: 0x22c55e, // green
+  fail: 0xf97316, // orange
+  block: 0xdc2626, // red
+  signup: 0xfacc15, // yellow
+  read: 0x38bdf8, // sky blue
+  write: 0x8b5cf6, // violet
+  share: 0x14b8a6, // teal
+  admin: 0xec4899, // pink
+};
+const ACTION_COLOR: Record<string, number> = {
+  logout: 0x94a3b8, // gray
+  withdraw: 0x64748b, // dark gray
+  delete: 0xb45309, // brown
+  purge: 0x7f1d1d, // dark red
 };
 
 const groupOf = (action: string) => Object.keys(NOTIFY_GROUPS).find((g) => NOTIFY_GROUPS[g].includes(action));
@@ -62,7 +76,7 @@ function embed(e: NotifyEvent) {
   return {
     title: LABEL[e.action] ?? e.action,
     description: lines.join('\n').slice(0, 1000) || undefined,
-    color: COLOR[group],
+    color: ACTION_COLOR[e.action] ?? COLOR[group],
     fields: [
       { name: '누가', value: e.who ?? '방문자', inline: true },
       { name: '어디서', value: e.ip ? `${e.ip}${e.country ? ` (${e.country})` : ''}` : '—', inline: true },

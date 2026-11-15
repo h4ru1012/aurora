@@ -5,7 +5,9 @@ import {
   Download,
   Eye,
   FolderInput,
+  FilePlus,
   FolderPlus,
+  FolderUp,
   Globe,
   LayoutGrid,
   Link2,
@@ -114,6 +116,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
   const [dragging, setDragging] = useState(false);
   const [dialog, setDialog] = useState<
     | { type: 'mkdir' }
+    | { type: 'newfile' }
     | { type: 'rename'; entry: Entry }
     | { type: 'move'; paths: string[] }
     | { type: 'delete'; paths: string[] }
@@ -282,14 +285,31 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
           <h1 className="mt-1 truncate text-[26px] font-bold tracking-tight sm:text-[28px]">{title}</h1>
         </div>
         <div className="flex items-center gap-2">
+          {here?.upload && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="primary">
+                  <Upload /> <span className="hidden sm:inline">업로드</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => pick('files')}>
+                  <Upload /> 파일 올리기
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => pick('folder')}>
+                  <FolderUp /> 폴더 통째로 올리기
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          {here?.upload && (
+            <Button variant="glass" onClick={() => setDialog({ type: 'newfile' })}>
+              <FilePlus /> <span className="hidden sm:inline">새 파일</span>
+            </Button>
+          )}
           {here?.edit && (
             <Button variant="glass" onClick={() => setDialog({ type: 'mkdir' })}>
               <FolderPlus /> <span className="hidden sm:inline">새 폴더</span>
-            </Button>
-          )}
-          {here?.upload && (
-            <Button variant="primary" className="lg:hidden" onClick={() => pick('files')}>
-              <Upload /> <span className="hidden sm:inline">업로드</span>
             </Button>
           )}
           {!showLocation && (
@@ -512,6 +532,17 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
         submitLabel="만들기"
         onSubmit={async (name) => {
           await api.post('/api/fs/mkdir', { path: dir, name });
+          refreshFiles();
+        }}
+      />
+      <NameDialog
+        open={dialog?.type === 'newfile'}
+        onOpenChange={(o) => !o && setDialog(null)}
+        title="새 파일"
+        label="파일 이름 (예: 메모.txt)"
+        submitLabel="만들기"
+        onSubmit={async (name) => {
+          await api.post('/api/fs/newfile', { path: dir, name });
           refreshFiles();
         }}
       />
