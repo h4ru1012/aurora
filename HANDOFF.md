@@ -67,6 +67,7 @@ SMTP_TLS_NAME: h4ru.xyz
   그다음 Container Manager 에 남은 옛 `alpha` 프로젝트는 지우고(데이터는 이미 옮김), 필요하면 `/volume1/docker/aurora` 로 프로젝트를 새로 만들면 GUI 에서도 보여요.
   `alpha.db` → `aurora.db`, `/volume2/ftp/.alpha` → `.aurora` 는 첫 실행 때 서버가 알아서 옮겨요.
 - 라즈베리파이 nginx 는 안 바꿔도 돼요(포트 3100 그대로).
+- 라즈베리파이 nginx(`/etc/nginx/sites-available/ftp.h4ru.xyz`, upstream 이름은 아직 alpha): `client_max_body_size 64m;` `client_body_buffer_size 8m;` (2026-11-15, Cloudflare 경유 업로드가 느려서 넣음. 자세한 건 PROGRESS.md 의 업로드 속도 조사). hosts 에 `192.168.219.199 ftp.h4ru.xyz` 를 넣으면 집 PC 는 Cloudflare 를 안 거침.
 
 ## 5. 작업 규칙 (중요)
 - **비밀값을 채팅에 쓰지 않기.** 운영 비밀번호는 NAS 컨테이너 환경 변수에만. 로컬 테스트 관리자 계정은 `.env`(gitignore) 에 있어요.
