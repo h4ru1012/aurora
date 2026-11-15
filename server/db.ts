@@ -30,6 +30,8 @@ export interface User {
   invite_code: string | null;
   download_daily: number | null;
   upload_quota: number | null;
+  /** 컨테이너 size cap in bytes: NULL = default (16GB), 0 = no limit. */
+  container_quota: number | null;
   speed_down: number | null;
   speed_up: number | null;
   terms_version: number | null;
@@ -169,6 +171,7 @@ addColumn('invites', 'groups', "TEXT NOT NULL DEFAULT '[]'");
 // Limits per member (NULL = no limit): bytes per day to download, total bytes they may have uploaded.
 addColumn('users', 'download_daily', 'INTEGER');
 addColumn('users', 'upload_quota', 'INTEGER');
+addColumn('users', 'container_quota', 'INTEGER');
 // Speed per member in bytes/s: NULL = site default, 0 = no limit.
 addColumn('users', 'speed_down', 'INTEGER');
 addColumn('users', 'speed_up', 'INTEGER');

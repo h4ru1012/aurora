@@ -32,7 +32,8 @@ import { mediaInfo, thumbnail, THUMB_SIZES } from '../thumbs.ts';
 import { contentDisposition, fail, fsErrorMessage, randomId } from '../util.ts';
 import { cdnLink } from './cdn.ts';
 import { audit, auditBrowse } from '../audit.ts';
-import { assertDownloadAllowed, forgetFolderSizes } from '../limits.ts';
+import { assertContainerRoom, assertDownloadAllowed, forgetFolderSizes } from '../limits.ts';
+import { containerNameOf } from '../containers.ts';
 import { limitViewing, memberThrottle } from '../throttle.ts';
 
 /** Turns PathError / fs errors into a JSON reply; rethrows anything else. */
@@ -343,7 +344,19 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const dest = cleanRel(req.body?.to);
       for (const r of rels) assertChange(u, r, 'edit');
       assertCan(u, dest, 'edit');
+      // Moving things into a 컨테이너 from outside it counts against its size like an upload would.
+      const into = containerNameOf(dest);
+      if (into) {
+        const bytes = rels
+          .filter((r) => containerNameOf(r) !== into)
+          .reduce((n, r) => {
+            const st = fs.statSync(absPath(r));
+            return n + (st.isDirectory() ? dirSize(absPath(r)) : st.size);
+          }, 0);
+        if (bytes) assertContainerRoom(dest, bytes);
+      }
       const moved = moveInto(rels, dest);
+      forgetFolderSizes();
       for (let i = 0; i < rels.length; i++) if (rels[i] !== moved[i]) rewriteRefs(rels[i], moved[i]);
       for (let i = 0; i < rels.length; i++) audit(req, 'move', { path: moved[i], detail: `원래 위치: /${rels[i]}` });
       return { paths: moved };
@@ -439,7 +452,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
 }
 
 /** Keeps member permissions, favorites and share links pointing at a renamed/moved item. */
-function rewriteRefs(from: string, to: string): void {
+export function rewriteRefs(from: string, to: string): void {
   const like = `${from.replace(/[\\%_]/g, '\\$&')}/%`;
   for (const table of ['user_folders', 'favorites', 'shares', 'file_owners']) {
     db.prepare(`UPDATE OR IGNORE ${table} SET path = ? || substr(path, ?) WHERE path = ? OR path LIKE ? ESCAPE '\\'`).run(

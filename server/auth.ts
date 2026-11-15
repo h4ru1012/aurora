@@ -4,6 +4,7 @@ import { db, DEFAULT_PERMS, PERMS, type Grant, type Perm, type User } from './db
 import { sha256 } from './util.ts';
 import { clientInfo, userAgent } from './audit.ts';
 import { bumpGrants, effectiveGrants, groups } from './groups.ts';
+import { containerQuota, ensureContainer } from './containers.ts';
 import { getSettings } from './settings.ts';
 import { needsEmail, pendingEmail } from './email.ts';
 
@@ -219,6 +220,11 @@ export function publicUser(u: User) {
     grants: u.role === 'admin' ? null : effectiveGrants(u.id),
     downloadDaily: u.download_daily ?? null,
     uploadQuota: u.upload_quota ?? null,
+    /** Their own folder (made on first use) and its size cap in bytes (null = no limit). */
+    container: ensureContainer(u),
+    containerQuota: containerQuota(u),
+    /** What the admin chose: null = default, 0 = no limit. */
+    containerQuotaSet: u.container_quota ?? null,
     speedDown: u.speed_down ?? null,
     speedUp: u.speed_up ?? null,
     needsConsent: needsConsent(u),

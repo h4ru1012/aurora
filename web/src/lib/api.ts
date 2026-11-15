@@ -28,6 +28,10 @@ export interface User {
   grants?: Grant[] | null;
   downloadDaily?: number | null;
   uploadQuota?: number | null;
+  /** My own folder ("컨테이너/<아이디>"), its size cap in bytes (null = no limit), and what the admin chose (null = default, 0 = no limit). */
+  container?: string | null;
+  containerQuota?: number | null;
+  containerQuotaSet?: number | null;
   /** bytes/s: null = site default, 0 = no limit */
   speedDown?: number | null;
   speedUp?: number | null;
@@ -196,6 +200,7 @@ export interface GroupInfo {
 }
 
 export interface Usage {
+  container: { path: string; used: number; quota: number | null } | null;
   downloadToday: number;
   downloadLimit: number | null;
   uploaded: number;

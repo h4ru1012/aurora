@@ -605,12 +605,26 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
 function Crumbs({ rel }: { rel: string }) {
   const user = useUser();
   const parts = rel ? rel.split('/') : [];
+  // Inside a 컨테이너 the trail starts there, not at 스토리지. Mine: "컨테이너 › …"; someone else's (admin): "컨테이너 › 아이디 › …".
+  const mine = !!user.container && (rel === user.container || rel.startsWith(user.container + '/'));
+  const boxed = parts[0] === '컨테이너';
+  const skip = mine ? 2 : boxed ? 1 : 0;
   return (
     <nav aria-label="경로" className="flex min-w-0 flex-wrap items-center gap-1 text-[13px] text-muted-foreground">
-      <Link to="/files" className="rounded-md px-1 py-0.5 hover:bg-hover hover:text-foreground">
-        스토리지
-      </Link>
-      {parts.slice(0, -1).map((p, i) => (
+      {boxed ? (
+        mine || capsAt(user, '컨테이너').list ? (
+          <Link to={`/files/${encodePath(mine ? user.container! : '컨테이너')}`} className="rounded-md px-1 py-0.5 hover:bg-hover hover:text-foreground">
+            컨테이너
+          </Link>
+        ) : (
+          <span className="px-1 py-0.5">컨테이너</span>
+        )
+      ) : (
+        <Link to="/files" className="rounded-md px-1 py-0.5 hover:bg-hover hover:text-foreground">
+          스토리지
+        </Link>
+      )}
+      {parts.slice(0, -1).map((p, i) => i < skip ? null : (
         <span key={i} className="flex min-w-0 items-center gap-1">
           <ChevronRight className="size-3.5 shrink-0" />
           {capsAt(user, parts.slice(0, i + 1).join('/')).list ? (
@@ -634,13 +648,13 @@ export function FilesPage() {
     queryFn: () => api.get<{ entries: Entry[]; perms: string[] }>(`/api/fs/list?path=${encodeURIComponent(rel)}`),
   });
   const user = useUser();
-  const title = rel ? rel.split('/').pop() : '스토리지';
+  const title = rel ? (rel === user.container ? '컨테이너' : rel.split('/').pop()) : '스토리지';
   usePageTitle(title);
   return (
     <FileBrowser
       key={rel}
       title={title}
-      crumbs={rel ? <Crumbs rel={rel} /> : <p className="text-[13px] text-muted-foreground">안녕하세요, {user.name}님</p>}
+      crumbs={rel === '컨테이너' ? <p className="text-[13px] text-muted-foreground">회원마다 하나씩 있는 폴더예요.</p> : rel === user.container ? <p className="text-[13px] text-muted-foreground">나만 쓰는 폴더예요.</p> : rel ? <Crumbs rel={rel} /> : <p className="text-[13px] text-muted-foreground">안녕하세요, {user.name}님</p>}
       entries={data?.entries}
       loading={isLoading}
       error={error ? errorMessage(error) : undefined}

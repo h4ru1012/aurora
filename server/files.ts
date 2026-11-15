@@ -4,6 +4,7 @@ import path from 'node:path';
 import { config } from './config.ts';
 import { db, PERMS, type Grant, type Perm, type User } from './db.ts';
 import { effectiveGrants } from './groups.ts';
+import { CONTAINER_DIR, containerPath, isContainerRoot } from './containers.ts';
 
 /** App-internal folder inside the files root (uploads in progress, trash). Never listed. */
 export const INTERNAL_DIR = '.aurora';
@@ -166,6 +167,7 @@ export function owns(userId: number, rel: string): boolean {
 export function assertChange(user: User, rel: string, perm: 'edit' | 'delete'): void {
   assertCan(user, rel, perm);
   if (user.role === 'admin') return;
+  if (isContainerRoot(rel)) throw new PathError(403, '컨테이너 자체는 바꾸거나 지울 수 없어요. 안에 있는 것만 돼요.');
   const g = grantFor(user, rel);
   if (g?.ownOnly && !owns(user.id, rel)) {
     throw new PathError(403, perm === 'edit' ? '내가 올린 파일만 수정할 수 있어요.' : '내가 올린 파일만 삭제할 수 있어요.');
@@ -230,10 +232,12 @@ export function listDir(user: User, rel: string): Entry[] {
   const roots = allowedRoots(user);
   // A member's root shows only the folders they were given.
   if (rel === '' && roots !== null) {
-    return roots.map((r) => statEntry(r, r.split('/').pop()!)).filter((e): e is Entry => e !== null);
+    // Their own 컨테이너 has its own menu; it isn't mixed into 스토리지.
+    const home = containerPath(user);
+    return roots.filter((r) => r !== home).map((r) => statEntry(r, r.split('/').pop()!)).filter((e): e is Entry => e !== null);
   }
   assertAccess(user, rel);
-  const all = listPath(rel);
+  const all = listPath(rel).filter((e) => rel !== '' || e.path !== CONTAINER_DIR);
   return user.role === 'admin' ? all : all.filter((e) => canAccess(user, e.path));
 }
 

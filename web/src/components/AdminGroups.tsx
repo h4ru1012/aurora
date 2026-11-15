@@ -120,6 +120,7 @@ function SpeedRow({ label, mode, value, onMode, onValue }: { label: string; mode
 export function LimitsDialog({ user, onClose }: { user: User | null; onClose: () => void }) {
   const [down, setDown] = useState('');
   const [up, setUp] = useState('');
+  const [box, setBox] = useState('');
   const [dMode, setDMode] = useState<SpeedMode>('default');
   const [uMode, setUMode] = useState<SpeedMode>('default');
   const [dSpeed, setDSpeed] = useState('');
@@ -127,6 +128,7 @@ export function LimitsDialog({ user, onClose }: { user: User | null; onClose: ()
   useEffect(() => {
     setDown(toGB(user?.downloadDaily));
     setUp(toGB(user?.uploadQuota));
+    setBox(user?.containerQuotaSet === 0 ? '0' : toGB(user?.containerQuotaSet));
     setDMode(speedMode(user?.speedDown));
     setUMode(speedMode(user?.speedUp));
     setDSpeed(user?.speedDown ? String(+(user.speedDown / MBs).toFixed(2)) : '');
@@ -138,6 +140,7 @@ export function LimitsDialog({ user, onClose }: { user: User | null; onClose: ()
       api.patch(`/api/admin/users/${user!.id}`, {
         downloadDailyGB: down.trim() ? Number(down) : null,
         uploadQuotaGB: up.trim() ? Number(up) : null,
+        containerQuotaGB: box.trim() ? Number(box) : null,
         speedDownMBps: speedValue(dMode, dSpeed),
         speedUpMBps: speedValue(uMode, uSpeed),
       }),
@@ -173,6 +176,14 @@ export function LimitsDialog({ user, onClose }: { user: User | null; onClose: ()
             </div>
             <p className="text-xs text-muted-foreground">지운 파일은 세지 않아요.</p>
           </div>
+          <div className="grid gap-2">
+            <Label>컨테이너 용량</Label>
+            <div className="flex items-center gap-2">
+              <Input inputMode="decimal" value={box} onChange={num(setBox)} placeholder="16 (기본값)" className="h-11 w-36" />
+              <span className="text-sm text-muted-foreground">GB (이 사람만 쓰는 폴더의 크기)</span>
+            </div>
+            <p className="text-xs text-muted-foreground">비워 두면 16GB 예요. 0 을 적으면 제한이 없어요. 관리자의 컨테이너에도 적용돼요.</p>
+          </div>
           <div className="grid gap-4 border-t border-border pt-4">
             <SpeedRow label="다운로드 속도" mode={dMode} value={dSpeed} onMode={setDMode} onValue={setDSpeed} />
             <SpeedRow label="업로드 속도" mode={uMode} value={uSpeed} onMode={setUMode} onValue={setUSpeed} />
@@ -197,6 +208,7 @@ export function limitSummary(u: User): string | null {
   const parts = [
     u.downloadDaily ? `하루 ${formatBytes(u.downloadDaily, 0)}` : '',
     u.uploadQuota ? `올리기 ${formatBytes(u.uploadQuota, 0)}` : '',
+    u.containerQuotaSet === 0 ? '컨테이너 무제한' : u.containerQuotaSet ? `컨테이너 ${formatBytes(u.containerQuotaSet, 0)}` : '',
     sp(u.speedDown, '↓'),
     sp(u.speedUp, '↑'),
   ].filter(Boolean);

@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import {
+  Box,
   Clock,
   HardDrive,
   Link2,
@@ -105,7 +106,7 @@ const DOT: Record<string, string> = {
   green: 'bg-[#34D399]',
 };
 
-function NavItem({ to, icon, label, badge, end }: { to: string; icon: ReactNode; label: string; badge?: number; end?: boolean }) {
+function NavItem({ to, icon, label, badge, end, off }: { to: string; icon: ReactNode; label: string; badge?: number; end?: boolean; off?: boolean }) {
   return (
     <NavLink
       to={to}
@@ -113,7 +114,7 @@ function NavItem({ to, icon, label, badge, end }: { to: string; icon: ReactNode;
       className={({ isActive }) =>
         cn(
           'flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-text-2 outline-none transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-[18px]',
-          isActive && 'bg-selected text-foreground shadow-[inset_0_0_0_1px_var(--selected-ring)] [&_svg]:text-link',
+          isActive && !off && 'bg-selected text-foreground shadow-[inset_0_0_0_1px_var(--selected-ring)] [&_svg]:text-link',
         )
       }
     >
@@ -128,6 +129,9 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const user = useUser();
   const { data: me } = useMe();
   const isAdmin = user.role === 'admin';
+  const home = user.container ? `/files/${encodePath(user.container)}` : null;
+  const { pathname } = useLocation();
+  const inHome = /^\/files\/컨테이너(\/|$)/.test(decodeURI(pathname));
   const { data: favs } = useQuery({ queryKey: ['favorites'], queryFn: () => api.get<{ favorites: { path: string; color: string }[] }>('/api/favorites') });
   const { data: stats } = useQuery({
     queryKey: ['admin-stats'],
@@ -142,7 +146,8 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         <Logo name={me?.siteName} />
       </Link>
       <nav className="grid gap-1">
-        <NavItem to="/files" icon={<HardDrive />} label="스토리지" />
+        <NavItem to="/files" icon={<HardDrive />} label="스토리지" off={inHome} />
+        {home && <NavItem to={isAdmin ? `/files/${encodePath('컨테이너')}` : home} icon={<Box />} label="컨테이너" />}
         <NavItem to="/recent" icon={<Clock />} label="최근 파일" />
         {hasAnywhere(user, 'share') && <NavItem to="/shares" icon={<Link2 />} label="공유 링크" />}
         {isAdmin && <NavItem to="/trash" icon={<Trash2 />} label="휴지통" />}

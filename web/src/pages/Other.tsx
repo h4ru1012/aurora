@@ -372,6 +372,12 @@ export function MePage() {
           </form>
         </section>
       </div>
+      {usage.data?.container && (
+        <section className="glass mt-4 grid gap-4 rounded-2xl p-5">
+          <h2 className="font-semibold">컨테이너</h2>
+          <UsageBar label="쓰고 있는 양" used={usage.data.container.used} limit={usage.data.container.quota} note="나만 쓰는 폴더예요. 올리기, 수정, 삭제, 공유를 마음대로 할 수 있어요. 관리자는 안을 볼 수 있어요." />
+        </section>
+      )}
       {user.role !== 'admin' && usage.data && (
         <section className="glass mt-4 grid gap-4 rounded-2xl p-5">
           <h2 className="font-semibold">사용량</h2>

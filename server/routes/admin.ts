@@ -10,6 +10,8 @@ import { validPassword } from './auth.ts';
 import { audit } from '../audit.ts';
 import { bumpGrants, groups } from '../groups.ts';
 import { emailRequired } from '../email.ts';
+import { retireContainer } from '../containers.ts';
+import { rewriteRefs } from './fs.ts';
 
 const ROLES: Role[] = ['admin', 'user'];
 const STATUSES: UserStatus[] = ['pending', 'active', 'disabled'];
@@ -77,13 +79,13 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
 
   app.get('/api/admin/users', async () => ({ users: users.all().map(publicUser) }));
 
-  app.patch<{ Params: { id: string }; Body: { role?: unknown; status?: unknown; name?: unknown; folders?: unknown; password?: unknown; groups?: unknown; downloadDailyGB?: unknown; uploadQuotaGB?: unknown; speedDownMBps?: unknown; speedUpMBps?: unknown } }>(
+  app.patch<{ Params: { id: string }; Body: { role?: unknown; status?: unknown; name?: unknown; folders?: unknown; password?: unknown; groups?: unknown; downloadDailyGB?: unknown; uploadQuotaGB?: unknown; containerQuotaGB?: unknown; speedDownMBps?: unknown; speedUpMBps?: unknown } }>(
     '/api/admin/users/:id',
     async (req, reply) => {
       const me = currentUser(req)!;
       const target = users.byId(Number(req.params.id));
       if (!target) return fail(reply, 404, '회원을 찾을 수 없어요.');
-      const { role, status, name, folders, password, groups: groupIds, downloadDailyGB, uploadQuotaGB, speedDownMBps, speedUpMBps } = req.body ?? {};
+      const { role, status, name, folders, password, groups: groupIds, downloadDailyGB, uploadQuotaGB, containerQuotaGB, speedDownMBps, speedUpMBps } = req.body ?? {};
       const isSelf = target.id === me.id;
       const who = `${target.name} (@${target.username})`;
       const log = (action: string, detail: string) => audit(req, action, { detail: `${who} · ${detail}` });
@@ -119,6 +121,14 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         db.prepare('UPDATE users SET download_daily = ? WHERE id = ?').run(b, target.id);
         log('member-limits', `하루 다운로드 ${b ? `${downloadDailyGB} GB` : '제한 없음'}`);
       }
+      // 컨테이너 size: null = default (16GB), 0 = no limit, else GB.
+      if (containerQuotaGB !== undefined) {
+        const v = containerQuotaGB;
+        const b = v === null || v === '' ? null : v === 0 ? 0 : typeof v === 'number' && v > 0 && v <= 1_000_000 ? Math.round(v * 1024 ** 3) : undefined;
+        if (b === undefined) return fail(reply, 400, '컨테이너 용량은 GB 숫자로 적어 주세요.');
+        db.prepare('UPDATE users SET container_quota = ? WHERE id = ?').run(b, target.id);
+        log('member-limits', `컨테이너 용량 ${b === null ? '기본값(16 GB)' : b === 0 ? '제한 없음' : `${v} GB`}`);
+      }
       if (uploadQuotaGB !== undefined) {
         const b = gb(uploadQuotaGB);
         if (b === undefined) return fail(reply, 400, '업로드 할당량은 GB 숫자로 적어 주세요.');
@@ -153,6 +163,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         if (!isSelf) destroyUserSessions(target.id);
         log('member-password', '비밀번호 새로 정함');
       }
+      bumpGrants(); // approval or suspension changes whether their 컨테이너 counts
       return { user: publicUser(users.byId(target.id)!) };
     },
   );
@@ -164,6 +175,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     if (target.id === me.id) return fail(reply, 400, '내 계정은 지울 수 없어요.');
     db.prepare('UPDATE invite_uses SET outcome = ? WHERE user_id = ?').run(target.status === 'pending' ? 'rejected' : 'deleted', target.id);
     db.prepare('DELETE FROM users WHERE id = ?').run(target.id); // sessions + folders cascade
+    const kept = retireContainer(target.username);
+    if (kept) rewriteRefs(kept.from, kept.to);
     audit(req, target.status === 'pending' ? 'member-reject' : 'member-delete', { detail: `${target.name} (@${target.username})` });
     return { ok: true };
   });

@@ -1,5 +1,7 @@
 // Size limits: a member's daily download amount, a member's upload quota, and folder size caps.
 import fs from 'node:fs';
+import { users } from './auth.ts';
+import { CONTAINER_DIR, containerNameOf, containerPath, containerQuota } from './containers.ts';
 import { db, type User } from './db.ts';
 import { absPath, dirSize, PathError } from './files.ts';
 import { getSettings } from './settings.ts';
@@ -72,6 +74,25 @@ export function folderQuotaFor(rel: string): { path: string; bytes: number } | n
   return best;
 }
 
+/** The 컨테이너 this path is in, with its cap (null = not in one, or no limit). */
+function containerCapFor(rel: string): { path: string; bytes: number } | null {
+  const name = containerNameOf(rel);
+  const owner = name ? users.byUsername(name) : undefined;
+  if (!owner || containerPath(owner) !== `${CONTAINER_DIR}/${name}`) return null;
+  const bytes = containerQuota(owner);
+  return bytes === null ? null : { path: `${CONTAINER_DIR}/${name}`, bytes };
+}
+
+/** Throws (507) if putting this much into this folder would overfill a 컨테이너. Applies to everyone, admins too. */
+export function assertContainerRoom(dirRel: string, bytes: number): void {
+  const c = containerCapFor(dirRel);
+  if (!c) return;
+  const used = folderSize(c.path);
+  if (used + bytes > c.bytes) {
+    throw new PathError(507, `컨테이너는 ${fmtSize(c.bytes)}까지만 쓸 수 있어요. 남은 양: ${fmtSize(Math.max(0, c.bytes - used))}`);
+  }
+}
+
 /** Throws (507) if an upload of this size into this folder would go over a quota. */
 export function assertUploadAllowed(user: User, dirRel: string, bytes: number): void {
   if (user.role !== 'admin' && user.upload_quota) {
@@ -80,6 +101,7 @@ export function assertUploadAllowed(user: User, dirRel: string, bytes: number): 
       throw new PathError(507, `올릴 수 있는 양(${fmtSize(user.upload_quota)})을 넘어요. 남은 양: ${fmtSize(Math.max(0, user.upload_quota - used))}`);
     }
   }
+  assertContainerRoom(dirRel, bytes);
   const q = folderQuotaFor(dirRel);
   if (q) {
     const used = folderSize(q.path);
@@ -91,7 +113,9 @@ export function assertUploadAllowed(user: User, dirRel: string, bytes: number): 
 
 /** What the member sees on 내 정보. */
 export function usageOf(user: User) {
+  const home = containerPath(user);
   return {
+    container: home ? { path: home, used: folderSize(home), quota: containerQuota(user) } : null,
     downloadToday: downloadedToday(user.id),
     downloadLimit: user.role === 'admin' ? null : user.download_daily ?? null,
     uploaded: uploadedBy(user.id),
