@@ -3,14 +3,14 @@ import path from 'node:path';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { currentUser, requireUser } from '../auth.ts';
+import { currentUser, requireUser, users } from '../auth.ts';
 import { config } from '../config.ts';
 import { absPath, assertCan, cleanName, cleanRel, freeName, internalPath, PathError, setOwner, statEntry } from '../files.ts';
 import { moveFs } from '../ops.ts';
 import { fail, randomId } from '../util.ts';
 import { handleFsError, invalidateUsage } from './fs.ts';
 import { audit } from '../audit.ts';
-import { assertUploadAllowed, forgetFolderSizes } from '../limits.ts';
+import { addFolderSize, assertUploadAllowed } from '../limits.ts';
 import { memberThrottle } from '../throttle.ts';
 
 const WRITE_BUFFER = 1024 * 1024;
@@ -115,6 +115,18 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
   const finishing = new Map<string, Promise<unknown>>();
 
   function finalize(s: UploadState & { doneSet: Set<number> }, req: FastifyRequest) {
+    // Checked again now that every byte is here: uploads started side by side each passed the first check
+    // alone, so together they could go over a limit; and the permission may have changed on the way.
+    try {
+      const owner = users.byId(s.userId);
+      if (!owner) throw new PathError(404, '업로드를 찾을 수 없어요. 처음부터 다시 올려 주세요.');
+      const finalDir = [s.dir, ...s.sub].filter(Boolean).join('/');
+      assertCan(owner, finalDir, 'upload');
+      assertUploadAllowed(owner, finalDir, s.size);
+    } catch (err) {
+      forget(s.id);
+      throw err;
+    }
     let dirRel = s.dir;
     for (const part of s.sub) {
       dirRel = dirRel ? `${dirRel}/${part}` : part;
@@ -140,7 +152,7 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
     states.delete(s.id);
     const rel = dirRel ? `${dirRel}/${name}` : name;
     setOwner(rel, s.userId, s.size);
-    forgetFolderSizes();
+    addFolderSize(rel, s.size);
     audit(req, 'upload', { userId: s.userId, path: rel, bytes: s.size });
     invalidateUsage();
     return statEntry(rel, name);
@@ -171,7 +183,10 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
       if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0) throw new PathError(400, '파일 크기가 올바르지 않아요.');
       if (size > config.maxUploadSize) throw new PathError(413, '파일이 너무 커요.');
       assertCan(currentUser(req)!, dirRel, 'upload');
-      assertUploadAllowed(currentUser(req)!, dirRel, size as number);
+      // A dropped folder lands in sub-folders: permissions and size limits are those of where the file really ends up.
+      const finalDir = [dirRel, ...subParts].filter(Boolean).join('/');
+      if (finalDir !== dirRel) assertCan(currentUser(req)!, finalDir, 'upload');
+      assertUploadAllowed(currentUser(req)!, finalDir, size as number);
       const dirAbs = absPath(dirRel);
       if (!fs.statSync(dirAbs).isDirectory()) throw new PathError(400, '올릴 곳이 폴더가 아니에요.');
       const disk = fs.statfsSync(config.filesRoot);

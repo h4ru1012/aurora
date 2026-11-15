@@ -674,18 +674,24 @@ export function SearchPage() {
   usePageTitle(`“${q}” 검색`);
   const { data, isLoading } = useQuery({
     queryKey: ['search', q],
-    queryFn: () => api.get<{ entries: Entry[] }>(`/api/fs/search?q=${encodeURIComponent(q)}`),
+    queryFn: () => api.get<{ entries: Entry[]; more?: 'limit' | 'time' | null }>(`/api/fs/search?q=${encodeURIComponent(q)}`),
     enabled: !!q,
   });
   return (
     <FileBrowser
       key={q}
       title={`“${q}” 검색 결과`}
-      crumbs={<p className="text-[13px] text-muted-foreground">{data ? `${data.entries.length}개 찾았어요.` : '찾는 중…'}</p>}
+      crumbs={
+        <p className="text-[13px] text-muted-foreground">
+          {data ? `${data.entries.length}개 찾았어요.` : '찾는 중…'}
+          {data?.more === 'limit' && ' 더 있어요. 낱말을 더 자세히 적으면 나머지도 찾을 수 있어요.'}
+          {data?.more === 'time' && ' 폴더가 아주 많아서 일부만 찾았어요. 낱말을 더 자세히 적어 보세요.'}
+        </p>
+      }
       entries={data?.entries}
       loading={isLoading}
       showLocation
-      empty={<EmptyState icon={<SearchX />} title="찾는 파일이 없어요.">다른 낱말로 찾아보세요.</EmptyState>}
+      empty={<EmptyState icon={<SearchX />} title="찾는 파일이 없어요.">다른 낱말로 찾아보세요. 낱말을 띄어 쓰면 모두 들어간 것만 찾고, * 와 ? 도 쓸 수 있어요 (예: *.zip).</EmptyState>}
     />
   );
 }

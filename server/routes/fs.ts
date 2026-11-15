@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { currentUser, requireAdmin, requireUser, users } from '../auth.ts';
@@ -57,6 +58,37 @@ function relsFrom(input: unknown, user: User): string[] {
 /** One-time zip tokens: POST picks the files, the browser then GETs the zip like a normal download. */
 const zipTokens = new Map<string, { userId: number; paths: string[]; name: string; expires: number; bytes: number }>();
 
+// How busy the machine is: sampled every few seconds so a request never has to wait for a measurement.
+const startedAt = Date.now();
+const cpuNow = () => {
+  let idle = 0;
+  let total = 0;
+  for (const c of os.cpus()) {
+    idle += c.times.idle;
+    total += c.times.user + c.times.nice + c.times.sys + c.times.irq + c.times.idle;
+  }
+  return { idle, total };
+};
+let cpuLast = cpuNow();
+let cpuPct = 0;
+setInterval(() => {
+  const now = cpuNow();
+  const total = now.total - cpuLast.total;
+  if (total > 0) cpuPct = Math.max(0, Math.min(100, 100 * (1 - (now.idle - cpuLast.idle) / total)));
+  cpuLast = now;
+}, 5000).unref();
+
+function serverStats() {
+  return {
+    /** ms since this site (re)started, and since the machine booted. */
+    uptime: Date.now() - startedAt,
+    osUptime: Math.round(os.uptime() * 1000),
+    cpu: Math.round(cpuPct),
+    memTotal: os.totalmem(),
+    memFree: os.freemem(),
+  };
+}
+
 // Storage usage by kind is a full tree walk, so it's cached and refreshed in the background.
 let usageCache: { at: number; data: unknown } | null = null;
 let usageRunning = false;
@@ -80,7 +112,7 @@ async function computeUsage() {
         try {
           const st = await fs.promises.stat(p);
           const k = kindOf(e.name, false);
-          const bucket = k === 'image' ? 'image' : k === 'video' ? 'video' : k === 'audio' ? 'audio' : k === 'doc' || k === 'pdf' || k === 'text' ? 'doc' : 'other';
+          const bucket = k === 'image' ? 'image' : k === 'video' ? 'video' : k === 'audio' ? 'audio' : k === 'doc' || k === 'pdf' || k === 'text' ? 'doc' : k === 'archive' ? 'archive' : 'other';
           byKind[bucket] = (byKind[bucket] ?? 0) + st.size;
           files++;
         } catch {
@@ -174,9 +206,9 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
 
   app.get<{ Querystring: { q?: string } }>('/api/fs/search', { preHandler: requireUser }, async (req) => {
     const q = (req.query.q ?? '').slice(0, 100);
-    const entries = search(user(req), q);
-    if (q.trim()) audit(req, 'search', { detail: `"${q.trim()}" · ${entries.length}개` });
-    return { entries };
+    const { entries, more } = await search(user(req), q);
+    if (q.trim()) audit(req, 'search', { detail: `"${q.trim()}" · ${entries.length}개${more ? ' (일부)' : ''}` });
+    return { entries, more };
   });
 
   app.get<{ Querystring: { limit?: string } }>('/api/fs/recent', { preHandler: requireUser }, async (req) => {
@@ -231,6 +263,8 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       return handleFsError(reply, err);
     }
   });
+
+  app.get('/api/server/stats', { preHandler: requireUser }, async () => serverStats());
 
   app.get('/api/fs/usage', { preHandler: requireUser }, async () => {
     if (!usageCache || Date.now() - usageCache.at > 10 * 60_000) refreshUsage();
