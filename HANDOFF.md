@@ -70,7 +70,7 @@ SMTP_TLS_NAME: h4ru.xyz
 - 라즈베리파이 nginx(`/etc/nginx/sites-available/ftp.h4ru.xyz`, upstream 이름은 아직 alpha): `client_max_body_size 64m;` `client_body_buffer_size 8m;` (2026-11-15, Cloudflare 경유 업로드가 느려서 넣음. 자세한 건 PROGRESS.md 의 업로드 속도 조사). hosts 에 `192.168.219.199 ftp.h4ru.xyz` 를 넣으면 집 PC 는 Cloudflare 를 안 거침.
 
 ## 5. 작업 규칙 (중요)
-- **비밀값을 채팅에 쓰지 않기.** 운영 비밀번호는 NAS 컨테이너 환경 변수에만. 로컬 테스트 관리자 계정은 `.env`(gitignore) 에 있어요.
+- **비밀값을 채팅에 쓰지 않기.** 운영 비밀번호는 NAS 컨테이너 환경 변수에만. 로컬 테스트 관리자 계정의 아이디·비밀번호는 `.env`(gitignore) 에 메모로 남아 있어요(서버는 이제 그 값을 안 읽음).
 - 운영 NAS·라즈베리파이 변경은 **사용자가 직접**. 우리는 명령만 정리해서 줌. 사용자는 Container Manager(GUI)를 좋아하지만 꼬이면 SSH.
 - **이미지 빌드 전에 사용자에게 먼저 묻기 (2026-11-14 부터).** main 에 push 하면 이미지가 빌드되니까, 커밋은 로컬에 자유롭게 하되 **push 는 물어보고** 해요. 여러 변경은 모아서 한 번에. 커밋 끝에는 Co-Authored-By 줄.
 - **이 PC(Windows)에서 sed/python 으로 파일을 고치면 줄바꿈(CRLF/LF)이 뒤집혀서 diff 가 수천 줄이 될 수 있어요.** 고친 뒤 `git diff --stat` 확인, 필요하면 파일마다 HEAD 의 줄바꿈으로 되돌리기. 한국어가 든 heredoc 은 Git Bash 에서 깨질 수 있어서, 긴 수정은 스크래치 폴더에 파이썬 파일로 써서 실행.

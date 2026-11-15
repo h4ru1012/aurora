@@ -50,7 +50,7 @@ before(async () => {
   fs.writeFileSync(path.join(files, 'CDN', 'a.css'), 'body{}');
   server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/main.ts'], {
     cwd: root,
-    env: { ...process.env, PORT: String(PORT), DATA_DIR: path.join(tmp, 'db'), FILES_ROOT: files, ADMIN_USERNAME: 'boss', TRUST_PROXY: '127.0.0.1', MAIL_CAPTURE_DIR: path.join(tmp, 'mail'), ADMIN_PASSWORD: 'boss-password', UPLOAD_CHUNK_SIZE: '1M', LOG_LEVEL: 'warn' },
+    env: { ...process.env, PORT: String(PORT), DATA_DIR: path.join(tmp, 'db'), FILES_ROOT: files, TRUST_PROXY: '127.0.0.1', MAIL_CAPTURE_DIR: path.join(tmp, 'mail'), UPLOAD_CHUNK_SIZE: '1M', LOG_LEVEL: 'warn' },
     stdio: ['ignore', 'ignore', 'inherit'],
   });
   for (let i = 0; i < 50; i++) {
@@ -61,6 +61,8 @@ before(async () => {
     }
     await new Promise((r) => setTimeout(r, 200));
   }
+  // The first admin always comes from the setup wizard.
+  assert.equal((await admin.req('POST', '/api/setup', { siteName: 'aurora', username: 'boss', name: 'boss', password: 'boss-password', folders: [], signupOpen: true, cdnEnabled: true })).status, 200);
   const r = await admin.req('POST', '/api/auth/login', { username: 'boss', password: 'boss-password' });
   assert.equal(r.status, 200);
   // With a mail server e-mail verification is always on; its own test turns it back on.

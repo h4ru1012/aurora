@@ -38,29 +38,23 @@ export const config = {
   host: env.HOST || '0.0.0.0',
   publicUrl,
   secureCookies: publicUrl.startsWith('https://'),
-  siteName: env.SITE_NAME || 'aurora',
+  // The next four are only first-run defaults: 관리 → 설정 keeps the real values in the database (see settings.ts).
+  siteName: 'aurora',
   /** App data: database, thumbnails. */
   dataDir: path.resolve(env.DATA_DIR || path.join(appRoot, 'data')),
   /** The NAS folders the app shows (each top-level folder is a "shared folder"). */
   filesRoot: path.resolve(env.FILES_ROOT || path.join(appRoot, 'data', 'files')),
-  adminUsername: (env.ADMIN_USERNAME || 'admin').trim(),
-  adminPassword: env.ADMIN_PASSWORD ?? '',
   trustProxy: trustProxy(env.TRUST_PROXY),
-  maxUploadSize: size(env.MAX_UPLOAD_SIZE, 50 * 1024 ** 3),
+  maxUploadSize: 50 * 1024 ** 3,
   // Cloudflare (free) rejects request bodies over 100 MB, so chunks stay well below that.
   chunkSize: Math.min(64 * 1024 ** 2, Math.max(1024 ** 2, size(env.UPLOAD_CHUNK_SIZE, 16 * 1024 ** 2))),
   uploadParallel: Math.min(16, Math.max(1, int(env.UPLOAD_PARALLEL, 3))),
-  trashDays: Math.max(1, int(env.TRASH_DAYS, 30)),
+  trashDays: 30,
   ffmpegPath: env.FFMPEG_PATH || 'ffmpeg',
   /** Top-level folder whose files anyone can load at /c/<path> (CDN). Empty = off. */
-  cdnFolder: (env.CDN_FOLDER ?? 'CDN').replace(/^\/+|\/+$/g, ''),
+  cdnFolder: 'CDN',
   /** Optional separate host for CDN links (e.g. https://cdn.h4ru.xyz, DNS-only so big files skip Cloudflare). */
   cdnUrl: (env.CDN_URL || publicUrl).replace(/\/+$/, ''),
   /** Built web app (Vite output). */
   webDist: path.join(appRoot, 'web', 'dist'),
 };
-
-if (config.adminPassword.length > 0 && config.adminPassword.length < 8) {
-  console.error('[aurora] ADMIN_PASSWORD 는 8자 이상이어야 해요.');
-  process.exit(1);
-}

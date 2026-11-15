@@ -3,7 +3,7 @@ import path from 'node:path';
 import Fastify, { LogController } from 'fastify';
 import fastifyCookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
-import { ensureAdmin, purgeExpiredSessions } from './auth.ts';
+import { purgeExpiredSessions } from './auth.ts';
 import { config } from './config.ts';
 import { db } from './db.ts';
 import { purgeOldTrash } from './ops.ts';
@@ -144,7 +144,6 @@ function housekeeping(log: { info: (m: string) => void; warn: (m: string) => voi
 
 if (import.meta.main) {
   const app = await buildApp();
-  ensureAdmin(app.log);
   housekeeping(app.log);
   const timer = setInterval(() => housekeeping(app.log), 60 * 60 * 1000);
   timer.unref();
