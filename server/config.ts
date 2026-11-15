@@ -49,7 +49,7 @@ export const config = {
   maxUploadSize: size(env.MAX_UPLOAD_SIZE, 50 * 1024 ** 3),
   // Cloudflare (free) rejects request bodies over 100 MB, so chunks stay well below that.
   chunkSize: Math.min(64 * 1024 ** 2, Math.max(1024 ** 2, size(env.UPLOAD_CHUNK_SIZE, 16 * 1024 ** 2))),
-  uploadParallel: Math.min(6, Math.max(1, int(env.UPLOAD_PARALLEL, 3))),
+  uploadParallel: Math.min(16, Math.max(1, int(env.UPLOAD_PARALLEL, 3))),
   trashDays: Math.max(1, int(env.TRASH_DAYS, 30)),
   ffmpegPath: env.FFMPEG_PATH || 'ffmpeg',
   /** Top-level folder whose files anyone can load at /c/<path> (CDN). Empty = off. */
