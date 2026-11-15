@@ -581,3 +581,56 @@ test('e-mail verification: 8-digit code on the signup screen, approval only afte
 
   await admin.req('PATCH', '/api/admin/settings', { emailVerification: false });
 });
+
+test('컨테이너: own folder with a size cap, private to its member, kept when the account goes', async () => {
+  const a = new Client();
+  const b = new Client();
+  for (const [c, name] of [[a, 'boxa'], [b, 'boxb']] as const) {
+    await fetch(base + '/api/auth/signup', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: base, 'x-forwarded-for': '192.0.2.140' },
+      body: JSON.stringify({ agree: true, username: name, name, password: `${name}-password` }),
+    });
+    const id = (await admin.req('GET', '/api/admin/users')).json.users.find((u: { username: string }) => u.username === name).id;
+    assert.equal((await admin.req('PATCH', `/api/admin/users/${id}`, { status: 'active' })).status, 200);
+    assert.equal((await c.req('POST', '/api/auth/login', { username: name, password: `${name}-password` })).status, 200);
+  }
+  const me = (await a.req('GET', '/api/me')).json.user;
+  assert.equal(me.container, '컨테이너/boxa');
+  assert.equal(me.containerQuota, 16 * 1024 ** 3);
+  assert.ok(fs.statSync(path.join(files, '컨테이너', 'boxa')).isDirectory());
+
+  // Not mixed into 스토리지 (for the admin either); everything is allowed inside.
+  assert.deepEqual((await a.req('GET', '/api/fs/list')).json.entries, []);
+  assert.ok(!(await admin.req('GET', '/api/fs/list')).json.entries.some((e: { name: string }) => e.name === '컨테이너'));
+  assert.ok((await admin.req('GET', '/api/fs/list?path=' + encodeURIComponent('컨테이너'))).json.entries.some((e: { name: string }) => e.name === 'boxa'));
+  assert.equal((await a.req('POST', '/api/fs/mkdir', { path: '컨테이너/boxa', name: '자료' })).status, 201);
+  assert.equal((await a.req('POST', '/api/fs/newfile', { path: '컨테이너/boxa/자료', name: '메모.txt' })).status, 201);
+  assert.equal((await a.req('POST', '/api/fs/rename', { path: '컨테이너/boxa/자료/메모.txt', name: '메모2.txt' })).status, 200);
+  assert.equal((await a.req('POST', '/api/shares', { path: '컨테이너/boxa/자료/메모2.txt' })).status, 201);
+
+  // Not the container itself, not anyone else's, and the other member can't see in.
+  assert.equal((await a.req('POST', '/api/fs/rename', { path: '컨테이너/boxa', name: 'x' })).status, 403);
+  assert.equal((await a.req('POST', '/api/fs/delete', { paths: ['컨테이너/boxa'] })).status, 403);
+  assert.equal((await a.req('GET', '/api/fs/list?path=' + encodeURIComponent('컨테이너'))).status, 404);
+  assert.equal((await b.req('GET', '/api/fs/list?path=' + encodeURIComponent('컨테이너/boxa'))).status, 404);
+  assert.equal((await b.req('POST', '/api/fs/newfile', { path: '컨테이너/boxa', name: 'x.txt' })).status, 404);
+  // The admin sees all of them.
+  assert.equal((await admin.req('GET', '/api/fs/list?path=' + encodeURIComponent('컨테이너/boxa/자료'))).json.entries.length, 1);
+
+  // Size cap: 16GB by default, the admin can change it or lift it.
+  const start = (size: number) => a.req('POST', '/api/uploads', { dir: '컨테이너/boxa', name: 'big.bin', size });
+  assert.equal((await start(17 * 1024 ** 3)).status, 507);
+  assert.equal((await admin.req('PATCH', `/api/admin/users/${me.id}`, { containerQuotaGB: 0.001 })).status, 200);
+  assert.equal((await start(2 * 1024 ** 2)).status, 507);
+  assert.equal((await admin.req('PATCH', `/api/admin/users/${me.id}`, { containerQuotaGB: null })).status, 200);
+  assert.equal((await a.req('GET', '/api/me')).json.user.containerQuota, 16 * 1024 ** 3);
+  assert.equal((await a.req('GET', '/api/me/usage')).json.container.path, '컨테이너/boxa');
+
+  // Account removed: the files stay for the admin under a name a new "boxa" can't inherit.
+  assert.equal((await admin.req('DELETE', `/api/admin/users/${me.id}`)).status, 200);
+  assert.ok(!fs.existsSync(path.join(files, '컨테이너', 'boxa')));
+  const kept = fs.readdirSync(path.join(files, '컨테이너')).filter((n) => n.startsWith('boxa '));
+  assert.equal(kept.length, 1);
+  assert.ok(fs.existsSync(path.join(files, '컨테이너', kept[0], '자료', '메모2.txt')));
+});

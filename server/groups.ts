@@ -1,6 +1,7 @@
 // Groups ("가족", "친구") with folder permissions, and the effective permissions of a member:
 // group grants for the same folder are combined; a member's own grant for that folder wins.
 import { users } from './auth.ts';
+import { containerGrant } from './containers.ts';
 import { db, PERMS, type Grant, type Perm } from './db.ts';
 
 db.exec(`
@@ -107,6 +108,10 @@ export function effectiveGrants(userId: number): Grant[] {
     }
   }
   for (const own of users.folders(userId)) byPath.set(own.path, own);
+  // Their own 컨테이너: always everything, whatever else was set for that path.
+  const u = users.byId(userId);
+  const home = u && containerGrant(u);
+  if (home) byPath.set(home.path, home);
   const grants = [...byPath.values()].sort((a, b) => a.path.localeCompare(b.path));
   cache.set(userId, { v: version, grants });
   return grants;
