@@ -19,8 +19,6 @@ const post = (url: string, body: unknown) =>
 before(async () => {
   fs.rmSync(tmp, { recursive: true, force: true });
   const env: NodeJS.ProcessEnv = { ...process.env, PORT: String(PORT), DATA_DIR: path.join(tmp, 'db'), FILES_ROOT: path.join(tmp, 'files'), LOG_LEVEL: 'warn' };
-  delete env.ADMIN_PASSWORD;
-  delete env.ADMIN_USERNAME;
   server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/main.ts'], { cwd: root, env, stdio: ['ignore', 'pipe', 'inherit'] });
   server.stdout!.on('data', (c: Buffer) => (log += c.toString()));
   for (let i = 0; i < 50 && !/처음 실행이에요/.test(log); i++) await new Promise((r) => setTimeout(r, 200));

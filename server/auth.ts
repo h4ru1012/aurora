@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { config } from './config.ts';
-import { db, DEFAULT_PERMS, nextUserId, PERMS, type Grant, type Perm, type User } from './db.ts';
+import { db, DEFAULT_PERMS, PERMS, type Grant, type Perm, type User } from './db.ts';
 import { sha256 } from './util.ts';
 import { clientInfo, userAgent } from './audit.ts';
 import { bumpGrants, effectiveGrants, groups } from './groups.ts';
@@ -75,19 +74,6 @@ export const users = {
     bumpGrants();
   },
 };
-
-/** Creates the first admin from ADMIN_USERNAME / ADMIN_PASSWORD when there is none yet. */
-export function ensureAdmin(log: { info: (m: string) => void; warn: (m: string) => void }): void {
-  const hasAdmin = db.prepare("SELECT 1 FROM users WHERE role = 'admin' LIMIT 1").get();
-  if (hasAdmin) return;
-  if (!config.adminPassword) {
-    return; // the setup wizard (/setup) creates it
-  }
-  db.prepare(
-    "INSERT INTO users (id, username, name, password_hash, role, status, created_at) VALUES (?, ?, ?, ?, 'admin', 'active', ?)",
-  ).run(nextUserId(), config.adminUsername, config.adminUsername, hashPassword(config.adminPassword), Date.now());
-  log.info(`[aurora] 관리자 계정을 만들었어요: ${config.adminUsername}`);
-}
 
 // --------------------------------------------------------------- sessions
 
