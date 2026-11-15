@@ -298,6 +298,22 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
+  // An empty file, the same as uploading one with nothing in it: needs "upload" on the folder.
+  app.post<{ Body: { path?: unknown; name?: unknown } }>('/api/fs/newfile', { preHandler: requireUser }, async (req, reply) => {
+    try {
+      const parent = cleanRel(req.body?.path);
+      const name = cleanName(req.body?.name);
+      const rel = parent ? `${parent}/${name}` : name;
+      assertCan(user(req), parent, 'upload');
+      fs.writeFileSync(absPath(rel), '', { flag: 'wx' });
+      setOwner(rel, user(req).id, 0);
+      audit(req, 'upload', { path: rel, bytes: 0, detail: '새 파일' });
+      return reply.code(201).send({ entry: statEntry(rel, name) });
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
   app.post<{ Body: { path?: unknown; name?: unknown } }>('/api/fs/rename', { preHandler: requireUser }, async (req, reply) => {
     try {
       const rel = cleanRel(req.body?.path);

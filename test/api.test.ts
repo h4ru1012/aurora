@@ -116,6 +116,9 @@ test('chunked upload lands in the folder with a free name', async () => {
 
 test('folders: mkdir, rename, move, trash and restore', async () => {
   assert.equal((await admin.req('POST', '/api/fs/mkdir', { path: '사진', name: '새 폴더' })).status, 201);
+  assert.equal((await admin.req('POST', '/api/fs/newfile', { path: '사진/새 폴더', name: '빈 메모.txt' })).status, 201);
+  assert.equal(fs.statSync(path.join(files, '사진', '새 폴더', '빈 메모.txt')).size, 0);
+  assert.notEqual((await admin.req('POST', '/api/fs/newfile', { path: '사진/새 폴더', name: '빈 메모.txt' })).status, 201);
   assert.equal((await admin.req('POST', '/api/fs/rename', { path: '사진/새 폴더', name: '모음' })).status, 200);
   assert.equal((await admin.req('POST', '/api/fs/move', { paths: ['사진/여행/메모.txt'], to: '사진/모음' })).status, 200);
   assert.ok(fs.existsSync(path.join(files, '사진', '모음', '메모.txt')));

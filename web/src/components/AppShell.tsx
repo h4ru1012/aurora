@@ -1,13 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   Clock,
-  FolderUp,
   HardDrive,
   Link2,
   LogOut,
   Search,
   Trash2,
-  Upload,
   UserRound,
 
   Menu,
@@ -23,8 +21,8 @@ import { cn, encodePath, formatBytes } from '@/lib/utils';
 import { Logo } from './FileIcon';
 import { UploadPanel } from './UploadPanel';
 import { Button } from './ui/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu';
-import { capsAt, hasAnywhere } from '@/lib/perms';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from './ui/dropdown-menu';
+import { hasAnywhere } from '@/lib/perms';
 
 interface ShellApi {
   /** Folder that "업로드" puts files into (the folder being viewed). */
@@ -129,9 +127,7 @@ function NavItem({ to, icon, label, badge, end }: { to: string; icon: ReactNode;
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const user = useUser();
   const { data: me } = useMe();
-  const { pick, uploadDir } = useShell();
   const isAdmin = user.role === 'admin';
-  const canUploadHere = capsAt(user, uploadDir).upload;
   const { data: favs } = useQuery({ queryKey: ['favorites'], queryFn: () => api.get<{ favorites: { path: string; color: string }[] }>('/api/favorites') });
   const { data: stats } = useQuery({
     queryKey: ['admin-stats'],
@@ -145,23 +141,6 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       <Link to="/files" className="px-2 pt-1 outline-none">
         <Logo name={me?.siteName} />
       </Link>
-      {canUploadHere && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="primary" size="lg" className="w-full">
-              <Upload /> 업로드
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-[228px]">
-            <DropdownMenuItem onSelect={() => pick('files')}>
-              <Upload /> 파일 올리기
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => pick('folder')}>
-              <FolderUp /> 폴더 통째로 올리기
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
       <nav className="grid gap-1">
         <NavItem to="/files" icon={<HardDrive />} label="스토리지" />
         <NavItem to="/recent" icon={<Clock />} label="최근 파일" />
@@ -203,32 +182,36 @@ function UserMenu() {
     navigate('/login');
   };
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button className="flex h-11 items-center gap-2.5 rounded-full border border-border bg-white/[0.03] pl-1 pr-1 outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring md:pr-3.5">
-          <Avatar name={user.name} />
-          <span className="hidden text-left md:block">
-            <span className="block text-[13px] font-semibold leading-tight">{user.name}</span>
-            <span className="block text-[11px] leading-tight text-muted-foreground">{user.role === 'admin' ? '관리자' : '회원'}</span>
-          </span>
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuLabel>@{user.username}</DropdownMenuLabel>
-        <DropdownMenuItem onSelect={() => navigate('/me')}>
-          <UserRound /> 내 정보
-        </DropdownMenuItem>
-        {user.role === 'admin' && (
-          <DropdownMenuItem onSelect={() => navigate('/admin')}>
-            <Settings /> 관리
+    <div className="flex shrink-0 items-center gap-2">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button className="flex h-11 items-center gap-2.5 rounded-full border border-border bg-white/[0.03] pl-1 pr-1 outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring md:pr-3.5">
+            <Avatar name={user.name} />
+            <span className="hidden max-w-[180px] text-left md:block">
+              <span className="block truncate text-[13px] font-semibold leading-tight">{user.name}</span>
+              <span className="block truncate text-[11px] leading-tight text-muted-foreground">
+                @{user.username} · {user.role === 'admin' ? '관리자' : '회원'}
+              </span>
+            </span>
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuLabel>@{user.username}</DropdownMenuLabel>
+          <DropdownMenuItem onSelect={() => navigate('/me')}>
+            <UserRound /> 내 정보
           </DropdownMenuItem>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem danger onSelect={() => void logout()}>
-          <LogOut /> 로그아웃
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          {user.role === 'admin' && (
+            <DropdownMenuItem onSelect={() => navigate('/admin')}>
+              <Settings /> 관리
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Button variant="danger" className="px-3 md:px-4" onClick={() => void logout()}>
+        <LogOut /> <span className="hidden md:inline">로그아웃</span>
+        <span className="sr-only md:hidden">로그아웃</span>
+      </Button>
+    </div>
   );
 }
 
