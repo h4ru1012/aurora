@@ -48,6 +48,9 @@ export function capsAt(user: User, rel: string): Caps {
 
 /** Edit/delete an entry: the permission, and for "own files only", that it is theirs. */
 export function canChange(user: User, e: Entry, perm: 'edit' | 'delete'): boolean {
+  // 컨테이너 itself and each person's container: same rule as the server (an admin may only delete one).
+  const parts = e.path.split('/');
+  if (parts[0] === '컨테이너' && parts.length <= 2 && (perm === 'edit' || user.role !== 'admin' || parts.length === 1)) return false;
   const c = capsAt(user, e.path);
   return c[perm] && (!c.ownOnly || e.mine === true);
 }

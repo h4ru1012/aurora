@@ -4,6 +4,7 @@ import { burnPasswordCheck, currentUser, FailureLimiter, hashPassword, requireUs
 import { config } from '../config.ts';
 import { db, type Share } from '../db.ts';
 import { absPath, assertCan, cleanRel, kindOf, listPath, PathError, statEntry } from '../files.ts';
+import { effectiveGrants } from '../groups.ts';
 import { makeZip } from '../ops.ts';
 import { sendFile } from '../serve.ts';
 import { mediaInfo, thumbnail, THUMB_SIZES } from '../thumbs.ts';
@@ -11,7 +12,7 @@ import { contentDisposition, fail, randomId, sha256 } from '../util.ts';
 import { handleFsError } from './fs.ts';
 import { audit, auditBrowse, clientInfo } from '../audit.ts';
 import { BLOCKED_MESSAGE, isBlocked } from '../blocks.ts';
-import { limitViewing, visitorThrottle } from '../throttle.ts';
+import { limitViewing, through, visitorThrottle } from '../throttle.ts';
 
 const unlockLimiter = new FailureLimiter(10, 15 * 60 * 1000);
 const ID_RE = /^[A-Za-z0-9]{10}$/;
@@ -81,8 +82,13 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
     try {
       const rel = cleanRel(req.body?.path);
       if (!rel) throw new PathError(400, '최상위 전체는 공유할 수 없어요.');
-      assertCan(currentUser(req)!, rel, 'share');
+      const me = currentUser(req)!;
+      assertCan(me, rel, 'share');
       const st = fs.statSync(absPath(rel));
+      // A folder link shows everything inside, so it can't hold a folder this member may not share.
+      if (me.role !== 'admin' && st.isDirectory() && effectiveGrants(me.id).some((g) => g.path.startsWith(rel + '/') && !g.perms.includes('share'))) {
+        throw new PathError(403, '안에 공유할 수 없는 폴더가 있어서 링크를 만들 수 없어요.');
+      }
       const days = req.body?.days;
       const d = typeof days === 'number' && days > 0 ? Math.min(days, 3650) : null;
       const pw = typeof req.body?.password === 'string' && req.body.password ? req.body.password : null;
@@ -156,14 +162,14 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
 
   app.post<{ Params: { id: string }; Body: { password?: unknown } }>('/api/s/:id/unlock', async (req, reply) => {
     if (isBlocked(clientInfo(req).ip)) return fail(reply, 403, BLOCKED_MESSAGE);
-    if (unlockLimiter.isBlocked(req.ip)) return fail(reply, 429, '시도가 너무 많아요. 잠시 후 다시 해 주세요.');
+    if (unlockLimiter.isBlocked(clientInfo(req).ip)) return fail(reply, 429, '시도가 너무 많아요. 잠시 후 다시 해 주세요.');
     const s = getShare(req.params.id);
     if (!alive(s)) return fail(reply, 404, '없거나 만료된 링크예요.');
     const pw = typeof req.body?.password === 'string' ? req.body.password : '';
     if (!s.password_hash) return { ok: true };
     if (!pw || !verifyPassword(pw, s.password_hash)) {
       if (!pw) burnPasswordCheck('x');
-      unlockLimiter.recordFailure(req.ip);
+      unlockLimiter.recordFailure(clientInfo(req).ip);
       audit(req, 'share-unlock-fail', { path: s.path, detail: `/s/${s.id}` });
       return fail(reply, 401, '비밀번호가 맞지 않아요.');
     }
@@ -232,7 +238,9 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
     if (!s) return reply;
     try {
       const rel = innerRel(s, req.query.path);
-      return { media: await mediaInfo(absPath(rel)) };
+      // Where a photo was taken stays with the owner; link visitors don't get it.
+      const { gps: _gps, ...media } = await mediaInfo(absPath(rel));
+      return { media };
     } catch (err) {
       return handleFsError(reply, err);
     }
@@ -244,8 +252,7 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
     try {
       const name = s.path.split('/').pop()!;
       const zipped = makeZip([{ abs: absPath(s.path), name }]);
-      const limit = visitorThrottle(req);
-      const stream = limit ? zipped.pipe(limit) : zipped;
+      const stream = through(zipped, visitorThrottle(req));
       db.prepare('UPDATE shares SET downloads = downloads + 1 WHERE id = ?').run(s.id);
       audit(req, 'share-zip', { path: s.path, detail: `/s/${s.id}` });
       reply.header('content-disposition', contentDisposition('attachment', `${name}.zip`));

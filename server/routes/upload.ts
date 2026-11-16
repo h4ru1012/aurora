@@ -93,7 +93,10 @@ export function purgeStaleUploads(): number {
     try {
       if (Date.now() - fs.statSync(p).mtimeMs > STALE_MS) {
         fs.rmSync(p, { force: true });
-        if (f.endsWith('.json')) n++;
+        if (f.endsWith('.json')) {
+          states.delete(f.slice(0, -5));
+          n++;
+        }
       }
     } catch {
       // ignore

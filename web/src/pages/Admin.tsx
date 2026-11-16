@@ -561,9 +561,9 @@ function MemberMenu({
 }) {
   const self = u.id === me.id;
   // 최고관리자: only they change that account, and only they make or unmake admins.
-  if (u.top && !self) {
+  if (!self && (u.top || (u.role === 'admin' && !me.top))) {
     return (
-      <Tooltip label="최고관리자 계정은 최고관리자만 바꿀 수 있어요.">
+      <Tooltip label={u.top ? '최고관리자 계정은 최고관리자만 바꿀 수 있어요.' : '다른 관리자 계정은 최고관리자만 바꿀 수 있어요.'}>
         <span className="grid size-10 place-items-center text-muted-foreground/50">
           <ShieldCheck className="size-[18px]" />
         </span>

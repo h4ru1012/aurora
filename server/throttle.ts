@@ -1,6 +1,6 @@
 // Speed limits. One pacing "bucket" per person (or per share-link visitor IP) and direction, so
 // parallel downloads or upload chunks share the limit instead of each getting the full speed.
-import { Transform } from 'node:stream';
+import { Transform, type Readable } from 'node:stream';
 import type { FastifyRequest } from 'fastify';
 import { clientInfo } from './audit.ts';
 import type { User } from './db.ts';
@@ -88,3 +88,11 @@ export function visitorThrottle(req: FastifyRequest): Transform | null {
 
 /** Whether opening/playing files is limited too (off by default so videos don't stutter). */
 export const limitViewing = () => getSettings().speedLimitViewing;
+
+/** src piped through the speed limit (if any). Closing either end closes the other, so no file stays open. */
+export function through(src: Readable, t: Transform | null | undefined): Readable {
+  if (!t) return src;
+  src.on('error', (err) => t.destroy(err));
+  t.on('close', () => src.destroy());
+  return src.pipe(t);
+}

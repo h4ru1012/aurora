@@ -26,6 +26,7 @@ import {
   statEntry,
   type Entry,
   type Kind,
+  can,
 } from '../files.ts';
 import { listTrash, makeZip, moveFs, moveInto, purgeTrash, restoreTrash, trashItems } from '../ops.ts';
 import { sendFile } from '../serve.ts';
@@ -36,7 +37,7 @@ import { audit, auditBrowse } from '../audit.ts';
 import { assertContainerRoom, assertDownloadAllowed, forgetFolderSizes } from '../limits.ts';
 import { CONTAINER_DIR, containerNameOf, ensureContainer, retireContainer } from '../containers.ts';
 import { bumpGrants } from '../groups.ts';
-import { limitViewing, memberThrottle } from '../throttle.ts';
+import { limitViewing, memberThrottle, through } from '../throttle.ts';
 
 /** Turns PathError / fs errors into a JSON reply; rethrows anything else. */
 export function handleFsError(reply: FastifyReply, err: unknown): FastifyReply {
@@ -306,10 +307,9 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
     if (!t || t.expires < Date.now() || t.userId !== u.id) return fail(reply, 404, '다운로드 링크가 만료됐어요. 다시 눌러 주세요.');
     zipTokens.delete(req.params.token);
     try {
-      const items = t.paths.map((rel) => ({ abs: absPath(rel), name: rel.split('/').pop()! }));
-      const zipped = makeZip(items);
-      const limit = memberThrottle(u, 'down');
-      const stream = limit ? zipped.pipe(limit) : zipped;
+      const items = t.paths.map((rel) => ({ abs: absPath(rel), name: rel.split('/').pop()!, rel }));
+      const zipped = makeZip(items, u.role === 'admin' ? undefined : (rel) => can(u, rel, 'list') && can(u, rel, 'zip'));
+      const stream = through(zipped, memberThrottle(u, 'down'));
       audit(req, 'zip', { bytes: t.bytes, path: t.paths.length === 1 ? t.paths[0] : '', detail: `${t.name} · ${t.paths.length}개: ${t.paths.slice(0, 10).join(', ')}${t.paths.length > 10 ? ' …' : ''}` });
       reply.header('content-disposition', contentDisposition('attachment', t.name));
       reply.header('cache-control', 'no-store');

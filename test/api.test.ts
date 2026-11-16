@@ -726,5 +726,14 @@ test('컨테이너: own folder with a size cap, private to its member, kept when
   assert.equal((await b.req('GET', '/api/me')).json.user.top, true);
   assert.equal((await admin.req('GET', '/api/me')).json.user.top, false);
   assert.equal((await b.req('PATCH', `/api/admin/users/${bossId}`, { top: true })).status, 200);
+  // Another admin's account is the 최고관리자's to change or delete, not a fellow admin's.
+  assert.equal((await admin.req('PATCH', `/api/admin/users/${other.id}`, { role: 'admin' })).status, 200);
+  assert.equal((await b.req('PATCH', `/api/admin/users/${other.id}`, { name: '또' })).status, 403);
+  assert.equal((await b.req('DELETE', `/api/admin/users/${other.id}`)).status, 403);
+  assert.equal((await admin.req('PATCH', `/api/admin/users/${other.id}`, { role: 'user' })).status, 200);
+  // 컨테이너 itself holds only the containers, and a container keeps its owner's name, even for an admin.
+  assert.equal((await admin.req('POST', '/api/fs/mkdir', { path: '컨테이너', name: 'boxz' })).status, 403);
+  assert.equal((await admin.req('POST', '/api/fs/rename', { path: `컨테이너/${kept[0]}`, name: 'boxz' })).status, 403);
+  assert.equal((await admin.req('POST', '/api/shares', { path: '컨테이너' })).status, 403);
   assert.equal((await admin.req('PATCH', `/api/admin/users/${bId}`, { role: 'user' })).status, 200);
 });

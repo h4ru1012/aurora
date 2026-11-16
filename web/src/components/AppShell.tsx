@@ -347,6 +347,7 @@ function MobileNav() {
     <nav className="floating fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-40 flex gap-1 rounded-[22px] p-1.5 lg:hidden">
       {item('/files', <HardDrive />, '파일')}
       {item('/recent', <Clock />, '최근')}
+      {user.container && item('/container', <Box />, '컨테이너')}
       {hasAnywhere(user, 'share') && item('/shares', <Link2 />, '공유')}
       {user.role === 'admin' && item('/admin', <Settings />, '관리')}
       {item('/me', <UserRound />, '내 정보')}
