@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { contentDisposition } from './util.ts';
+import { through } from './throttle.ts';
 
 const MIME: Record<string, string> = {
   jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif',
@@ -97,10 +98,10 @@ export function sendFile(req: FastifyRequest, reply: FastifyReply, abs: string, 
     reply.header('content-range', `bytes ${range.start}-${range.end}/${st.size}`);
     reply.header('content-length', range.end - range.start + 1);
     const part = fs.createReadStream(abs, { start: range.start, end: range.end, highWaterMark: 1024 * 1024 });
-    return reply.send(opts.throttle ? part.pipe(opts.throttle) : part);
+    return reply.send(through(part, opts.throttle));
   }
   opts.onDownload?.(st.size);
   reply.header('content-length', st.size);
   const whole = fs.createReadStream(abs, { highWaterMark: 1024 * 1024 });
-  return reply.send(opts.throttle ? whole.pipe(opts.throttle) : whole);
+  return reply.send(through(whole, opts.throttle));
 }

@@ -100,7 +100,7 @@ export function purgeOldTrash(): number {
  * Streams a zip of files/folders. Stored without compression: photos and videos
  * don't shrink, and the NAS CPU stays free.
  */
-export function makeZip(items: { abs: string; name: string }[]): Readable {
+export function makeZip(items: { abs: string; name: string; rel?: string }[], allow?: (rel: string) => boolean): Readable {
   const zip = new yazl.ZipFile();
   const used = new Set<string>();
   const unique = (name: string) => {
@@ -112,19 +112,22 @@ export function makeZip(items: { abs: string; name: string }[]): Readable {
     used.add(n.toLowerCase());
     return n;
   };
-  const addDir = (abs: string, inZip: string) => {
-    const entries = fs.readdirSync(abs, { withFileTypes: true }).filter((e) => !isHiddenName(e.name));
+  // allow: a member's zip leaves out sub-folders hidden from them.
+  const addDir = (abs: string, inZip: string, rel?: string) => {
+    const entries = fs
+      .readdirSync(abs, { withFileTypes: true })
+      .filter((e) => !isHiddenName(e.name) && !(e.isDirectory() && rel !== undefined && allow && !allow(`${rel}/${e.name}`)));
     if (entries.length === 0) zip.addEmptyDirectory(inZip);
     for (const e of entries) {
       const child = path.join(abs, e.name);
-      if (e.isDirectory()) addDir(child, `${inZip}/${e.name}`);
+      if (e.isDirectory()) addDir(child, `${inZip}/${e.name}`, rel === undefined ? undefined : `${rel}/${e.name}`);
       else if (e.isFile()) zip.addFile(child, `${inZip}/${e.name}`, { compress: false });
     }
   };
   for (const it of items) {
     const st = fs.statSync(it.abs);
     const name = unique(it.name);
-    if (st.isDirectory()) addDir(it.abs, name);
+    if (st.isDirectory()) addDir(it.abs, name, it.rel);
     else zip.addFile(it.abs, name, { compress: false });
   }
   zip.end();

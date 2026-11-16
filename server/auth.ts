@@ -203,12 +203,21 @@ export class FailureLimiter {
 }
 
 /** An account that left or was deleted can't come back: remember its username and e-mail. */
-export function markGone(u: Pick<User, 'username' | 'email'>, how: 'withdraw' | 'deleted'): void {
-  db.prepare('INSERT OR REPLACE INTO gone_accounts (username, email, how, at) VALUES (?, ?, ?, ?)').run(u.username, u.email ?? null, how, Date.now());
+/** The block list keeps a fingerprint of the e-mail, not the address itself. */
+const mailPrint = (email: string) => sha256(email.trim().toLowerCase());
+// Older rows still hold the plain address: turn them into fingerprints once.
+for (const r of db.prepare("SELECT username, email FROM gone_accounts WHERE email IS NOT NULL AND length(email) <> 64").all() as { username: string; email: string }[]) {
+  db.prepare('UPDATE gone_accounts SET email = ? WHERE username = ?').run(mailPrint(r.email), r.username);
+}
+
+export function markGone(u: Pick<User, 'id' | 'username' | 'email'>, how: 'withdraw' | 'deleted'): void {
+  db.prepare('INSERT OR REPLACE INTO gone_accounts (username, email, how, at) VALUES (?, ?, ?, ?)').run(u.username, u.email ? mailPrint(u.email) : null, how, Date.now());
+  // Links this person made go with them.
+  db.prepare('DELETE FROM shares WHERE created_by = ?').run(u.id);
 }
 
 export function isGone(username: string, email?: string | null): boolean {
-  return !!db.prepare('SELECT 1 FROM gone_accounts WHERE username = ? OR (email IS NOT NULL AND email = ?)').get(username, email || '');
+  return !!db.prepare('SELECT 1 FROM gone_accounts WHERE username = ? OR (email IS NOT NULL AND email = ?)').get(username, email ? mailPrint(email) : '');
 }
 
 /** What the browser is told about the logged-in user. */

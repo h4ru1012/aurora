@@ -189,7 +189,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     '/api/auth/signup',
     async (req, reply) => {
       if (isBlocked(clientInfo(req).ip)) return fail(reply, 403, BLOCKED_MESSAGE);
-      if (signupLimiter.isBlocked(req.ip)) return fail(reply, 429, '가입 시도가 너무 많아요. 나중에 다시 해 주세요.');
+      if (signupLimiter.isBlocked(clientInfo(req).ip)) return fail(reply, 429, '가입 시도가 너무 많아요. 나중에 다시 해 주세요.');
       const { username, name, password, inviteCode, agree } = req.body ?? {};
       const email = cleanEmail(req.body?.email);
       if (typeof username !== 'string' || !USERNAME_RE.test(username)) {
@@ -212,7 +212,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         invite = db.prepare('SELECT * FROM invites WHERE upper(code) = ?').get(code) as Invite | undefined;
         const usable = invite && invite.uses < invite.max_uses && (!invite.expires_at || invite.expires_at > Date.now());
         if (!usable) {
-          signupLimiter.recordFailure(req.ip);
+          signupLimiter.recordFailure(clientInfo(req).ip);
           return fail(reply, 400, '초대 코드가 맞지 않거나 이미 쓰였어요.');
         }
       }
@@ -256,7 +256,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       }
       audit(req, 'signup', { userId: id, detail: [email, invite ? `초대 코드 ${invite.code}` : ''].filter(Boolean).join(' · ') || undefined });
       // Counts towards the limit so nobody can flood the approval list.
-      if (!invite) signupLimiter.recordFailure(req.ip);
+      if (!invite) signupLimiter.recordFailure(clientInfo(req).ip);
       return reply.code(201).send({ user: null, pending: true, emailSent: mustConfirm, email: mustConfirm ? email : null });
     },
   );

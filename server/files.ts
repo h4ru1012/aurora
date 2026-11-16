@@ -114,6 +114,10 @@ const NO_PERM: Record<Perm, string> = {
 
 export function assertCan(user: User, rel: string, perm: Perm): void {
   assertAccess(user, rel);
+  // The list of everyone's 컨테이너 only ever holds the containers themselves.
+  if (rel === CONTAINER_DIR && perm !== 'list' && perm !== 'open' && perm !== 'download' && perm !== 'zip') {
+    throw new PathError(403, '컨테이너 목록에는 직접 넣거나 바꿀 수 없어요. 각자의 컨테이너 안에서 해 주세요.');
+  }
   if (!can(user, rel, perm)) throw new PathError(403, NO_PERM[perm]);
 }
 
@@ -166,6 +170,8 @@ export function owns(userId: number, rel: string): boolean {
 /** Edit (rename/move) or delete: the permission, and when it is "own files only", ownership. */
 export function assertChange(user: User, rel: string, perm: 'edit' | 'delete'): void {
   assertCan(user, rel, perm);
+  // A container's name is its owner's id: even an admin can't rename or move it (deleting it stays possible).
+  if (perm === 'edit' && isContainerRoot(rel)) throw new PathError(403, '컨테이너 자체는 이름을 바꾸거나 옮길 수 없어요.');
   if (user.role === 'admin') return;
   if (isContainerRoot(rel)) throw new PathError(403, '컨테이너 자체는 바꾸거나 지울 수 없어요. 안에 있는 것만 돼요.');
   const g = grantFor(user, rel);

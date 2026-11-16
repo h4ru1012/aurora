@@ -91,6 +91,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       const top = topAdminId();
       const iAmTop = me.id === top;
       if (target.id === top && !iAmTop) return fail(reply, 403, '최고관리자 계정은 최고관리자만 바꿀 수 있어요.');
+      if (target.role === 'admin' && !isSelf && !iAmTop) return fail(reply, 403, '다른 관리자 계정은 최고관리자만 바꿀 수 있어요.');
       if (role !== undefined && role !== target.role && !iAmTop) return fail(reply, 403, '관리자 권한을 주거나 빼는 것은 최고관리자만 할 수 있어요.');
       if (req.body?.top !== undefined) {
         if (!iAmTop) return fail(reply, 403, '최고관리자 자리는 최고관리자만 넘길 수 있어요.');
@@ -188,6 +189,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     if (!target) return fail(reply, 404, '회원을 찾을 수 없어요.');
     if (target.id === me.id) return fail(reply, 400, '내 계정은 지울 수 없어요.');
     if (target.id === topAdminId()) return fail(reply, 403, '최고관리자 계정은 지울 수 없어요.');
+    if (target.role === 'admin' && me.id !== topAdminId()) return fail(reply, 403, '다른 관리자 계정은 최고관리자만 지울 수 있어요.');
     db.prepare('UPDATE invite_uses SET outcome = ? WHERE user_id = ?').run(target.status === 'pending' ? 'rejected' : 'deleted', target.id);
     db.prepare('DELETE FROM users WHERE id = ?').run(target.id); // sessions + folders cascade
     retireAccountFiles(target.username);
@@ -319,8 +321,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       read: ['browse', 'view', 'download', 'zip', 'search'],
       write: ['upload', 'upload-cancel', 'mkdir', 'rename', 'move', 'delete', 'restore', 'purge'],
       share: ['share', 'share-edit', 'share-delete', 'share-view', 'share-download', 'share-zip', 'share-unlock', 'share-unlock-fail', 'browse-share'],
-      admin: ['member-approve', 'member-reject', 'member-role', 'member-status', 'member-edit', 'member-folders', 'member-password', 'member-delete', 'member-groups', 'member-limits', 'group-create', 'group-edit', 'group-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'setup'],
-      fail: ['login-fail', 'share-unlock-fail'],
+      admin: ['member-approve', 'member-reject', 'member-role', 'member-status', 'member-edit', 'member-folders', 'member-password', 'member-delete', 'member-groups', 'member-limits', 'group-create', 'group-edit', 'group-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'setup', 'ip-unblock'],
+      fail: ['login-fail', 'share-unlock-fail', 'ip-blocked'],
     };
     // One exact action ("올리기") narrows further than a kind.
     if (/^[a-z-]{1,40}$/.test(req.query.action ?? '')) {
