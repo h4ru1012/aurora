@@ -214,6 +214,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const entries = list.map((e) => ({
         ...e,
         cdn: e.kind === 'folder' ? null : cdnLink(e.path),
+        ...(config.cdnFolder && e.path === config.cdnFolder ? { locked: true } : {}),
         ...(mine ? { mine: mine.has(e.path) } : {}),
         // A member's top level lists the granted folders, each with its own permissions.
         ...(rel === '' && u.role !== 'admin' ? { perms: permsAt(u, e.path).perms, ownOnly: permsAt(u, e.path).ownOnly } : {}),
@@ -402,8 +403,6 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const dest = cleanRel(req.body?.to);
       for (const r of rels) assertChange(u, r, 'edit');
       assertCan(u, dest, 'edit');
-      const cdn = getSettings().cdnFolder;
-      if (dest && rels.includes(cdn)) throw new PathError(400, 'CDN 폴더는 다른 폴더 안으로 옮길 수 없어요. 이름 바꾸기는 돼요.');
       // Moving things into a 컨테이너 from outside it counts against its size like an upload would.
       const into = containerNameOf(dest);
       if (into) {
@@ -545,13 +544,12 @@ export function rewriteRefs(from: string, to: string): void {
   }
   // Things deleted from inside it go back to where it is now.
   db.prepare("UPDATE trash SET original_path = ? || substr(original_path, ?) WHERE original_path LIKE ? ESCAPE '\\'").run(to, from.length + 1, like);
-  // Folder size caps and the CDN folder are kept by name in the settings.
+  // Folder size caps are kept by name in the settings. (The CDN folder itself can't be renamed or moved.)
   const s = getSettings();
   const moved = (p: string) => (p === from ? to : p.startsWith(from + '/') ? to + p.slice(from.length) : p);
   const quotas = Object.fromEntries(Object.entries(s.folderQuotas).map(([p, gb]) => [moved(p), gb]));
   const patch: Record<string, unknown> = {};
   if (JSON.stringify(quotas) !== JSON.stringify(s.folderQuotas)) patch.folderQuotas = quotas;
-  if (s.cdnFolder === from && !to.includes('/')) patch.cdnFolder = to;
   if (Object.keys(patch).length) updateSettings(patch);
 }
 

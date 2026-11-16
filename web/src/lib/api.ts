@@ -55,6 +55,8 @@ export interface Entry {
   mtime: number;
   count?: number;
   cdn?: string | null;
+  /** The CDN folder itself: changed only from the settings. */
+  locked?: boolean;
   /** Only when the folder is "own files only": whether this user uploaded/created it. */
   mine?: boolean;
   /** A member's top level: each granted folder's permissions. */

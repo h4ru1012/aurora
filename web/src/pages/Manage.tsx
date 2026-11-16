@@ -523,7 +523,7 @@ function SettingsForm() {
         <Field label="누구나 가입 신청" hint="끄면 초대 코드가 있는 사람만 가입 신청할 수 있어요. 어느 쪽이든 관리자가 승인해야 들어와요.">
           <Switch checked={f.signupOpen} onCheckedChange={(v) => set('signupOpen', v)} />
         </Field>
-        <Field label="CDN 공개 폴더" hint="이 최상위 폴더의 파일은 로그인 없이 /c/경로 로 열려요.">
+        <Field label="CDN 공개 폴더" hint="이 최상위 폴더의 파일(사진·영상·문서 무엇이든)은 로그인 없이 /c/경로 로 열려요. 이 폴더는 파일 화면에서 이름을 바꾸거나 옮기거나 지울 수 없고, 여기서만 바꿀 수 있어요. 없는 이름을 넣으면 새로 만들어요.">
           <div className="flex flex-wrap items-center gap-3">
             <Switch checked={f.cdnEnabled} onCheckedChange={(v) => set('cdnEnabled', v)} />
             <Input value={f.cdnFolder} onChange={(e) => set('cdnFolder', e.target.value)} disabled={!f.cdnEnabled} className="h-11 max-w-[220px]" />

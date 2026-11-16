@@ -1,5 +1,7 @@
 // Settings an admin can change from the web; stored in the database and applied onto `config`
 // at runtime, so the rest of the server just reads `config` as before.
+import fs from 'node:fs';
+import path from 'node:path';
 import { config } from './config.ts';
 import { db } from './db.ts';
 
@@ -63,6 +65,14 @@ function apply(s: Settings): void {
   config.siteName = s.siteName;
   config.trashDays = s.trashDays;
   config.cdnFolder = s.cdnEnabled ? s.cdnFolder : '';
+  // A newly picked CDN folder that isn't there yet is made, so its links work right away.
+  if (config.cdnFolder) {
+    try {
+      fs.mkdirSync(path.join(config.filesRoot, config.cdnFolder), { recursive: true });
+    } catch {
+      /* files root not ready yet */
+    }
+  }
   config.maxUploadSize = s.maxUploadGB * 1024 ** 3;
 }
 
