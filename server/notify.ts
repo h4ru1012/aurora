@@ -6,6 +6,7 @@ export const NOTIFY_GROUPS: Record<string, string[]> = {
   login: ['login', 'logout', 'consent', 'withdraw', 'email-change'],
   fail: ['login-fail', 'share-unlock-fail'],
   block: ['ip-blocked'],
+  server: ['server-start', 'server-stop', 'server-crash'],
   signup: ['signup', 'email-verified'],
   read: ['browse', 'view', 'download', 'zip', 'search'],
   write: ['upload', 'upload-cancel', 'mkdir', 'rename', 'move', 'delete', 'restore', 'purge'],
@@ -25,7 +26,7 @@ const LABEL: Record<string, string> = {
   'member-approve': '가입 승인', 'member-reject': '가입 거절', 'member-role': '권한 변경', 'member-status': '정지/해제', 'member-edit': '회원 정보 변경',
   'member-folders': '볼 수 있는 폴더 변경', 'member-password': '비밀번호 새로 정함', 'member-delete': '계정 삭제',
   'member-groups': '그룹 변경', 'member-limits': '용량 제한 변경', 'group-create': '그룹 만들기', 'group-edit': '그룹 수정', 'group-delete': '그룹 지우기', 'invite-create': '초대 코드 만들기', 'invite-delete': '초대 코드 지우기', settings: '설정 변경', 'session-end': '기기 로그아웃시킴',
-  'session-end-all': '모든 기기 로그아웃', maintenance: '유지보수 실행', setup: '설치 마법사 완료', 'ip-blocked': 'IP 차단', 'ip-unblock': 'IP 차단 풀기',
+  'session-end-all': '모든 기기 로그아웃', 'server-start': '사이트 켜짐', 'server-stop': '사이트 꺼짐', 'server-crash': '사이트가 제대로 꺼지지 않았어요', maintenance: '유지보수 실행', setup: '설치 마법사 완료', 'ip-blocked': 'IP 차단', 'ip-unblock': 'IP 차단 풀기',
 };
 
 // One hue per group so a glance at the channel tells them apart; a few actions inside a group get their own shade.
@@ -38,12 +39,16 @@ const COLOR: Record<string, number> = {
   write: 0x8b5cf6, // violet
   share: 0x14b8a6, // teal
   admin: 0xec4899, // pink
+  server: 0x64748b, // slate
 };
 const ACTION_COLOR: Record<string, number> = {
   logout: 0x94a3b8, // gray
   withdraw: 0x64748b, // dark gray
   delete: 0xb45309, // brown
   purge: 0x7f1d1d, // dark red
+  'server-start': 0x22c55e, // green
+  'server-stop': 0x94a3b8, // gray
+  'server-crash': 0xdc2626, // red
 };
 
 const groupOf = (action: string) => Object.keys(NOTIFY_GROUPS).find((g) => NOTIFY_GROUPS[g].includes(action));
@@ -131,6 +136,51 @@ export function notify(e: NotifyEvent): void {
     timer ??= setTimeout(() => void flush(), 2000);
   } catch {
     // ignore
+  }
+}
+
+const ago = (ms: number) => {
+  const m = Math.round(ms / 60_000);
+  return m < 60 ? `${m}분` : m < 1440 ? `${Math.floor(m / 60)}시간 ${m % 60}분` : `${Math.floor(m / 1440)}일 ${Math.floor((m % 1440) / 60)}시간`;
+};
+const when = (t: number) => new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
+
+/**
+ * The site itself went up or down ('server' alerts). Sent at once, not queued, because on the way down
+ * there is no time left for the queue. Waits at most `waitMs` so stopping never hangs on Discord.
+ *  - start: just came up. `lastAlive` is set when the previous run ended without a proper stop
+ *    (power cut, crash, killed): then the alert says so and when it was last seen running.
+ *  - stop: got the stop signal (Container Manager stop/restart, NAS shutdown, update).
+ */
+export async function serverAlert(
+  kind: 'start' | 'stop',
+  info: { version: string; uptimeMs?: number; lastAlive?: number | null; signal?: string },
+  waitMs = 4000,
+): Promise<void> {
+  try {
+    const s = getSettings();
+    if (!s.discordWebhook || !s.discordEvents.includes('server')) return;
+    const action = kind === 'stop' ? 'server-stop' : info.lastAlive ? 'server-crash' : 'server-start';
+    const fields = [{ name: '버전', value: info.version, inline: true }];
+    let description: string | undefined;
+    if (kind === 'stop') {
+      fields.push({ name: '켜져 있던 시간', value: ago(info.uptimeMs ?? 0), inline: true });
+      description = info.signal === 'SIGINT' ? '직접 멈췄어요.' : '컨테이너를 멈추거나 다시 시작하거나 NAS 를 껐어요.';
+    } else if (info.lastAlive) {
+      fields.push({ name: '마지막으로 켜져 있던 때', value: `${when(info.lastAlive)} 무렵`, inline: true });
+      description = '지난번에 종료 신호 없이 꺼졌다가(정전, 강제 종료, 오류 등) 다시 켜졌어요.';
+    } else {
+      description = '정상적으로 켜졌어요.';
+    }
+    await Promise.race([
+      post(s.discordWebhook, {
+        username: config.siteName.slice(0, 80),
+        embeds: [{ title: LABEL[action], description, color: ACTION_COLOR[action], fields, timestamp: new Date().toISOString() }],
+      }),
+      new Promise((r) => setTimeout(r, waitMs).unref()),
+    ]);
+  } catch {
+    // Discord unreachable: nothing to do.
   }
 }
 

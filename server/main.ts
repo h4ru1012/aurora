@@ -4,7 +4,7 @@ import Fastify, { LogController } from 'fastify';
 import fastifyCookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import { purgeExpiredSessions } from './auth.ts';
-import { config } from './config.ts';
+import { appRoot, config } from './config.ts';
 import { db } from './db.ts';
 import { purgeOldTrash } from './ops.ts';
 import { pruneThumbs } from './thumbs.ts';
@@ -20,6 +20,7 @@ import { purgeStaleUploads, uploadRoutes } from './routes/upload.ts';
 import { sendStatus } from './util.ts';
 import { blockWholeSite, purgeOldFailures } from './blocks.ts';
 import { purgeOldCodes } from './email.ts';
+import { serverAlert } from './notify.ts';
 
 export async function buildApp() {
   const app = Fastify({
@@ -157,8 +158,41 @@ if (import.meta.main) {
   const timer = setInterval(() => housekeeping(app.log), 60 * 60 * 1000);
   timer.unref();
 
+  // "Still running" mark: touched every minute, removed on a proper stop. Found at start = the last run
+  // ended without a stop signal (power cut, crash, killed), and its time says when it was last alive.
+  const aliveFile = path.join(config.dataDir, 'running');
+  let lastAlive: number | null = null;
+  try {
+    lastAlive = fs.statSync(aliveFile).mtimeMs;
+  } catch {
+    // not there: the last stop was a proper one (or this is the first start)
+  }
+  const touchAlive = () => {
+    try {
+      fs.writeFileSync(aliveFile, String(process.pid));
+    } catch {
+      // read-only disk: no crash detection, nothing else breaks
+    }
+  };
+  touchAlive();
+  setInterval(touchAlive, 60_000).unref();
+  const version = (JSON.parse(fs.readFileSync(path.join(appRoot, 'package.json'), 'utf8')) as { version: string }).version;
+  const startedAt = Date.now();
+
+  let stopping = false;
   const shutdown = async (signal: string) => {
+    if (stopping) return;
+    stopping = true;
     app.log.info(`${signal} 받음, 종료하는 중…`);
+    // A proper stop: forget the "still running" mark first, so a slow close below never reads as a crash later.
+    try {
+      fs.rmSync(aliveFile, { force: true });
+    } catch {
+      // ignore
+    }
+    // Docker waits 10 s before forcing: the alert gets at most 4 of them, closing at most 4 more.
+    setTimeout(() => process.exit(0), 8000).unref();
+    await serverAlert('stop', { version, uptimeMs: Date.now() - startedAt, signal });
     await app.close();
     db.close();
     process.exit(0);
@@ -168,6 +202,7 @@ if (import.meta.main) {
 
   await app.listen({ port: config.port, host: config.host });
   app.log.info(`[aurora] 실행 중 → ${config.publicUrl}  (파일: ${config.filesRoot})`);
+  void serverAlert('start', { version, lastAlive }, 10_000);
   if (needsSetup()) {
     const line = '='.repeat(60);
     console.log(`
