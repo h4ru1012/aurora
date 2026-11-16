@@ -175,7 +175,8 @@ addColumn('users', 'download_daily', 'INTEGER');
 addColumn('users', 'upload_quota', 'INTEGER');
 addColumn('users', 'container_quota', 'INTEGER');
 addColumn('users', 'top', 'INTEGER NOT NULL DEFAULT 0');
-// Accounts that left (withdrew) or were deleted by an admin: the same username or e-mail can't sign up again.
+// Accounts that left (withdrew) or were deleted by an admin: the same username can't sign up again.
+// (The email column is no longer filled; the address may come back under another username.)
 // A signup that was only rejected is not kept here.
 db.exec(`CREATE TABLE IF NOT EXISTS gone_accounts (
   username TEXT PRIMARY KEY COLLATE NOCASE,

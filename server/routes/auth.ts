@@ -218,7 +218,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       }
       if (!invite && !getSettings().signupOpen) return fail(reply, 403, '지금은 초대 코드가 있어야 가입할 수 있어요.');
       if (users.byUsername(username)) return fail(reply, 409, '이미 쓰고 있는 아이디예요.');
-      if (isGone(username, email)) return fail(reply, 403, '탈퇴했거나 삭제된 계정은 다시 가입할 수 없어요.');
+      if (isGone(username)) return fail(reply, 403, '탈퇴했거나 삭제된 계정의 아이디는 다시 쓸 수 없어요. 다른 아이디로 가입해 주세요.');
 
       db.exec('BEGIN');
       let id: number;
