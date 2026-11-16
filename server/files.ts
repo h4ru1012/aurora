@@ -170,6 +170,10 @@ export function owns(userId: number, rel: string): boolean {
 /** Edit (rename/move) or delete: the permission, and when it is "own files only", ownership. */
 export function assertChange(user: User, rel: string, perm: 'edit' | 'delete'): void {
   assertCan(user, rel, perm);
+  // The CDN folder is picked in the settings only: outside links depend on it, so nobody renames, moves or deletes it here.
+  if (config.cdnFolder && rel === config.cdnFolder) {
+    throw new PathError(403, 'CDN 폴더 자체는 이름을 바꾸거나 옮기거나 지울 수 없어요. 다른 폴더를 쓰려면 관리 → 설정에서 바꿔 주세요.');
+  }
   // A container's name is its owner's id: even an admin can't rename or move it (deleting it stays possible).
   if (perm === 'edit' && isContainerRoot(rel)) throw new PathError(403, '컨테이너 자체는 이름을 바꾸거나 옮길 수 없어요.');
   if (user.role === 'admin') return;

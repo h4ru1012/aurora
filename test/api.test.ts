@@ -450,16 +450,16 @@ test('limits: daily download amount, member upload quota, folder size cap; usage
   const cap = await admin.req('POST', '/api/uploads', { dir: 'CDN', name: 'e.bin', size: 50 * 1024 });
   assert.equal(cap.status, 507);
   assert.match(cap.json.error, /'CDN' 폴더는/);
-  // Renaming a folder takes its size cap and the CDN setting along.
-  assert.equal((await admin.req('POST', '/api/fs/rename', { path: 'CDN', name: 'CDN2' })).status, 200);
-  let s = (await admin.req('GET', '/api/admin/settings')).json.settings;
-  assert.equal(s.cdnFolder, 'CDN2');
-  assert.deepEqual(s.folderQuotas, { CDN2: 20 / 1024 / 1024 });
+  // Renaming a folder takes its size cap along.
   assert.equal((await admin.req('POST', '/api/fs/mkdir', { path: '', name: '상자' })).status, 201);
-  assert.equal((await admin.req('POST', '/api/fs/move', { paths: ['CDN2'], to: '상자' })).status, 400); // the CDN folder stays on top
-  assert.equal((await admin.req('POST', '/api/fs/rename', { path: 'CDN2', name: 'CDN' })).status, 200);
-  s = (await admin.req('GET', '/api/admin/settings')).json.settings;
-  assert.equal(s.cdnFolder, 'CDN');
+  await admin.req('PATCH', '/api/admin/settings', { folderQuotas: { 상자: 1 } });
+  assert.equal((await admin.req('POST', '/api/fs/rename', { path: '상자', name: '상자2' })).status, 200);
+  assert.deepEqual((await admin.req('GET', '/api/admin/settings')).json.settings.folderQuotas, { 상자2: 1 });
+  // The CDN folder itself: settings only. No rename, move or delete, even for an admin.
+  assert.equal((await admin.req('POST', '/api/fs/rename', { path: 'CDN', name: 'CDN2' })).status, 403);
+  assert.equal((await admin.req('POST', '/api/fs/move', { paths: ['CDN'], to: '상자2' })).status, 403);
+  assert.equal((await admin.req('POST', '/api/fs/delete', { paths: ['CDN'] })).status, 403);
+  assert.equal((await admin.req('GET', '/api/fs/list?path=')).json.entries.find((e: { name: string }) => e.name === 'CDN').locked, true);
   await admin.req('PATCH', '/api/admin/settings', { folderQuotas: {} });
   // A member change with one wrong value changes nothing.
   assert.equal((await admin.req('PATCH', `/api/admin/users/${id}`, { name: '바뀜', downloadDailyGB: 'many' })).status, 400);
