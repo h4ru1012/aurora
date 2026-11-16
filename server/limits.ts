@@ -121,10 +121,19 @@ function folderSize(rel: string): number {
   }
   return hit.size;
 }
-export const forgetFolderSizes = () => folderSizeCache.clear();
+/** Goes up whenever files are added, moved or removed (lets cached lists know they are old). */
+let filesVersion = 0;
+export const filesChanged = () => void filesVersion++;
+export const filesVersionNow = () => filesVersion;
+
+export const forgetFolderSizes = () => {
+  folderSizeCache.clear();
+  filesChanged();
+};
 
 /** A finished upload: every measured folder above it grows by that much (no need to walk it all again). */
 export function addFolderSize(rel: string, bytes: number): void {
+  filesChanged();
   for (const [p, e] of folderSizeCache) {
     if (rel === p || rel.startsWith(p + '/')) {
       e.size += bytes;

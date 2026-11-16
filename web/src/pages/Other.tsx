@@ -11,7 +11,7 @@ import { Input, Label } from '@/components/ui/input';
 import { Badge, EmptyState, Progress, Skeleton } from '@/components/ui/misc';
 import { api, type Share, type TrashItem, type Usage, type User } from '@/lib/api';
 import { queryClient, refreshFiles, usePageTitle, useUser, type MeResponse } from '@/lib/query';
-import { formatBytes, formatDate, relativeTime, roleLabel } from '@/lib/utils';
+import { formatBytes, formatDate, relativeTime, roleLabel, whereLabel } from '@/lib/utils';
 import { permSummary } from '@/lib/perms';
 import { ActivityLog } from '@/components/ActivityLog';
 import { WithdrawDialog } from '@/components/Legal';
@@ -94,6 +94,8 @@ export function SharesPage() {
 }
 
 export function TrashPage() {
+  const user = useUser();
+  const isAdmin = user.role === 'admin';
   const { data, isLoading } = useQuery({ queryKey: ['trash'], queryFn: () => api.get<{ items: TrashItem[]; days: number }>('/api/trash') });
   const [confirm, setConfirm] = useState<string[] | 'all' | null>(null);
   const reload = () => {
@@ -103,14 +105,14 @@ export function TrashPage() {
   const restore = useMutation({
     mutationFn: (ids: string[]) => api.post<{ paths: string[] }>('/api/trash/restore', { ids }),
     onSuccess: (r) => {
-      toast.success(r.paths.length === 1 ? `/${r.paths[0]} 으로 되살렸어요.` : `${r.paths.length}개를 되살렸어요.`);
+      toast.success(r.paths.length === 1 ? `${whereLabel(r.paths[0], !isAdmin)} 으로 되살렸어요.` : `${r.paths.length}개를 되살렸어요.`);
       reload();
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
   return (
     <Page>
-      <PageHead title="휴지통" sub={`지운 파일은 ${data?.days ?? 30}일 뒤에 완전히 사라져요.`}>
+      <PageHead title="휴지통" sub={`${isAdmin ? '' : '내가 지운 것만 보여요. '}지운 파일은 ${data?.days ?? 30}일 뒤에 완전히 사라져요.`}>
         {!!data?.items.length && (
           <Button variant="danger-ghost" onClick={() => setConfirm('all')}>
             <Trash2 /> 휴지통 비우기
@@ -131,7 +133,7 @@ export function TrashPage() {
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-semibold">{t.name}</div>
                 <div className="truncate text-xs text-muted-foreground">
-                  /{t.originalPath} · {formatBytes(t.size)} · {relativeTime(t.deletedAt)} 지움 · {formatDate(t.expiresAt)} 삭제 예정
+                  {whereLabel(t.originalPath, !isAdmin)} · {formatBytes(t.size)} · {relativeTime(t.deletedAt)} 지움 · {formatDate(t.expiresAt)} 삭제 예정
                 </div>
               </div>
               <div className="flex gap-1">

@@ -579,6 +579,11 @@ function MemberMenu({
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        {u.role === 'admin' && u.container && (
+          <DropdownMenuItem onSelect={() => onLimits(u)}>
+            <Gauge /> 컨테이너 용량
+          </DropdownMenuItem>
+        )}
         {u.role !== 'admin' && (
           <>
             <DropdownMenuItem onSelect={() => onFolders(u)}>

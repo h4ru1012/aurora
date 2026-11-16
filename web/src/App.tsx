@@ -66,7 +66,7 @@ export function App() {
       <Route path="/recent" element={<RequireUser><RecentPage /></RequireUser>} />
       <Route path="/me" element={<RequireUser><MePage /></RequireUser>} />
       <Route path="/shares" element={<RequireUser><SharesPage /></RequireUser>} />
-      <Route path="/trash" element={<RequireUser admin><TrashPage /></RequireUser>} />
+      <Route path="/trash" element={<RequireUser><TrashPage /></RequireUser>} />
       <Route path="/admin" element={<RequireUser admin><ManagePage /></RequireUser>} />
       <Route path="/manage" element={<OldManageRoute />} />
       <Route path="*" element={<Navigate to="/files" replace />} />

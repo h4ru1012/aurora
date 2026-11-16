@@ -216,7 +216,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         )}
         <NavItem to="/recent" icon={<Clock />} label="최근 파일" />
         {hasAnywhere(user, 'share') && <NavItem to="/shares" icon={<Link2 />} label="공유 링크" />}
-        {isAdmin && <NavItem to="/trash" icon={<Trash2 />} label="휴지통" />}
+        {(isAdmin || hasAnywhere(user, 'delete')) && <NavItem to="/trash" icon={<Trash2 />} label="휴지통" />}
         {isAdmin && <NavItem to="/admin" icon={<Settings />} label="관리" badge={stats?.pending} />}
       </nav>
       {!!favs?.favorites.length && (

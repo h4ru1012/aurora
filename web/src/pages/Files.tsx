@@ -26,7 +26,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useShell } from '@/components/AppShell';
 import { FileIcon } from '@/components/FileIcon';
@@ -668,7 +668,7 @@ export function FilesPage({ box }: { box?: boolean }) {
   const sub = (params['*'] ?? '').split('/').filter(Boolean).join('/');
   // /container alone: a member's own one; for an admin, the list of everyone's.
   const rel = box ? (sub ? `${BOX}/${sub}` : isAdmin ? BOX : user.container ?? BOX) : sub;
-  const stray = !box && inBox(sub); // an old /files/컨테이너/… address
+  const stray = !box && inBox(sub); // 컨테이너 lives at /container/…, never under 스토리지
   const { data, isLoading, error } = useQuery({
     queryKey: ['list', rel],
     queryFn: () => api.get<{ entries: Entry[]; perms: string[] }>(`/api/fs/list?path=${encodeURIComponent(rel)}`),
@@ -679,7 +679,12 @@ export function FilesPage({ box }: { box?: boolean }) {
   const ownTop = rel === user.container;
   const title = boxList || (ownTop && !isAdmin) ? BOX : rel ? rel.split('/').pop() : '스토리지';
   usePageTitle(title);
-  if (stray) return <Navigate to={hrefOf(sub)} replace />;
+  if (stray)
+    return (
+      <div className="glass rounded-2xl">
+        <EmptyState icon={<FolderOpen />} title="파일이나 폴더를 찾을 수 없어요." />
+      </div>
+    );
   const note = (text: string) => <p className="text-[13px] text-muted-foreground">{text}</p>;
   return (
     <FileBrowser

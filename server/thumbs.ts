@@ -72,6 +72,44 @@ async function videoFrame(abs: string): Promise<Buffer> {
   throw new Error('no frame');
 }
 
+/**
+ * Thumbnails are kept by a fingerprint of the file, so ones for deleted or changed files are never asked for again.
+ * Removes those not looked at in `days` days; failed attempts are retried after a week.
+ */
+export function pruneThumbs(days = 90): number {
+  const cutoff = Date.now() - days * 86_400_000;
+  const failCutoff = Date.now() - 7 * 86_400_000;
+  let n = 0;
+  let dirs: string[];
+  try {
+    dirs = fs.readdirSync(THUMB_DIR);
+  } catch {
+    return 0;
+  }
+  for (const d of dirs) {
+    const dir = path.join(THUMB_DIR, d);
+    let names: string[];
+    try {
+      names = fs.readdirSync(dir);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      const p = path.join(dir, name);
+      try {
+        const m = fs.statSync(p).mtimeMs;
+        if (m < (name.endsWith('.webp') ? cutoff : failCutoff)) {
+          fs.rmSync(p, { force: true });
+          if (name.endsWith('.webp')) n++;
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }
+  return n;
+}
+
 /** Path of a cached WebP thumbnail, generating it when needed; null if this file can't have one. */
 export function thumbnail(abs: string, size: number): Promise<string | null> {
   const st = fs.statSync(abs);
@@ -79,7 +117,19 @@ export function thumbnail(abs: string, size: number): Promise<string | null> {
   if (kind !== 'image' && kind !== 'video') return Promise.resolve(null);
   const key = sha256(`${abs}|${st.size}|${st.mtimeMs}|${size}`);
   const out = path.join(THUMB_DIR, key.slice(0, 2), `${key}.webp`);
-  if (fs.existsSync(out)) return Promise.resolve(out);
+  const seen = fs.statSync(out, { throwIfNoEntry: false });
+  if (seen) {
+    // Mark it as used (at most once a day), so the clean-up below keeps it.
+    if (Date.now() - seen.mtimeMs > 86_400_000) {
+      try {
+        const now = new Date();
+        fs.utimesSync(out, now, now);
+      } catch {
+        // ignore
+      }
+    }
+    return Promise.resolve(out);
+  }
   const failed = `${out}.fail`;
   if (fs.existsSync(failed)) return Promise.resolve(null);
   const existing = inflight.get(out);

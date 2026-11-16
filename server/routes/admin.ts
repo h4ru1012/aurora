@@ -14,6 +14,9 @@ import { CONTAINER_DIR } from '../containers.ts';
 import { retireAccountFiles } from './fs.ts';
 
 const ROLES: Role[] = ['admin', 'user'];
+
+/** A value that can't be used; the whole change is undone. */
+class Refused extends Error {}
 const STATUSES: UserStatus[] = ['pending', 'active', 'disabled'];
 
 /**
@@ -101,82 +104,91 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       const who = `${target.name} (@${target.username})`;
       const log = (action: string, detail: string) => audit(req, action, { detail: `${who} · ${detail}` });
 
-      if (role !== undefined) {
-        if (!ROLES.includes(role as Role)) return fail(reply, 400, '권한이 올바르지 않아요.');
-        if (isSelf && role !== 'admin') return fail(reply, 400, '내 관리자 권한은 내려놓을 수 없어요.');
-        db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role as string, target.id);
-        if (role !== target.role) log('member-role', role === 'admin' ? '관리자로' : '회원으로');
-      }
-      if (status !== undefined) {
-        if (!STATUSES.includes(status as UserStatus)) return fail(reply, 400, '상태가 올바르지 않아요.');
-        if (isSelf && status !== 'active') return fail(reply, 400, '내 계정은 정지할 수 없어요.');
-        if (status === 'active' && target.status === 'pending' && emailRequired() && !target.email_verified_at) {
-          return fail(reply, 400, '이 사람은 아직 메일 인증을 안 했어요. 인증하면 승인할 수 있어요.');
+      // All of it or none of it: a wrong value further down must not leave the earlier ones changed.
+      db.exec('BEGIN');
+      try {
+        if (role !== undefined) {
+          if (!ROLES.includes(role as Role)) throw new Refused('권한이 올바르지 않아요.');
+          if (isSelf && role !== 'admin') throw new Refused('내 관리자 권한은 내려놓을 수 없어요.');
+          db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role as string, target.id);
+          if (role !== target.role) log('member-role', role === 'admin' ? '관리자로' : '회원으로');
         }
-        db.prepare('UPDATE users SET status = ? WHERE id = ?').run(status as string, target.id);
-        if (status !== 'active') destroyUserSessions(target.id);
-        if (status !== target.status)
-          log(target.status === 'pending' && status === 'active' ? 'member-approve' : 'member-status', status === 'active' ? (target.status === 'pending' ? '승인' : '정지 풀기') : '정지');
-      }
-      if (name !== undefined) {
-        const n = typeof name === 'string' ? name.trim().slice(0, 40) : '';
-        if (!n) return fail(reply, 400, '이름을 입력해 주세요.');
-        db.prepare('UPDATE users SET name = ? WHERE id = ?').run(n, target.id);
-        if (n !== target.name) log('member-edit', `이름 → ${n}`);
-      }
-      // Limits in GB; null / 0 = no limit.
-      const gb = (v: unknown) => (v === null || v === 0 || v === '' ? null : typeof v === 'number' && v > 0 && v <= 1_000_000 ? Math.round(v * 1024 ** 3) : undefined);
-      if (downloadDailyGB !== undefined) {
-        const b = gb(downloadDailyGB);
-        if (b === undefined) return fail(reply, 400, '하루 다운로드 제한은 GB 숫자로 적어 주세요.');
-        db.prepare('UPDATE users SET download_daily = ? WHERE id = ?').run(b, target.id);
-        log('member-limits', `하루 다운로드 ${b ? `${downloadDailyGB} GB` : '제한 없음'}`);
-      }
-      // 컨테이너 size: null = default (16GB), 0 = no limit, else GB.
-      if (containerQuotaGB !== undefined) {
-        const v = containerQuotaGB;
-        const b = v === null || v === '' ? null : v === 0 ? 0 : typeof v === 'number' && v > 0 && v <= 1_000_000 ? Math.round(v * 1024 ** 3) : undefined;
-        if (b === undefined) return fail(reply, 400, '컨테이너 용량은 GB 숫자로 적어 주세요.');
-        db.prepare('UPDATE users SET container_quota = ? WHERE id = ?').run(b, target.id);
-        log('member-limits', `컨테이너 용량 ${b === null ? '기본값(16 GB)' : b === 0 ? '제한 없음' : `${v} GB`}`);
-      }
-      if (uploadQuotaGB !== undefined) {
-        const b = gb(uploadQuotaGB);
-        if (b === undefined) return fail(reply, 400, '업로드 할당량은 GB 숫자로 적어 주세요.');
-        db.prepare('UPDATE users SET upload_quota = ? WHERE id = ?').run(b, target.id);
-        log('member-limits', `업로드 할당량 ${b ? `${uploadQuotaGB} GB` : '제한 없음'}`);
-      }
-      // Speeds: null = site default, 0 = no limit, else MB/s.
-      const speed = (v: unknown) => (v === null ? null : v === 0 ? 0 : typeof v === 'number' && v > 0 && v <= 100_000 ? Math.round(v * 1024 * 1024) : undefined);
-      for (const [val, col, label] of [
-        [speedDownMBps, 'speed_down', '다운로드 속도'],
-        [speedUpMBps, 'speed_up', '업로드 속도'],
-      ] as const) {
-        if (val === undefined) continue;
-        const b = speed(val);
-        if (b === undefined) return fail(reply, 400, '속도는 MB/s 숫자로 적어 주세요.');
-        db.prepare(`UPDATE users SET ${col} = ? WHERE id = ?`).run(b, target.id);
-        log('member-limits', `${label} ${b === null ? '기본값' : b === 0 ? '제한 없음' : `${val} MB/s`}`);
-      }
-      if (groupIds !== undefined) {
-        const ids = Array.isArray(groupIds) ? groupIds.filter((x): x is number => Number.isInteger(x)) : [];
-        groups.setUserGroups(target.id, ids);
-        log('member-groups', groups.of(target.id).map((g) => g.name).join(', ') || '없음');
-      }
-      if (folders !== undefined) {
-        const list = cleanGrants(folders);
-        users.setFolders(target.id, list);
-        log('member-folders', list.length ? list.map((g) => `${g.path}(${g.perms.join('·')}${g.ownOnly ? '·본인것만' : ''})`).join(', ') : '없음');
-      }
-      if (password !== undefined) {
-        if (!validPassword(password)) return fail(reply, 400, '비밀번호는 8자 이상이어야 해요.');
-        db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), target.id);
-        if (!isSelf) destroyUserSessions(target.id);
-        log('member-password', '비밀번호 새로 정함');
-      }
-      if (req.body?.top === true) {
-        setTopAdmin(target.id);
-        audit(req, 'member-role', { detail: `${who} · 최고관리자로 (넘겨줌)` });
+        if (status !== undefined) {
+          if (!STATUSES.includes(status as UserStatus)) throw new Refused('상태가 올바르지 않아요.');
+          if (isSelf && status !== 'active') throw new Refused('내 계정은 정지할 수 없어요.');
+          if (status === 'active' && target.status === 'pending' && emailRequired() && !target.email_verified_at) {
+            throw new Refused('이 사람은 아직 메일 인증을 안 했어요. 인증하면 승인할 수 있어요.');
+          }
+          db.prepare('UPDATE users SET status = ? WHERE id = ?').run(status as string, target.id);
+          if (status !== 'active') destroyUserSessions(target.id);
+          if (status !== target.status)
+            log(target.status === 'pending' && status === 'active' ? 'member-approve' : 'member-status', status === 'active' ? (target.status === 'pending' ? '승인' : '정지 풀기') : '정지');
+        }
+        if (name !== undefined) {
+          const n = typeof name === 'string' ? name.trim().slice(0, 40) : '';
+          if (!n) throw new Refused('이름을 입력해 주세요.');
+          db.prepare('UPDATE users SET name = ? WHERE id = ?').run(n, target.id);
+          if (n !== target.name) log('member-edit', `이름 → ${n}`);
+        }
+        // Limits in GB; null / 0 = no limit.
+        const gb = (v: unknown) => (v === null || v === 0 || v === '' ? null : typeof v === 'number' && v > 0 && v <= 1_000_000 ? Math.round(v * 1024 ** 3) : undefined);
+        if (downloadDailyGB !== undefined) {
+          const b = gb(downloadDailyGB);
+          if (b === undefined) throw new Refused('하루 다운로드 제한은 GB 숫자로 적어 주세요.');
+          db.prepare('UPDATE users SET download_daily = ? WHERE id = ?').run(b, target.id);
+          log('member-limits', `하루 다운로드 ${b ? `${downloadDailyGB} GB` : '제한 없음'}`);
+        }
+        // 컨테이너 size: null = default (16GB), 0 = no limit, else GB.
+        if (containerQuotaGB !== undefined) {
+          const v = containerQuotaGB;
+          const b = v === null || v === '' ? null : v === 0 ? 0 : typeof v === 'number' && v > 0 && v <= 1_000_000 ? Math.round(v * 1024 ** 3) : undefined;
+          if (b === undefined) throw new Refused('컨테이너 용량은 GB 숫자로 적어 주세요.');
+          db.prepare('UPDATE users SET container_quota = ? WHERE id = ?').run(b, target.id);
+          log('member-limits', `컨테이너 용량 ${b === null ? '기본값(16 GB)' : b === 0 ? '제한 없음' : `${v} GB`}`);
+        }
+        if (uploadQuotaGB !== undefined) {
+          const b = gb(uploadQuotaGB);
+          if (b === undefined) throw new Refused('업로드 할당량은 GB 숫자로 적어 주세요.');
+          db.prepare('UPDATE users SET upload_quota = ? WHERE id = ?').run(b, target.id);
+          log('member-limits', `업로드 할당량 ${b ? `${uploadQuotaGB} GB` : '제한 없음'}`);
+        }
+        // Speeds: null = site default, 0 = no limit, else MB/s.
+        const speed = (v: unknown) => (v === null ? null : v === 0 ? 0 : typeof v === 'number' && v > 0 && v <= 100_000 ? Math.round(v * 1024 * 1024) : undefined);
+        for (const [val, col, label] of [
+          [speedDownMBps, 'speed_down', '다운로드 속도'],
+          [speedUpMBps, 'speed_up', '업로드 속도'],
+        ] as const) {
+          if (val === undefined) continue;
+          const b = speed(val);
+          if (b === undefined) throw new Refused('속도는 MB/s 숫자로 적어 주세요.');
+          db.prepare(`UPDATE users SET ${col} = ? WHERE id = ?`).run(b, target.id);
+          log('member-limits', `${label} ${b === null ? '기본값' : b === 0 ? '제한 없음' : `${val} MB/s`}`);
+        }
+        if (groupIds !== undefined) {
+          const ids = Array.isArray(groupIds) ? groupIds.filter((x): x is number => Number.isInteger(x)) : [];
+          groups.setUserGroups(target.id, ids);
+          log('member-groups', groups.of(target.id).map((g) => g.name).join(', ') || '없음');
+        }
+        if (folders !== undefined) {
+          const list = cleanGrants(folders);
+          users.setFolders(target.id, list);
+          log('member-folders', list.length ? list.map((g) => `${g.path}(${g.perms.join('·')}${g.ownOnly ? '·본인것만' : ''})`).join(', ') : '없음');
+        }
+        if (password !== undefined) {
+          if (!validPassword(password)) throw new Refused('비밀번호는 8자 이상이어야 해요.');
+          db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), target.id);
+          if (!isSelf) destroyUserSessions(target.id);
+          log('member-password', '비밀번호 새로 정함');
+        }
+        if (req.body?.top === true) {
+          setTopAdmin(target.id);
+          audit(req, 'member-role', { detail: `${who} · 최고관리자로 (넘겨줌)` });
+        }
+        db.exec('COMMIT');
+      } catch (err) {
+        db.exec('ROLLBACK');
+        if (err instanceof Refused) return fail(reply, 400, err.message);
+        throw err;
       }
       bumpGrants(); // approval or suspension changes whether their 컨테이너 counts
       return { user: publicUser(users.byId(target.id)!) };

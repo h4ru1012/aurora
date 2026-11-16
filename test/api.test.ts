@@ -344,7 +344,26 @@ test('per-folder permissions: look-only folder vs. own-files-only editing', asyn
   assert.equal((await m.req('POST', '/api/shares', { path: 'CDN/내 폴더' })).status, 201);
   assert.equal((await m.req('GET', '/api/shares')).json.shares.length, 1); // only their own links
   assert.equal((await m.req('POST', '/api/fs/delete', { paths: ['CDN/내 폴더'] })).status, 200); // folder with only their files
-  assert.equal((await m.req('GET', '/api/trash')).status, 403); // the trash stays admin-only
+  // Their own trash: only what they deleted, and they can put it back (it is theirs again).
+  assert.equal((await admin.req('POST', '/api/fs/mkdir', { path: 'CDN', name: '관리자것' })).status, 201);
+  assert.equal((await admin.req('POST', '/api/fs/delete', { paths: ['CDN/관리자것'] })).status, 200);
+  const bin = (await m.req('GET', '/api/trash')).json.items;
+  assert.deepEqual(bin.map((t: { originalPath: string }) => t.originalPath), ['CDN/내 폴더']);
+  const theirs = (await admin.req('GET', '/api/trash')).json.items.find((t: { originalPath: string }) => t.originalPath === 'CDN/관리자것');
+  assert.deepEqual((await m.req('POST', '/api/trash/restore', { ids: [theirs.id] })).json.paths, []); // not theirs
+  assert.equal((await m.req('POST', '/api/trash/purge', { all: true })).json.purged, 1); // empties only their own
+  assert.ok((await admin.req('GET', '/api/trash')).json.items.some((t: { id: string }) => t.id === theirs.id));
+  assert.equal((await m.req('POST', '/api/fs/mkdir', { path: 'CDN', name: '또 폴더' })).status, 201);
+  assert.equal((await m.req('POST', '/api/fs/delete', { paths: ['CDN/또 폴더'] })).status, 200);
+  const again = (await m.req('GET', '/api/trash')).json.items[0];
+  assert.equal((await m.req('POST', '/api/trash/restore', { ids: [again.id] })).status, 200);
+  const back = (await m.req('GET', '/api/fs/list?path=CDN')).json.entries.find((e: { name: string }) => e.name === '또 폴더');
+  assert.equal(back.mine, true);
+  // Not where they can't put things any more.
+  assert.equal((await m.req('POST', '/api/fs/delete', { paths: ['CDN/또 폴더'] })).status, 200);
+  await admin.req('PATCH', `/api/admin/users/${id}`, { folders: [{ path: 'CDN', perms: ['list', 'open'] }] });
+  const locked = (await m.req('GET', '/api/trash')).json.items[0];
+  assert.equal((await m.req('POST', '/api/trash/restore', { ids: [locked.id] })).status, 403);
 });
 
 test('groups: combined permissions, hidden sub-folders, personal grant wins, invite joins a group', async () => {
@@ -431,7 +450,27 @@ test('limits: daily download amount, member upload quota, folder size cap; usage
   const cap = await admin.req('POST', '/api/uploads', { dir: 'CDN', name: 'e.bin', size: 50 * 1024 });
   assert.equal(cap.status, 507);
   assert.match(cap.json.error, /'CDN' 폴더는/);
+  // Renaming a folder takes its size cap and the CDN setting along.
+  assert.equal((await admin.req('POST', '/api/fs/rename', { path: 'CDN', name: 'CDN2' })).status, 200);
+  let s = (await admin.req('GET', '/api/admin/settings')).json.settings;
+  assert.equal(s.cdnFolder, 'CDN2');
+  assert.deepEqual(s.folderQuotas, { CDN2: 20 / 1024 / 1024 });
+  assert.equal((await admin.req('POST', '/api/fs/mkdir', { path: '', name: '상자' })).status, 201);
+  assert.equal((await admin.req('POST', '/api/fs/move', { paths: ['CDN2'], to: '상자' })).status, 400); // the CDN folder stays on top
+  assert.equal((await admin.req('POST', '/api/fs/rename', { path: 'CDN2', name: 'CDN' })).status, 200);
+  s = (await admin.req('GET', '/api/admin/settings')).json.settings;
+  assert.equal(s.cdnFolder, 'CDN');
   await admin.req('PATCH', '/api/admin/settings', { folderQuotas: {} });
+  // A member change with one wrong value changes nothing.
+  assert.equal((await admin.req('PATCH', `/api/admin/users/${id}`, { name: '바뀜', downloadDailyGB: 'many' })).status, 400);
+  assert.equal((await admin.req('GET', '/api/admin/users')).json.users.find((u: { id: number }) => u.id === id).name, '제한');
+  // 최근 파일 is kept for a minute, but a new file shows at once.
+  const before = (await admin.req('GET', '/api/fs/recent')).json.entries.length;
+  const fresh = await admin.req('POST', '/api/uploads', { dir: 'CDN', name: 'fresh.txt', size: 2 });
+  await admin.req('PUT', `/api/uploads/${fresh.json.id}?offset=0`, undefined, Buffer.from('hi'));
+  const recent = (await admin.req('GET', '/api/fs/recent')).json.entries;
+  assert.equal(recent[0].name, 'fresh.txt');
+  assert.ok(recent.length >= before);
 
   const mine = (await m.req('GET', '/api/me/activity')).json.activity as { action: string; userId: number }[];
   assert.ok(mine.length && mine.every((r) => r.userId === id));

@@ -59,5 +59,16 @@ cd /volume1/docker/aurora && sudo docker compose pull && sudo docker compose up 
 - `network_mode: host` 는 꼭 필요해요. 브리지(`ports:`)로 켜면 Synology Docker 가 방문자 주소를 `172.x.0.1` 로 바꿔서 활동 기록 IP 가 다 같아지고, 로그인 실패 제한이 모두에게 걸려요.
 
 - `/volume2/ftp` 안에 `.aurora` 폴더가 생겨요 (휴지통, 올리는 중인 파일). 화면에는 안 보여요.
-- 웹에서 올린 파일은 컨테이너(root) 소유로 만들어져요. DSM 공유 폴더 권한(ACL)은 상속되니 보통은 문제없어요.
+- 기본은 root 로 돌아요. `.env` 에 `PUID`·`PGID` 를 적으면 그 NAS 사용자로 돌아요(더 안전해요). 아래 "root 대신 NAS 사용자로 돌리기" 참고.
+
+## root 대신 NAS 사용자로 돌리기
+
+1. NAS 에서 쓸 사용자 번호를 확인해요: `id haru` → `uid=1026(haru) gid=100(users)` 처럼 나와요.
+2. 그 사용자가 `/volume2/ftp` 공유 폴더에 읽기/쓰기 권한이 있는지 DSM → 공유 폴더 → 권한에서 확인해요.
+3. 예전에 root 로 올라간 파일은 그 사용자가 못 고칠 수 있어요. 한 번만 주인을 바꿔 줘요:
+   `sudo find /volume2/ftp -user root -exec chown 1026:100 {} +`
+4. `/volume1/docker/aurora/.env` 에 `PUID=1026` 과 `PGID=100` 두 줄을 넣고 Container Manager 에서 다시 빌드해요.
+   (데이터베이스·썸네일·휴지통 폴더의 주인은 켜질 때 자동으로 바뀌어요.)
+
+되돌리려면 두 줄을 지우고 다시 빌드하면 돼요.
 - 데이터베이스·썸네일은 `/volume1/docker/aurora/db` 에 있어요. 백업은 이 폴더만 챙기면 돼요.
