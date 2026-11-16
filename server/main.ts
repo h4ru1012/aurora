@@ -7,6 +7,7 @@ import { purgeExpiredSessions } from './auth.ts';
 import { config } from './config.ts';
 import { db } from './db.ts';
 import { purgeOldTrash } from './ops.ts';
+import { pruneThumbs } from './thumbs.ts';
 import { adminRoutes } from './routes/admin.ts';
 import { authRoutes } from './routes/auth.ts';
 import { cdnRoutes } from './routes/cdn.ts';
@@ -127,8 +128,16 @@ export async function buildApp() {
   return app;
 }
 
+let lastThumbPrune = 0;
+
 function housekeeping(log: { info: (m: string) => void; warn: (m: string) => void }) {
   try {
+    // Once a day: thumbnails nobody has looked at in 90 days.
+    if (Date.now() - lastThumbPrune > 86_400_000) {
+      lastThumbPrune = Date.now();
+      const thumbs = pruneThumbs();
+      if (thumbs) log.info(`[aurora] 정리: 안 쓰는 썸네일 ${thumbs}개`);
+    }
     purgeExpiredSessions();
     purgeOldFailures();
     purgeOldCodes();

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { currentUser, requireAdmin, requireUser, users } from '../auth.ts';
+import { currentUser, requireUser, users } from '../auth.ts';
 import { config } from '../config.ts';
 import { db, type User } from '../db.ts';
 import {
@@ -34,7 +34,9 @@ import { mediaInfo, thumbnail, THUMB_SIZES } from '../thumbs.ts';
 import { contentDisposition, fail, fsErrorMessage, randomId } from '../util.ts';
 import { cdnLink } from './cdn.ts';
 import { audit, auditBrowse } from '../audit.ts';
-import { assertContainerRoom, assertDownloadAllowed, forgetFolderSizes } from '../limits.ts';
+import { assertContainerRoom, assertDownloadAllowed, assertUploadAllowed, filesChanged, filesVersionNow, forgetFolderSizes } from '../limits.ts';
+import { effectiveGrants } from '../groups.ts';
+import { getSettings, updateSettings } from '../settings.ts';
 import { CONTAINER_DIR, containerNameOf, ensureContainer, retireContainer } from '../containers.ts';
 import { bumpGrants } from '../groups.ts';
 import { limitViewing, memberThrottle, through } from '../throttle.ts';
@@ -141,8 +143,25 @@ export function invalidateUsage(): void {
   if (usageCache) usageCache.at = 0;
 }
 
-/** Most recently changed files the user can see (bounded walk). */
+/**
+ * 최근 파일 walks up to 20,000 entries, so the answer is kept per person for a minute.
+ * It is thrown away as soon as files change or that person's permissions change.
+ */
+const recentCache = new Map<number, { key: string; at: number; list: Entry[] }>();
+const RECENT_TTL = 60_000;
+
 function recentFiles(user: User, limit: number): Entry[] {
+  const key = `${filesVersionNow()}|${user.role}|${JSON.stringify(user.role === 'admin' ? null : effectiveGrants(user.id))}`;
+  const hit = recentCache.get(user.id);
+  if (hit && hit.key === key && Date.now() - hit.at < RECENT_TTL) return hit.list.slice(0, limit);
+  if (recentCache.size > 500) recentCache.clear();
+  const list = walkRecent(user, 200);
+  recentCache.set(user.id, { key, at: Date.now(), list });
+  return list.slice(0, limit);
+}
+
+/** Most recently changed files the user can see (bounded walk). */
+function walkRecent(user: User, limit: number): Entry[] {
   const roots = allowedRoots(user) ?? [''];
   const found: { rel: string; name: string; mtime: number }[] = [];
   let budget = 20_000;
@@ -367,6 +386,8 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       if (fs.existsSync(to) && nextRel.toLowerCase() !== rel.toLowerCase()) throw new PathError(409, '같은 이름이 이미 있어요.');
       moveFs(from, to);
       rewriteRefs(rel, nextRel);
+      forgetFolderSizes();
+      bumpGrants();
       audit(req, 'rename', { path: nextRel, detail: `원래 이름: ${rel.split('/').pop()}` });
       return { entry: statEntry(nextRel, name) };
     } catch (err) {
@@ -381,6 +402,8 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const dest = cleanRel(req.body?.to);
       for (const r of rels) assertChange(u, r, 'edit');
       assertCan(u, dest, 'edit');
+      const cdn = getSettings().cdnFolder;
+      if (dest && rels.includes(cdn)) throw new PathError(400, 'CDN 폴더는 다른 폴더 안으로 옮길 수 없어요. 이름 바꾸기는 돼요.');
       // Moving things into a 컨테이너 from outside it counts against its size like an upload would.
       const into = containerNameOf(dest);
       if (into) {
@@ -427,8 +450,8 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
 
   // --------------------------------------------------------------- trash
 
-  app.get('/api/trash', { preHandler: requireAdmin }, async () => ({
-    items: listTrash().map((t) => ({
+  app.get('/api/trash', { preHandler: requireUser }, async (req) => ({
+    items: listTrash(user(req).role === 'admin' ? undefined : user(req).id).map((t) => ({
       id: t.id,
       name: t.name,
       originalPath: t.original_path,
@@ -440,10 +463,23 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
     days: config.trashDays,
   }));
 
-  app.post<{ Body: { ids?: unknown } }>('/api/trash/restore', { preHandler: requireAdmin }, async (req, reply) => {
+  app.post<{ Body: { ids?: unknown } }>('/api/trash/restore', { preHandler: requireUser }, async (req, reply) => {
     try {
+      const u = user(req);
       const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((x): x is string => typeof x === 'string') : [];
-      const paths = restoreTrash(ids);
+      const paths: string[] = [];
+      for (const item of trashOf(u, ids)) {
+        const parent = item.original_path.split('/').slice(0, -1).join('/');
+        // A member puts things back only where they may still put things, within their limits.
+        if (u.role !== 'admin') {
+          assertCan(u, parent, 'upload');
+          assertUploadAllowed(u, parent, item.size);
+        } else assertContainerRoom(parent, item.size);
+        for (const p of restoreTrash([item.id])) {
+          paths.push(p);
+          claimTree(p, item.deleted_by); // theirs again (own-files-only editing, upload quota)
+        }
+      }
       forgetFolderSizes();
       for (const p of paths) audit(req, 'restore', { path: p });
       invalidateUsage();
@@ -453,11 +489,14 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.post<{ Body: { ids?: unknown; all?: unknown } }>('/api/trash/purge', { preHandler: requireAdmin }, async (req, reply) => {
+  app.post<{ Body: { ids?: unknown; all?: unknown } }>('/api/trash/purge', { preHandler: requireUser }, async (req, reply) => {
     try {
-      const ids = req.body?.all === true ? 'all' : Array.isArray(req.body?.ids) ? req.body.ids.filter((x): x is string => typeof x === 'string') : [];
+      const u = user(req);
+      const asked = req.body?.all === true ? 'all' : Array.isArray(req.body?.ids) ? req.body.ids.filter((x): x is string => typeof x === 'string') : [];
+      // "비우기" for a member empties only what they deleted.
+      const ids = asked === 'all' && u.role === 'admin' ? 'all' : trashOf(u, asked === 'all' ? listTrash(u.id).map((t) => t.id) : asked).map((t) => t.id);
       const purged = purgeTrash(ids);
-      audit(req, 'purge', { detail: ids === 'all' ? `휴지통 비우기 · ${purged}개` : `${purged}개 완전히 삭제` });
+      audit(req, 'purge', { detail: asked === 'all' ? `휴지통 비우기 · ${purged}개` : `${purged}개 완전히 삭제` });
       return { purged };
     } catch (err) {
       return handleFsError(reply, err);
@@ -499,11 +538,46 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
 /** Keeps member permissions, favorites and share links pointing at a renamed/moved item. */
 export function rewriteRefs(from: string, to: string): void {
   const like = `${from.replace(/[\\%_]/g, '\\$&')}/%`;
-  for (const table of ['user_folders', 'favorites', 'shares', 'file_owners']) {
+  for (const table of ['user_folders', 'group_folders', 'favorites', 'shares', 'file_owners']) {
     db.prepare(`UPDATE OR IGNORE ${table} SET path = ? || substr(path, ?) WHERE path = ? OR path LIKE ? ESCAPE '\\'`).run(
       to, from.length + 1, from, like,
     );
   }
+  // Things deleted from inside it go back to where it is now.
+  db.prepare("UPDATE trash SET original_path = ? || substr(original_path, ?) WHERE original_path LIKE ? ESCAPE '\\'").run(to, from.length + 1, like);
+  // Folder size caps and the CDN folder are kept by name in the settings.
+  const s = getSettings();
+  const moved = (p: string) => (p === from ? to : p.startsWith(from + '/') ? to + p.slice(from.length) : p);
+  const quotas = Object.fromEntries(Object.entries(s.folderQuotas).map(([p, gb]) => [moved(p), gb]));
+  const patch: Record<string, unknown> = {};
+  if (JSON.stringify(quotas) !== JSON.stringify(s.folderQuotas)) patch.folderQuotas = quotas;
+  if (s.cdnFolder === from && !to.includes('/')) patch.cdnFolder = to;
+  if (Object.keys(patch).length) updateSettings(patch);
+}
+
+/** Trash items this person may act on: their own; an admin, any. */
+function trashOf(u: User, ids: string[]) {
+  const mine = new Map(listTrash(u.role === 'admin' ? undefined : u.id).map((t) => [t.id, t]));
+  return ids.map((id) => mine.get(id)).filter((t): t is NonNullable<typeof t> => !!t);
+}
+
+/** Marks a restored file or folder (and what is inside) as belonging to who deleted it. */
+function claimTree(rel: string, userId: number | null): void {
+  if (!userId) return;
+  let budget = 5000;
+  const walk = (r: string) => {
+    if (budget-- <= 0) return;
+    let st: fs.Stats;
+    try {
+      st = fs.statSync(absPath(r));
+    } catch {
+      return;
+    }
+    setOwner(r, userId, st.isDirectory() ? 0 : st.size);
+    if (st.isDirectory()) for (const name of fs.readdirSync(absPath(r))) walk(`${r}/${name}`);
+  };
+  walk(rel);
+  filesChanged();
 }
 
 /** SQL for "this path or anything under it". */

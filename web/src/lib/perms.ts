@@ -8,7 +8,7 @@ export const PERM_INFO: { perm: Perm; label: string; short: string; hint: string
   { perm: 'zip', label: '한꺼번에 받기', short: 'zip', hint: '여러 개나 폴더를 통째로 zip 으로 받아요.' },
   { perm: 'upload', label: '올리기', short: '올리기', hint: '파일과 폴더를 올려요.' },
   { perm: 'edit', label: '수정', short: '수정', hint: '새 폴더, 이름 바꾸기, 옮기기.' },
-  { perm: 'delete', label: '삭제', short: '삭제', hint: '휴지통으로 보내요. (관리자는 되살릴 수 있어요)' },
+  { perm: 'delete', label: '삭제', short: '삭제', hint: '휴지통으로 보내요. 지운 사람이 휴지통에서 되살릴 수 있어요.' },
   { perm: 'share', label: '공유 링크', short: '공유', hint: '로그인 없이 볼 수 있는 링크를 만들어요.' },
 ];
 

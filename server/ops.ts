@@ -60,8 +60,13 @@ export function trashItems(rels: string[], userId: number): number {
   return n;
 }
 
-export function listTrash(): TrashItem[] {
-  return db.prepare('SELECT * FROM trash ORDER BY deleted_at DESC').all() as unknown as TrashItem[];
+/** Everything in the trash, or only what this person deleted. */
+export function listTrash(deletedBy?: number): TrashItem[] {
+  return (
+    deletedBy === undefined
+      ? db.prepare('SELECT * FROM trash ORDER BY deleted_at DESC').all()
+      : db.prepare('SELECT * FROM trash WHERE deleted_by = ? ORDER BY deleted_at DESC').all(deletedBy)
+  ) as unknown as TrashItem[];
 }
 
 /** Back to the original folder (recreated if needed), with a free name. */

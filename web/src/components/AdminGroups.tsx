@@ -134,16 +134,23 @@ export function LimitsDialog({ user, onClose }: { user: User | null; onClose: ()
     setDSpeed(user?.speedDown ? String(+(user.speedDown / MBs).toFixed(2)) : '');
     setUSpeed(user?.speedUp ? String(+(user.speedUp / MBs).toFixed(2)) : '');
   }, [user]);
+  // Admins aren't limited in speed or amount; only their 컨테이너 has a size.
+  const adminOnly = user?.role === 'admin';
   const speedValue = (m: SpeedMode, v: string) => (m === 'default' ? null : m === 'none' ? 0 : Number(v) || null);
   const save = useMutation({
     mutationFn: () =>
-      api.patch(`/api/admin/users/${user!.id}`, {
-        downloadDailyGB: down.trim() ? Number(down) : null,
-        uploadQuotaGB: up.trim() ? Number(up) : null,
-        containerQuotaGB: box.trim() ? Number(box) : null,
-        speedDownMBps: speedValue(dMode, dSpeed),
-        speedUpMBps: speedValue(uMode, uSpeed),
-      }),
+      api.patch(
+        `/api/admin/users/${user!.id}`,
+        adminOnly
+          ? { containerQuotaGB: box.trim() ? Number(box) : null }
+          : {
+              downloadDailyGB: down.trim() ? Number(down) : null,
+              uploadQuotaGB: up.trim() ? Number(up) : null,
+              containerQuotaGB: box.trim() ? Number(box) : null,
+              speedDownMBps: speedValue(dMode, dSpeed),
+              speedUpMBps: speedValue(uMode, uSpeed),
+            },
+      ),
     onSuccess: () => {
       toast.success('제한을 바꿨어요.');
       refresh();
@@ -156,11 +163,11 @@ export function LimitsDialog({ user, onClose }: { user: User | null; onClose: ()
     <Dialog open={!!user} onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{user?.name} 님의 용량·속도 제한</DialogTitle>
-          <DialogDescription>비워 두면 제한이 없어요. 관리자에게는 적용되지 않아요.</DialogDescription>
+          <DialogTitle>{user?.name} 님의 {adminOnly ? '컨테이너 용량' : '용량·속도 제한'}</DialogTitle>
+          <DialogDescription>{adminOnly ? '관리자는 다운로드·업로드·속도 제한을 받지 않아요. 컨테이너 크기만 정할 수 있어요.' : '비워 두면 제한이 없어요. 관리자에게는 적용되지 않아요.'}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
-          <div className="grid gap-2">
+          <div className={cn('grid gap-2', adminOnly && 'hidden')}>
             <Label>하루에 내려받을 수 있는 양</Label>
             <div className="flex items-center gap-2">
               <Input inputMode="decimal" value={down} onChange={num(setDown)} placeholder="제한 없음" className="h-11 w-36" />
@@ -168,7 +175,7 @@ export function LimitsDialog({ user, onClose }: { user: User | null; onClose: ()
             </div>
             <p className="text-xs text-muted-foreground">파일 내려받기와 zip 합계예요. 미리보기·재생은 세지 않아요.</p>
           </div>
-          <div className="grid gap-2">
+          <div className={cn('grid gap-2', adminOnly && 'hidden')}>
             <Label>올릴 수 있는 양 (할당량)</Label>
             <div className="flex items-center gap-2">
               <Input inputMode="decimal" value={up} onChange={num(setUp)} placeholder="제한 없음" className="h-11 w-36" />
@@ -179,12 +186,12 @@ export function LimitsDialog({ user, onClose }: { user: User | null; onClose: ()
           <div className="grid gap-2">
             <Label>컨테이너 용량</Label>
             <div className="flex items-center gap-2">
-              <Input inputMode="decimal" value={box} onChange={num(setBox)} placeholder="16 (기본값)" className="h-11 w-36" />
+              <Input inputMode="decimal" value={box} onChange={num(setBox)} placeholder={user?.top ? '제한 없음' : '16 (기본값)'} className="h-11 w-36" />
               <span className="text-sm text-muted-foreground">GB (이 사람만 쓰는 폴더의 크기)</span>
             </div>
-            <p className="text-xs text-muted-foreground">비워 두면 16GB 예요. 0 을 적으면 제한이 없어요. 관리자의 컨테이너에도 적용돼요.</p>
+            <p className="text-xs text-muted-foreground">{user?.top ? '최고관리자는 비워 두면 제한이 없어요. 숫자를 적으면 그만큼으로 제한돼요.' : '비워 두면 16GB 예요. 0 을 적으면 제한이 없어요.'}</p>
           </div>
-          <div className="grid gap-4 border-t border-border pt-4">
+          <div className={cn('grid gap-4 border-t border-border pt-4', adminOnly && 'hidden')}>
             <SpeedRow label="다운로드 속도" mode={dMode} value={dSpeed} onMode={setDMode} onValue={setDSpeed} />
             <SpeedRow label="업로드 속도" mode={uMode} value={uSpeed} onMode={setUMode} onValue={setUSpeed} />
             <p className="text-xs text-muted-foreground">'기본값 따르기'는 관리 → 설정 → 속도 제한을 따라요.</p>
