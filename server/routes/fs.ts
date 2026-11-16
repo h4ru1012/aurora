@@ -34,7 +34,7 @@ import { mediaInfo, thumbnail, THUMB_SIZES } from '../thumbs.ts';
 import { contentDisposition, fail, fsErrorMessage, randomId } from '../util.ts';
 import { cdnLink } from './cdn.ts';
 import { audit, auditBrowse } from '../audit.ts';
-import { assertContainerRoom, assertDownloadAllowed, assertUploadAllowed, filesChanged, filesVersionNow, forgetFolderSizes } from '../limits.ts';
+import { assertContainerRoom, assertDownloadAllowed, assertFolderRoom, assertUploadAllowed, folderQuotaFor, filesChanged, filesVersionNow, forgetFolderSizes } from '../limits.ts';
 import { effectiveGrants } from '../groups.ts';
 import { getSettings, updateSettings } from '../settings.ts';
 import { CONTAINER_DIR, containerNameOf, ensureContainer, retireContainer } from '../containers.ts';
@@ -403,16 +403,22 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const dest = cleanRel(req.body?.to);
       for (const r of rels) assertChange(u, r, 'edit');
       assertCan(u, dest, 'edit');
+      const sizeOf = (list: string[]) =>
+        list.reduce((n, r) => {
+          const st = fs.statSync(absPath(r));
+          return n + (st.isDirectory() ? dirSize(absPath(r)) : st.size);
+        }, 0);
       // Moving things into a 컨테이너 from outside it counts against its size like an upload would.
       const into = containerNameOf(dest);
       if (into) {
-        const bytes = rels
-          .filter((r) => containerNameOf(r) !== into)
-          .reduce((n, r) => {
-            const st = fs.statSync(absPath(r));
-            return n + (st.isDirectory() ? dirSize(absPath(r)) : st.size);
-          }, 0);
+        const bytes = sizeOf(rels.filter((r) => containerNameOf(r) !== into));
         if (bytes) assertContainerRoom(dest, bytes);
+      }
+      // The same for a folder with a size cap, for members. (Admins may go over it while tidying up.)
+      const cap = u.role === 'admin' ? null : folderQuotaFor(dest);
+      if (cap) {
+        const bytes = sizeOf(rels.filter((r) => !(r === cap.path || r.startsWith(cap.path + '/'))));
+        if (bytes) assertFolderRoom(dest, bytes);
       }
       const moved = moveInto(rels, dest);
       forgetFolderSizes();

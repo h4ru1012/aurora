@@ -649,7 +649,7 @@ function MemberMenu({
               onSelect={() =>
                 onConfirm({
                   title: `${u.name} 님 계정을 지울까요?`,
-                  description: '계정과 설정이 지워져요. 올린 파일은 그대로 남아요.',
+                  description: '계정과 설정, 이 사람이 만든 공유 링크가 지워져요. 올린 파일은 그대로 남아요. 이 아이디로는 다시 가입할 수 없어요.',
                   label: '계정 지우기',
                   run: () => api.del(`/api/admin/users/${u.id}`).then(refresh),
                 })

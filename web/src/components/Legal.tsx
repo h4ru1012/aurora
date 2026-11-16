@@ -174,7 +174,7 @@ export function WithdrawDialog({ open, onOpenChange }: { open: boolean; onOpenCh
         <DialogHeader>
           <DialogTitle>정말 탈퇴할까요?</DialogTitle>
           <DialogDescription>
-            계정과 설정, 그룹, 로그인된 기기가 바로 지워지고 되돌릴 수 없어요. 내가 올린 파일은 NAS 에 그대로 남아요. 확인을 위해 비밀번호를 넣어 주세요.
+            계정과 설정, 그룹, 로그인된 기기, 내가 만든 공유 링크가 바로 지워지고 되돌릴 수 없어요. 이 아이디로는 다시 가입할 수 없어요. 내가 올린 파일은 NAS 에 그대로 남으니, 지우고 싶은 파일은 먼저 지워 주세요. 확인을 위해 비밀번호를 넣어 주세요.
           </DialogDescription>
         </DialogHeader>
         <Input type="password" placeholder="비밀번호" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} className="h-11" />

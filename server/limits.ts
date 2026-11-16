@@ -179,12 +179,16 @@ export function assertUploadAllowed(user: User, dirRel: string, bytes: number): 
     }
   }
   assertContainerRoom(dirRel, bytes);
+  assertFolderRoom(dirRel, bytes);
+}
+
+/** Throws (507) if putting this much into this folder would go over its folder size cap (관리 → 설정). */
+export function assertFolderRoom(dirRel: string, bytes: number): void {
   const q = folderQuotaFor(dirRel);
-  if (q) {
-    const used = folderSize(q.path);
-    if (used + bytes > q.bytes) {
-      throw new PathError(507, `'${q.path}' 폴더는 ${fmtSize(q.bytes)}까지만 쓸 수 있어요. 남은 양: ${fmtSize(Math.max(0, q.bytes - used))}`);
-    }
+  if (!q) return;
+  const used = folderSize(q.path);
+  if (used + bytes > q.bytes) {
+    throw new PathError(507, `'${q.path}' 폴더는 ${fmtSize(q.bytes)}까지만 쓸 수 있어요. 남은 양: ${fmtSize(Math.max(0, q.bytes - used))}`);
   }
 }
 

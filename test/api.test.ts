@@ -460,6 +460,19 @@ test('limits: daily download amount, member upload quota, folder size cap; usage
   assert.equal((await admin.req('POST', '/api/fs/move', { paths: ['CDN'], to: '상자2' })).status, 403);
   assert.equal((await admin.req('POST', '/api/fs/delete', { paths: ['CDN'] })).status, 403);
   assert.equal((await admin.req('GET', '/api/fs/list?path=')).json.entries.find((e: { name: string }) => e.name === 'CDN').locked, true);
+  // Moving into a capped folder is checked like an upload for members; admins may go over.
+  await admin.req('PATCH', `/api/admin/users/${id}`, {
+    folders: [
+      { path: 'CDN', perms: ['list', 'open', 'download', 'zip', 'upload', 'edit'] },
+      { path: '상자2', perms: ['list', 'open', 'upload', 'edit'] },
+    ],
+  });
+  await admin.req('PATCH', '/api/admin/settings', { folderQuotas: { 상자2: 4 / 1024 / 1024 } }); // 4 KB
+  const tooBig = await m.req('POST', '/api/fs/move', { paths: ['CDN/big.bin'], to: '상자2' }); // 8 KB
+  assert.equal(tooBig.status, 507);
+  assert.match(tooBig.json.error, /'상자2' 폴더는/);
+  assert.equal((await admin.req('POST', '/api/fs/move', { paths: ['CDN/big.bin'], to: '상자2' })).status, 200);
+  assert.equal((await admin.req('POST', '/api/fs/move', { paths: ['상자2/big.bin'], to: 'CDN' })).status, 200);
   await admin.req('PATCH', '/api/admin/settings', { folderQuotas: {} });
   // A member change with one wrong value changes nothing.
   assert.equal((await admin.req('PATCH', `/api/admin/users/${id}`, { name: '바뀜', downloadDailyGB: 'many' })).status, 400);
@@ -744,7 +757,7 @@ test('컨테이너: own folder with a size cap, private to its member, kept when
     });
   const no = await again('boxa', '192.0.2.91');
   assert.equal(no.status, 403);
-  assert.match(((await no.json()) as { error: string }).error, /다시 가입할 수 없어요/);
+  assert.match(((await no.json()) as { error: string }).error, /아이디는 다시 쓸 수 없어요/);
   assert.equal((await again('terms1', '192.0.2.92')).status, 403); // withdrew earlier
   assert.ok((await again('reuse1', '192.0.2.93')).status < 300); // was only rejected
 
