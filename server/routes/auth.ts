@@ -7,6 +7,8 @@ import {
   destroySession,
   destroyUserSessions,
   hashPassword,
+  isGone,
+  markGone,
   publicUser,
   requireUser,
   users,
@@ -177,6 +179,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     audit(req, 'withdraw', { detail: `${u.name} (@${u.username})` });
     db.prepare('UPDATE invite_uses SET outcome = ? WHERE user_id = ?').run('deleted', u.id);
     db.prepare('DELETE FROM users WHERE id = ?').run(u.id); // sessions, folders, groups cascade
+    markGone(u, 'withdraw');
     retireAccountFiles(u.username);
     destroySession(req, reply);
     return { ok: true };
@@ -215,6 +218,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       }
       if (!invite && !getSettings().signupOpen) return fail(reply, 403, '지금은 초대 코드가 있어야 가입할 수 있어요.');
       if (users.byUsername(username)) return fail(reply, 409, '이미 쓰고 있는 아이디예요.');
+      if (isGone(username, email)) return fail(reply, 403, '탈퇴했거나 삭제된 계정은 다시 가입할 수 없어요.');
 
       db.exec('BEGIN');
       let id: number;

@@ -1,10 +1,10 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Check, ChevronRight, Copy, CornerLeftUp, FolderInput, Link2, Lock } from 'lucide-react';
+import { Box, Check, ChevronDown, ChevronRight, Copy, CornerLeftUp, FolderInput, HardDrive, Link2, Lock } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { api, ApiError, type Entry, type Share } from '@/lib/api';
 import { useMe, useUser } from '@/lib/query';
-import { cn, formatDate } from '@/lib/utils';
+import { BOX, cn, formatDate, inBox, whereLabel } from '@/lib/utils';
 import { FileIcon } from './FileIcon';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog';
@@ -154,7 +154,7 @@ export function ConfirmDialog({
   );
 }
 
-/** Folder picker for "이동". */
+/** Where to move things: 스토리지 and 컨테이너 are two separate places, each opened and closed on its own. */
 export function MoveDialog({
   open,
   onOpenChange,
@@ -168,20 +168,23 @@ export function MoveDialog({
   start: string;
   onMoved: () => void;
 }) {
+  const user = useUser();
+  const isAdmin = user.role === 'admin';
+  // Where 컨테이너 starts: a member's own one; an admin picks whose.
+  const boxRoot = user.container ? (isAdmin ? BOX : user.container) : null;
+  const [place, setPlace] = useState<'storage' | 'box' | null>('storage');
   const [dir, setDir] = useState(start);
   useEffect(() => {
-    if (open) setDir(start);
+    if (!open) return;
+    setDir(start);
+    setPlace(inBox(start) && boxRoot ? 'box' : 'storage');
   }, [open, start]);
+  const root = place === 'box' ? boxRoot! : '';
   const { data, isLoading } = useQuery({
     queryKey: ['list', dir],
     queryFn: () => api.get<{ entries: Entry[] }>(`/api/fs/list?path=${encodeURIComponent(dir)}`),
-    enabled: open,
+    enabled: open && place !== null,
   });
-  const user = useUser();
-  const isAdmin = user.role === 'admin';
-  // 컨테이너 isn't in the 스토리지 list, so it gets its own row at the top: a member's own one, all of them for an admin.
-  const boxRoot = user.container ? (isAdmin ? '컨테이너' : user.container) : null;
-  const inOwnBox = !isAdmin && !!user.container && (dir === user.container || dir.startsWith(user.container + '/'));
   const folders = (data?.entries ?? []).filter((e) => e.kind === 'folder' && !paths.includes(e.path)).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   const move = useMutation({
     mutationFn: () => api.post('/api/fs/move', { paths, to: dir }),
@@ -192,17 +195,69 @@ export function MoveDialog({
     },
     onError: (err) => toast.error(errorMessage(err)),
   });
-  // A member's trail inside their 컨테이너 starts at "컨테이너" (the folder above it isn't theirs to open).
-  const crumbs: { label: string; path: string }[] = [];
-  if (inOwnBox) {
-    crumbs.push({ label: '컨테이너', path: user.container! });
-    const rest = dir.slice(user.container!.length + 1);
-    rest.split('/').filter(Boolean).forEach((c, i, all) => crumbs.push({ label: c, path: `${user.container}/${all.slice(0, i + 1).join('/')}` }));
-  } else {
-    dir.split('/').filter(Boolean).forEach((c, i, all) => crumbs.push({ label: c, path: all.slice(0, i + 1).join('/') }));
-  }
-  const parent = inOwnBox && dir === user.container ? '' : dir.split('/').slice(0, -1).join('/');
-  const blocked = paths.some((p) => dir === p || dir.startsWith(p + '/'));
+  // Opening one closes the other and starts at its top.
+  const toggle = (p: 'storage' | 'box') => {
+    if (place === p) return setPlace(null);
+    setPlace(p);
+    setDir(p === 'box' ? boxRoot! : '');
+  };
+  const rest = dir === root ? [] : dir.slice(root ? root.length + 1 : 0).split('/');
+  const at = (i: number) => [root, ...rest.slice(0, i + 1)].filter(Boolean).join('/');
+  const blocked = place === null || paths.some((p) => dir === p || dir.startsWith(p + '/'));
+  const section = (p: 'storage' | 'box', label: string, icon: ReactNode, hint: string) => (
+    <div className={cn('overflow-hidden rounded-xl border border-border', place === p && 'border-primary/40')}>
+      <button
+        className={cn('flex h-12 w-full items-center gap-3 px-3 text-left text-sm font-semibold hover:bg-hover [&_svg]:size-[18px]', place === p && 'bg-selected')}
+        aria-expanded={place === p}
+        onClick={() => toggle(p)}
+      >
+        <span className="text-link">{icon}</span>
+        <span className="flex-1">
+          {label} <span className="ml-1 text-xs font-normal text-muted-foreground">{hint}</span>
+        </span>
+        <ChevronDown className={cn('text-muted-foreground transition-transform', place !== p && '-rotate-90')} />
+      </button>
+      {place === p && (
+        <div className="border-t border-border bg-white/[0.02]">
+          {rest.length > 0 && (
+            <div className="flex min-w-0 flex-wrap items-center gap-1 px-3 pt-2 text-[13px]">
+              <button className="rounded-md px-1.5 py-0.5 text-text-2 hover:bg-hover" onClick={() => setDir(root)}>
+                {label}
+              </button>
+              {rest.map((c, i) => (
+                <span key={i} className="flex items-center gap-1">
+                  <ChevronRight className="size-3.5 text-muted-foreground" />
+                  <button className="max-w-[160px] truncate rounded-md px-1.5 py-0.5 text-text-2 hover:bg-hover" onClick={() => setDir(at(i))}>
+                    {c}
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          <div className="h-[220px] overflow-y-auto p-1.5">
+            {rest.length > 0 && (
+              <button className="flex h-11 w-full items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground hover:bg-hover" onClick={() => setDir(rest.length > 1 ? at(rest.length - 2) : root)}>
+                <CornerLeftUp className="size-4" /> 위로
+              </button>
+            )}
+            {isLoading && (
+              <div className="grid h-40 place-items-center">
+                <Spinner />
+              </div>
+            )}
+            {folders.map((f) => (
+              <button key={f.path} className="flex h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm hover:bg-hover" onClick={() => setDir(f.path)}>
+                <FileIcon kind="folder" name={f.name} size="sm" />
+                <span className="flex-1 truncate">{f.name}</span>
+                <ChevronRight className="size-4 text-muted-foreground" />
+              </button>
+            ))}
+            {!isLoading && !folders.length && <div className="grid h-32 place-items-center text-sm text-muted-foreground">{rest.length ? '안에 폴더가 없어요.' : '폴더가 없어요.'}</div>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[520px]">
@@ -210,46 +265,11 @@ export function MoveDialog({
           <DialogTitle>어디로 옮길까요?</DialogTitle>
           <DialogDescription>{paths.length}개 항목</DialogDescription>
         </DialogHeader>
-        <div className="flex min-w-0 flex-wrap items-center gap-1 text-sm">
-          <button className="rounded-md px-1.5 py-0.5 text-text-2 hover:bg-hover" onClick={() => setDir('')}>
-            스토리지
-          </button>
-          {crumbs.map((c) => (
-            <span key={c.path} className="flex items-center gap-1">
-              <ChevronRight className="size-3.5 text-muted-foreground" />
-              <button className="max-w-[160px] truncate rounded-md px-1.5 py-0.5 text-text-2 hover:bg-hover" onClick={() => setDir(c.path)}>
-                {c.label}
-              </button>
-            </span>
-          ))}
+        <div className="grid gap-2">
+          {section('storage', '스토리지', <HardDrive />, '함께 쓰는 폴더')}
+          {boxRoot && section('box', BOX, <Box />, isAdmin ? '회원마다 하나씩' : '나만 쓰는 공간')}
         </div>
-        <div className="h-[300px] overflow-y-auto rounded-xl border border-border bg-white/[0.02] p-1.5">
-          {dir && (
-            <button className="flex h-11 w-full items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground hover:bg-hover" onClick={() => setDir(parent)}>
-              <CornerLeftUp className="size-4" /> 위 폴더로
-            </button>
-          )}
-          {!dir && boxRoot && (
-            <button className="flex h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm hover:bg-hover" onClick={() => setDir(boxRoot)}>
-              <FileIcon kind="folder" name="컨테이너" size="sm" />
-              <span className="flex-1 truncate">컨테이너</span>
-              <ChevronRight className="size-4 text-muted-foreground" />
-            </button>
-          )}
-          {isLoading && (
-            <div className="grid h-40 place-items-center">
-              <Spinner />
-            </div>
-          )}
-          {folders.map((f) => (
-            <button key={f.path} className="flex h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm hover:bg-hover" onClick={() => setDir(f.path)}>
-              <FileIcon kind="folder" name={f.name} size="sm" />
-              <span className="flex-1 truncate">{f.name}</span>
-              <ChevronRight className="size-4 text-muted-foreground" />
-            </button>
-          ))}
-          {!isLoading && !folders.length && !(!dir && boxRoot) && <div className="grid h-32 place-items-center text-sm text-muted-foreground">하위 폴더가 없어요.</div>}
-        </div>
+        <p className="min-h-5 truncate text-[13px] text-muted-foreground">{place === null ? '스토리지나 컨테이너를 눌러서 열어 주세요.' : `옮길 곳: ${whereLabel(dir, !isAdmin)}`}</p>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             취소

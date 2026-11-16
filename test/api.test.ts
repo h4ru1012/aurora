@@ -695,4 +695,36 @@ test('컨테이너: own folder with a size cap, private to its member, kept when
   assert.equal((await new Client().req('GET', `/api/s/${mine}`)).status, 404);
   const binned = (await admin.req('GET', '/api/trash')).json.items.find((t: { originalPath: string }) => t.originalPath.endsWith('/옮길것'));
   assert.equal(binned.originalPath, `컨테이너/${kept[0]}/옮길것`);
+
+  // A member who was deleted (or left) can't sign up again; a signup that was only turned down can.
+  const again = (u: string, ip: string) =>
+    fetch(base + '/api/auth/signup', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: base, 'x-forwarded-for': ip },
+      body: JSON.stringify({ agree: true, username: u, name: u, password: 'again-pass1' }),
+    });
+  const no = await again('boxa', '192.0.2.91');
+  assert.equal(no.status, 403);
+  assert.match(((await no.json()) as { error: string }).error, /다시 가입할 수 없어요/);
+  assert.equal((await again('terms1', '192.0.2.92')).status, 403); // withdrew earlier
+  assert.ok((await again('reuse1', '192.0.2.93')).status < 300); // was only rejected
+
+  // 최고관리자: the account from setup. Other admins can't touch it or hand out the admin role.
+  assert.equal((await admin.req('GET', '/api/me')).json.user.top, true);
+  const bossId = (await admin.req('GET', '/api/me')).json.user.id;
+  assert.equal((await admin.req('PATCH', `/api/admin/users/${bId}`, { role: 'admin' })).status, 200);
+  assert.equal((await b.req('GET', '/api/me')).json.user.top, false);
+  assert.equal((await b.req('PATCH', `/api/admin/users/${bossId}`, { name: 'x' })).status, 403);
+  assert.equal((await b.req('PATCH', `/api/admin/users/${bossId}`, { password: 'hijack-pass1' })).status, 403);
+  assert.equal((await b.req('DELETE', `/api/admin/users/${bossId}`)).status, 403);
+  assert.equal((await b.req('PATCH', `/api/admin/users/${bossId}`, { top: true })).status, 403);
+  const other = (await admin.req('GET', '/api/admin/users')).json.users.find((x: { username: string }) => x.username === 'reuse2');
+  assert.equal((await b.req('PATCH', `/api/admin/users/${other.id}`, { role: 'admin' })).status, 403);
+  assert.equal((await b.req('PATCH', `/api/admin/users/${other.id}`, { name: '바꿈' })).status, 200); // ordinary admin work is fine
+  // The seat can be handed over, and back.
+  assert.equal((await admin.req('PATCH', `/api/admin/users/${bId}`, { top: true })).status, 200);
+  assert.equal((await b.req('GET', '/api/me')).json.user.top, true);
+  assert.equal((await admin.req('GET', '/api/me')).json.user.top, false);
+  assert.equal((await b.req('PATCH', `/api/admin/users/${bossId}`, { top: true })).status, 200);
+  assert.equal((await admin.req('PATCH', `/api/admin/users/${bId}`, { role: 'user' })).status, 200);
 });

@@ -17,6 +17,8 @@ export interface User {
   username: string;
   name: string;
   role: Role;
+  /** 최고관리자: the one admin who owns the site. */
+  top?: boolean;
   status: 'pending' | 'active' | 'disabled';
   createdAt: number;
   lastSeenAt: number | null;

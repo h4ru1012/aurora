@@ -16,9 +16,10 @@ import {
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '@/lib/api';
-import { queryClient, useMe, useUser } from '@/lib/query';
+import { queryClient, refreshFiles, useMe, useUser } from '@/lib/query';
+import { useMoveDrop } from '@/lib/dragmove';
 import { filesFromInput, uploads } from '@/lib/upload';
-import { cn, encodePath, formatBytes } from '@/lib/utils';
+import { cn, formatBytes, hrefOf, roleLabel } from '@/lib/utils';
 import { Logo } from './FileIcon';
 import { UploadPanel } from './UploadPanel';
 import { Button } from './ui/button';
@@ -168,15 +169,7 @@ const DOT: Record<string, string> = {
 };
 
 /** decodeURI throws on a hand-typed broken address; the menu shouldn't break over that. */
-function safeDecode(s: string): string {
-  try {
-    return decodeURI(s);
-  } catch {
-    return s;
-  }
-}
-
-function NavItem({ to, icon, label, badge, end, off }: { to: string; icon: ReactNode; label: string; badge?: number; end?: boolean; off?: boolean }) {
+function NavItem({ to, icon, label, badge, end }: { to: string; icon: ReactNode; label: string; badge?: number; end?: boolean }) {
   return (
     <NavLink
       to={to}
@@ -184,7 +177,7 @@ function NavItem({ to, icon, label, badge, end, off }: { to: string; icon: React
       className={({ isActive }) =>
         cn(
           'flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-text-2 outline-none transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-[18px]',
-          isActive && !off && 'bg-selected text-foreground shadow-[inset_0_0_0_1px_var(--selected-ring)] [&_svg]:text-link',
+          isActive && 'bg-selected text-foreground shadow-[inset_0_0_0_1px_var(--selected-ring)] [&_svg]:text-link',
         )
       }
     >
@@ -199,9 +192,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const user = useUser();
   const { data: me } = useMe();
   const isAdmin = user.role === 'admin';
-  const home = user.container ? `/files/${encodePath(user.container)}` : null;
-  const { pathname } = useLocation();
-  const inHome = /^\/files\/컨테이너(\/|$)/.test(safeDecode(pathname));
+  const drop = useMoveDrop(refreshFiles);
   const { data: favs } = useQuery({ queryKey: ['favorites'], queryFn: () => api.get<{ favorites: { path: string; color: string }[] }>('/api/favorites') });
   const { data: stats } = useQuery({
     queryKey: ['admin-stats'],
@@ -216,8 +207,13 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         <Logo name={me?.siteName} />
       </Link>
       <nav className="grid gap-1">
-        <NavItem to="/files" icon={<HardDrive />} label="스토리지" off={inHome} />
-        {home && <NavItem to={isAdmin ? `/files/${encodePath('컨테이너')}` : home} icon={<Box />} label="컨테이너" />}
+        <NavItem to="/files" icon={<HardDrive />} label="스토리지" />
+        {user.container && (
+          // Its own place, not a 스토리지 folder. Things dragged onto it land in my 컨테이너.
+          <div {...drop.props(user.container)} className={cn('rounded-xl', drop.over === user.container && 'shadow-[inset_0_0_0_2px_var(--primary)]')}>
+            <NavItem to="/container" icon={<Box />} label="컨테이너" />
+          </div>
+        )}
         <NavItem to="/recent" icon={<Clock />} label="최근 파일" />
         {hasAnywhere(user, 'share') && <NavItem to="/shares" icon={<Link2 />} label="공유 링크" />}
         {isAdmin && <NavItem to="/trash" icon={<Trash2 />} label="휴지통" />}
@@ -229,7 +225,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           {favs.favorites.map((f) => (
             <NavLink
               key={f.path}
-              to={`/files/${encodePath(f.path)}`}
+              to={hrefOf(f.path)}
               className={({ isActive }) =>
                 cn('flex h-10 items-center gap-3 rounded-xl px-3 text-sm text-text-2 hover:bg-hover hover:text-foreground', isActive && 'bg-hover text-foreground')
               }
@@ -265,7 +261,7 @@ function UserMenu() {
             <span className="hidden max-w-[180px] text-left md:block">
               <span className="block truncate text-[13px] font-semibold leading-tight">{user.name}</span>
               <span className="block truncate text-[11px] leading-tight text-muted-foreground">
-                @{user.username} · {user.role === 'admin' ? '관리자' : '회원'}
+                @{user.username} · {roleLabel(user)}
               </span>
             </span>
           </button>

@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { db, DEFAULT_PERMS, PERMS, type Grant, type Perm, type User } from './db.ts';
+import { db, DEFAULT_PERMS, PERMS, topAdminId, type Grant, type Perm, type User } from './db.ts';
 import { sha256 } from './util.ts';
 import { clientInfo, userAgent } from './audit.ts';
 import { bumpGrants, effectiveGrants, groups } from './groups.ts';
@@ -202,6 +202,15 @@ export class FailureLimiter {
   }
 }
 
+/** An account that left or was deleted can't come back: remember its username and e-mail. */
+export function markGone(u: Pick<User, 'username' | 'email'>, how: 'withdraw' | 'deleted'): void {
+  db.prepare('INSERT OR REPLACE INTO gone_accounts (username, email, how, at) VALUES (?, ?, ?, ?)').run(u.username, u.email ?? null, how, Date.now());
+}
+
+export function isGone(username: string, email?: string | null): boolean {
+  return !!db.prepare('SELECT 1 FROM gone_accounts WHERE username = ? OR (email IS NOT NULL AND email = ?)').get(username, email || '');
+}
+
 /** What the browser is told about the logged-in user. */
 export function publicUser(u: User) {
   return {
@@ -209,6 +218,8 @@ export function publicUser(u: User) {
     username: u.username,
     name: u.name,
     role: u.role,
+    /** 최고관리자: the one admin who owns the site. */
+    top: u.id === topAdminId(),
     status: u.status,
     createdAt: u.created_at,
     lastSeenAt: u.last_seen_at,

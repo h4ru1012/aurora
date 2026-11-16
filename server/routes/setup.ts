@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import { createSession, hashPassword, publicUser, users } from '../auth.ts';
 import { config } from '../config.ts';
-import { db, nextUserId } from '../db.ts';
+import { db, nextUserId, setTopAdmin } from '../db.ts';
 import { absPath, cleanName } from '../files.ts';
 import { updateSettings } from '../settings.ts';
 import { fail } from '../util.ts';
@@ -114,6 +114,7 @@ export async function setupRoutes(app: FastifyInstance): Promise<void> {
           .run(nextUserId(), username, name, hashPassword(b.password), Date.now()).lastInsertRowid,
       );
     }
+    setTopAdmin(id); // whoever sets the site up is its 최고관리자
     setupDone = true;
     req.log.info(`[aurora] 초기 설정 완료, 관리자: ${username}`);
     createSession(reply, id, true);

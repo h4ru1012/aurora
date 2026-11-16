@@ -32,6 +32,8 @@ export interface User {
   upload_quota: number | null;
   /** 컨테이너 size cap in bytes: NULL = default (16GB), 0 = no limit. */
   container_quota: number | null;
+  /** 1 on the one 최고관리자 account (see topAdminId). */
+  top: number;
   speed_down: number | null;
   speed_up: number | null;
   terms_version: number | null;
@@ -172,6 +174,36 @@ addColumn('invites', 'groups', "TEXT NOT NULL DEFAULT '[]'");
 addColumn('users', 'download_daily', 'INTEGER');
 addColumn('users', 'upload_quota', 'INTEGER');
 addColumn('users', 'container_quota', 'INTEGER');
+addColumn('users', 'top', 'INTEGER NOT NULL DEFAULT 0');
+// Accounts that left (withdrew) or were deleted by an admin: the same username or e-mail can't sign up again.
+// A signup that was only rejected is not kept here.
+db.exec(`CREATE TABLE IF NOT EXISTS gone_accounts (
+  username TEXT PRIMARY KEY COLLATE NOCASE,
+  email    TEXT,
+  how      TEXT NOT NULL,
+  at       INTEGER NOT NULL
+)`);
+
+/**
+ * 최고관리자 (top admin): the one account that owns the site. There is always exactly one.
+ *  - It is the account made in the first-run setup (on older installs: the oldest admin).
+ *  - Other admins cannot change, suspend or delete it, or reset its password.
+ *  - Only the 최고관리자 makes someone an admin or takes that away, and only they can hand the seat to another admin.
+ *  - Its 컨테이너 has no size cap unless one is set on purpose.
+ * Everything else an admin can do, every admin can do.
+ */
+export function topAdminId(): number | null {
+  const marked = db.prepare("SELECT id FROM users WHERE top = 1 AND role = 'admin' ORDER BY id LIMIT 1").get() as { id: number } | undefined;
+  if (marked) return marked.id;
+  const first = db.prepare("SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1").get() as { id: number } | undefined;
+  if (!first) return null;
+  setTopAdmin(first.id);
+  return first.id;
+}
+
+export function setTopAdmin(id: number): void {
+  db.prepare('UPDATE users SET top = (id = ?)').run(id);
+}
 // Speed per member in bytes/s: NULL = site default, 0 = no limit.
 addColumn('users', 'speed_down', 'INTEGER');
 addColumn('users', 'speed_up', 'INTEGER');
