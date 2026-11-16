@@ -631,6 +631,14 @@ test('e-mail verification: 8-digit code on the signup screen, approval only afte
   assert.equal((await old.req('POST', '/api/me/email/verify', { code: lastCode('friend2@example.com') })).status, 200);
   assert.equal((await old.req('GET', '/api/fs/list')).status, 200);
 
+  // A deleted account's e-mail may sign up again under another id; the admin is told it was used before.
+  assert.equal((await admin.req('DELETE', `/api/admin/users/${id}`)).status, 200);
+  assert.equal((await post('/api/auth/signup', { agree: true, username: 'mail1', name: 'x', password: 'mail1-pass', email: 'mail1@example.com' })).status, 403);
+  assert.equal((await post('/api/auth/signup', { agree: true, username: 'mail3', name: '다시', password: 'mail3-pass', email: 'MAIL1@example.com' })).status, 201);
+  const back = (await admin.req('GET', '/api/admin/users')).json.users.find((u: { username: string }) => u.username === 'mail3');
+  assert.deepEqual(back.pastAccounts.map((g: { username: string; how: string }) => [g.username, g.how]), [['mail1', 'deleted']]);
+  assert.deepEqual((await admin.req('GET', '/api/admin/users')).json.users.find((u: { username: string }) => u.username === 'friend2').pastAccounts, []);
+
   await admin.req('PATCH', '/api/admin/settings', { emailVerification: false });
 });
 
