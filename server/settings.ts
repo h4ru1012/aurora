@@ -29,7 +29,7 @@ const defaults = {
   blockWholeSite: false,
   /** Discord webhook for activity alerts ('' = off) and which groups of events to send. */
   discordWebhook: '',
-  discordEvents: ['fail', 'block', 'signup', 'write', 'share', 'admin'] as string[],
+  discordEvents: ['server', 'fail', 'block', 'signup', 'write', 'share', 'admin'] as string[],
   /** Folder size caps in GB: { "사진": 500 }. Uploads that would go over are refused (for everyone). */
   folderQuotas: {} as Record<string, number>,
   /** Default speed limits in MB/s (0 = none): members' downloads / uploads, share-link visitors. */
@@ -55,7 +55,7 @@ const defaults = {
 };
 
 export const WEBHOOK_RE = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
-export const NOTIFY_GROUP_KEYS = ['login', 'fail', 'block', 'signup', 'read', 'write', 'share', 'admin'];
+export const NOTIFY_GROUP_KEYS = ['server', 'login', 'fail', 'block', 'signup', 'read', 'write', 'share', 'admin'];
 export type Settings = typeof defaults;
 export const SETTING_KEYS = Object.keys(defaults) as (keyof Settings)[];
 
