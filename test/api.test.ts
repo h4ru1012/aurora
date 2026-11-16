@@ -668,10 +668,31 @@ test('컨테이너: own folder with a size cap, private to its member, kept when
   const onlyNew = (await admin.req('GET', '/api/admin/activity?action=mkdir')).json.activity;
   assert.ok(onlyNew.length && onlyNew.every((r: { action: string }) => r.action === 'mkdir'));
 
+  // The top admin (the account made at setup) has no cap on their own 컨테이너.
+  assert.equal((await admin.req('GET', '/api/me')).json.user.containerQuota, null);
+  // 컨테이너 can't be handed out as a folder: it isn't offered, and a grant on it does nothing.
+  assert.ok(!(await admin.req('GET', '/api/admin/folders')).json.folders.includes('컨테이너'));
+  const bId = (await b.req('GET', '/api/me')).json.user.id;
+  assert.equal((await admin.req('PATCH', `/api/admin/users/${bId}`, { folders: [{ path: '컨테이너', perms: ['list', 'open', 'download'] }] })).status, 200);
+  assert.equal((await b.req('GET', '/api/fs/list?path=' + encodeURIComponent('컨테이너/boxa'))).status, 404);
+  // Something moved into a 컨테이너 leaves other people's links behind.
+  assert.equal((await admin.req('POST', '/api/fs/mkdir', { path: '', name: '옮길것' })).status, 201);
+  const pub = (await admin.req('POST', '/api/shares', { path: '옮길것' })).json.share.id;
+  assert.equal((await admin.req('POST', '/api/fs/move', { paths: ['옮길것'], to: '컨테이너/boxa' })).status, 200);
+  assert.equal((await new Client().req('GET', `/api/s/${pub}`)).status, 404);
+  // Their own link works while the account is there; something of theirs sits in the trash.
+  const mine = (await a.req('POST', '/api/shares', { path: '컨테이너/boxa' })).json.share.id;
+  assert.equal((await new Client().req('GET', `/api/s/${mine}`)).status, 200);
+  assert.equal((await a.req('POST', '/api/fs/delete', { paths: ['컨테이너/boxa/옮길것'] })).status, 200);
+
   // Account removed: the files stay for the admin under a name a new "boxa" can't inherit.
   assert.equal((await admin.req('DELETE', `/api/admin/users/${me.id}`)).status, 200);
   assert.ok(!fs.existsSync(path.join(files, '컨테이너', 'boxa')));
   const kept = fs.readdirSync(path.join(files, '컨테이너')).filter((n) => n.startsWith('boxa '));
   assert.equal(kept.length, 1);
   assert.ok(fs.existsSync(path.join(files, '컨테이너', kept[0], '자료', '메모2.txt')));
+  // Nothing still points at the live name: the link is dead and the trash goes back to the put-away folder.
+  assert.equal((await new Client().req('GET', `/api/s/${mine}`)).status, 404);
+  const binned = (await admin.req('GET', '/api/trash')).json.items.find((t: { originalPath: string }) => t.originalPath.endsWith('/옮길것'));
+  assert.equal(binned.originalPath, `컨테이너/${kept[0]}/옮길것`);
 });

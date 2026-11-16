@@ -34,7 +34,8 @@ import { contentDisposition, fail, fsErrorMessage, randomId } from '../util.ts';
 import { cdnLink } from './cdn.ts';
 import { audit, auditBrowse } from '../audit.ts';
 import { assertContainerRoom, assertDownloadAllowed, forgetFolderSizes } from '../limits.ts';
-import { CONTAINER_DIR, containerNameOf, ensureContainer } from '../containers.ts';
+import { CONTAINER_DIR, containerNameOf, ensureContainer, retireContainer } from '../containers.ts';
+import { bumpGrants } from '../groups.ts';
 import { limitViewing, memberThrottle } from '../throttle.ts';
 
 /** Turns PathError / fs errors into a JSON reply; rethrows anything else. */
@@ -393,7 +394,14 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       }
       const moved = moveInto(rels, dest);
       forgetFolderSizes();
-      for (let i = 0; i < rels.length; i++) if (rels[i] !== moved[i]) rewriteRefs(rels[i], moved[i]);
+      for (let i = 0; i < rels.length; i++) {
+        if (rels[i] === moved[i]) continue;
+        // Into someone's 컨테이너 from outside: other people's permissions and links must not come along.
+        const box = containerNameOf(moved[i]);
+        if (box && containerNameOf(rels[i]) !== box) dropRefs(rels[i], users.byUsername(box)?.id ?? -1);
+        rewriteRefs(rels[i], moved[i]);
+      }
+      bumpGrants();
       for (let i = 0; i < rels.length; i++) audit(req, 'move', { path: moved[i], detail: `원래 위치: /${rels[i]}` });
       return { paths: moved };
     } catch (err) {
@@ -436,6 +444,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
     try {
       const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((x): x is string => typeof x === 'string') : [];
       const paths = restoreTrash(ids);
+      forgetFolderSizes();
       for (const p of paths) audit(req, 'restore', { path: p });
       invalidateUsage();
       return { paths };
@@ -495,6 +504,37 @@ export function rewriteRefs(from: string, to: string): void {
       to, from.length + 1, from, like,
     );
   }
+}
+
+/** SQL for "this path or anything under it". */
+function under(rel: string): [string, string] {
+  return [rel, `${rel.replace(/[\\%_]/g, '\\$&')}/%`];
+}
+
+/** Forgets member permissions and share links on a path. Links made by `keepLinksOf` stay. */
+function dropRefs(rel: string, keepLinksOf = -1): void {
+  db.prepare("DELETE FROM user_folders WHERE path = ? OR path LIKE ? ESCAPE '\\'").run(...under(rel));
+  db.prepare("DELETE FROM shares WHERE (path = ? OR path LIKE ? ESCAPE '\\') AND created_by IS NOT ?").run(...under(rel), keepLinksOf);
+}
+
+/**
+ * An account is gone: its 컨테이너 is put away and nothing keeps pointing at the old path,
+ * so a later member with the same username starts with a folder nobody else can reach.
+ */
+export function retireAccountFiles(username: string): void {
+  const r = retireContainer(username);
+  if (!r) return;
+  dropRefs(r.from); // their links stop working; nobody else had permissions here anyway
+  if (r.kept) rewriteRefs(r.from, r.to);
+  for (const table of ['user_folders', 'group_folders', 'favorites', 'shares', 'file_owners']) {
+    db.prepare(`DELETE FROM ${table} WHERE path = ? OR path LIKE ? ESCAPE '\\'`).run(...under(r.from));
+  }
+  // Things of theirs still in the trash go back to the put-away folder, not to the live name.
+  db.prepare("UPDATE trash SET original_path = ? || substr(original_path, ?) WHERE original_path LIKE ? ESCAPE '\\'").run(
+    r.to, r.from.length + 1, under(r.from)[1],
+  );
+  bumpGrants();
+  forgetFolderSizes();
 }
 
 function assertOk(u: User, rel: string): boolean {
