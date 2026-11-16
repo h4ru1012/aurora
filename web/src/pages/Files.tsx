@@ -26,7 +26,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useShell } from '@/components/AppShell';
 import { FileIcon } from '@/components/FileIcon';
@@ -41,7 +41,8 @@ import { api, downloadZip, startDownload, urls, type Entry, type MediaInfo } fro
 import { PREVIEWABLE } from '@/lib/kind';
 import { queryClient, refreshFiles, useUser, usePageTitle } from '@/lib/query';
 import { filesFromDrop, uploads } from '@/lib/upload';
-import { cn, encodePath, formatBytes, parentOf, relativeTime } from '@/lib/utils';
+import { BOX, cn, formatBytes, hrefOf, inBox, parentOf, relativeTime, whereLabel } from '@/lib/utils';
+import { beginDrag, draggedPaths, endDrag, useMoveDrop } from '@/lib/dragmove';
 import { canChange, capsAt } from '@/lib/perms';
 
 type SortKey = 'name' | 'mtime' | 'size' | 'kind';
@@ -133,7 +134,8 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
 
   const sorted = useMemo(() => (entries ? (showLocation ? entries : sortEntries(entries, sortKey, sortDir === 'desc')) : []), [entries, sortKey, sortDir, showLocation]);
   // What this user may do: in this folder (toolbar) and per entry (menus).
-  const here = dir !== undefined ? capsAt(user, dir) : null;
+  // The list of everyone's 컨테이너 is not a folder: nothing is uploaded or made there.
+  const here = dir !== undefined && dir !== BOX ? capsAt(user, dir) : null;
   const capsOf = (e: Entry) => capsAt(user, e.path);
   const previewable = useMemo(() => sorted.filter((e) => PREVIEWABLE.includes(e.kind) && capsAt(user, e.path).open), [sorted, user]);
   const picked = sorted.filter((e) => selected.has(e.path));
@@ -145,7 +147,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
   const favSet = new Set(favs.data?.favorites.map((f) => f.path));
 
   const open = (e: Entry) => {
-    if (e.kind === 'folder') return navigate(`/files/${encodePath(e.path)}`);
+    if (e.kind === 'folder') return navigate(hrefOf(e.path));
     const c = capsOf(e);
     const i = previewable.findIndex((p) => p.path === e.path);
     if (i >= 0) setPreview(i);
@@ -209,7 +211,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
           </DropdownMenuItem>
         )}
         {showLocation && (
-          <DropdownMenuItem onSelect={() => navigate(`/files/${encodePath(parentOf(e.path))}`)}>
+          <DropdownMenuItem onSelect={() => navigate(hrefOf(parentOf(e.path)))}>
             <FolderOpen /> 있는 폴더로 가기
           </DropdownMenuItem>
         )}
@@ -256,15 +258,32 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
 
   const canDrop = !!here?.upload;
 
+  // Dragging rows inside the site moves them: onto a folder here, the path trail, or 컨테이너 in the side menu.
+  const drop = useMoveDrop(() => {
+    setSelected(new Set());
+    refreshFiles();
+  });
+  const dragRow = (e: Entry) => ({
+    draggable: canChange(user, e, 'edit'),
+    onDragStart: (ev: React.DragEvent) => {
+      if (!canChange(user, e, 'edit')) return ev.preventDefault();
+      // A picked row takes the other picked rows along.
+      const many = selected.has(e.path) ? picked.filter((p) => canChange(user, p, 'edit')).map((p) => p.path) : [];
+      beginDrag(ev, many.length ? many : [e.path]);
+    },
+    onDragEnd: endDrag,
+    ...(e.kind === 'folder' ? drop.props(e.path) : {}),
+  });
+
   return (
     <div
       className="relative mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8"
       onDragEnter={(e) => {
-        if (!canDrop || !e.dataTransfer.types.includes('Files')) return;
+        if (draggedPaths() || !canDrop || !e.dataTransfer.types.includes('Files')) return;
         dragDepth.current++;
         setDragging(true);
       }}
-      onDragOver={(e) => canDrop && e.dataTransfer.types.includes('Files') && e.preventDefault()}
+      onDragOver={(e) => !draggedPaths() && canDrop && e.dataTransfer.types.includes('Files') && e.preventDefault()}
       onDragLeave={() => {
         if (--dragDepth.current <= 0) {
           dragDepth.current = 0;
@@ -272,7 +291,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
         }
       }}
       onDrop={async (e) => {
-        if (!canDrop) return;
+        if (draggedPaths() || !canDrop) return;
         e.preventDefault();
         dragDepth.current = 0;
         setDragging(false);
@@ -412,10 +431,12 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
               return (
                 <li
                   key={e.path}
+                  {...dragRow(e)}
                   onClick={(ev) => (ev.ctrlKey || ev.metaKey ? toggle(e.path) : open(e))}
                   className={cn(
                     'group grid min-h-[60px] cursor-pointer grid-cols-[44px_1fr_52px] items-center border-b border-border/60 px-2 transition-colors last:border-b-0 hover:bg-hover sm:grid-cols-[44px_1fr_110px_150px_52px]',
                     isSel && 'bg-selected shadow-[inset_0_0_0_1px_var(--selected-ring)] hover:bg-selected',
+                    drop.over === e.path && 'bg-selected shadow-[inset_0_0_0_2px_var(--primary)]',
                   )}
                 >
                   <span className="grid place-items-center" onClick={(ev) => ev.stopPropagation()}>
@@ -429,7 +450,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
                         {meta(e)} · {relativeTime(e.mtime)}
                       </span>
                       {showLocation && (
-                        <span className="hidden truncate text-xs text-muted-foreground sm:block">/{parentOf(e.path) || ''}</span>
+                        <span className="hidden truncate text-xs text-muted-foreground sm:block">{whereLabel(parentOf(e.path), user.role !== 'admin')}</span>
                       )}
                     </span>
                     {e.cdn && <Globe className="size-3.5 shrink-0 text-accent-2/80" aria-label="CDN 공개" />}
@@ -449,15 +470,16 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
             return (
               <li
                 key={e.path}
+                {...dragRow(e)}
                 onClick={(ev) => (ev.ctrlKey || ev.metaKey ? toggle(e.path) : open(e))}
                 className={cn(
                   'glass group relative cursor-pointer overflow-hidden rounded-2xl transition-[box-shadow,transform] hover:border-border-strong',
-                  isSel && 'shadow-[inset_0_0_0_2px_var(--primary)]',
+                  (isSel || drop.over === e.path) && 'shadow-[inset_0_0_0_2px_var(--primary)]',
                 )}
               >
                 <div className="relative aspect-[4/3] overflow-hidden bg-white/[0.02]">
                   {hasThumb(e) && capsOf(e).open ? (
-                    <img src={urls.thumb(e.path, 480)} alt="" loading="lazy" decoding="async" className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" onError={(ev) => (ev.currentTarget.style.visibility = 'hidden')} />
+                    <img src={urls.thumb(e.path, 480)} alt="" draggable={false} loading="lazy" decoding="async" className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" onError={(ev) => (ev.currentTarget.style.visibility = 'hidden')} />
                   ) : (
                     <div className="grid size-full place-items-center">
                       <FileIcon kind={e.kind} name={e.name} size="lg" />
@@ -519,7 +541,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
           <div className="grid place-items-center gap-4 rounded-3xl border-2 border-dashed border-primary/60 bg-selected px-16 py-14 text-center">
             <UploadCloud className="size-12 text-link" />
             <div className="text-lg font-semibold">여기에 놓으면 올라가요.</div>
-            <div className="text-sm text-muted-foreground">/{dir}</div>
+            <div className="text-sm text-muted-foreground">{whereLabel(dir ?? '', user.role !== 'admin')}</div>
           </div>
         </div>
       )}
@@ -604,63 +626,72 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
 
 function Crumbs({ rel }: { rel: string }) {
   const user = useUser();
+  const drop = useMoveDrop(refreshFiles);
   const parts = rel ? rel.split('/') : [];
-  // Inside a 컨테이너 the trail starts there, not at 스토리지. Mine: "컨테이너 › …"; someone else's (admin): "컨테이너 › 아이디 › …".
-  const mine = !!user.container && (rel === user.container || rel.startsWith(user.container + '/'));
-  const boxed = parts[0] === '컨테이너';
+  // The trail starts at the place it belongs to. In a member's own 컨테이너: "컨테이너 › …"; an admin sees "컨테이너 › 아이디 › …".
+  const boxed = inBox(rel);
+  const mine = user.role !== 'admin' && !!user.container && (rel === user.container || rel.startsWith(user.container + '/'));
   const skip = mine ? 2 : boxed ? 1 : 0;
+  const root = boxed ? (mine ? user.container! : BOX) : '';
+  const step = 'rounded-md px-1 py-0.5 hover:bg-hover hover:text-foreground';
+  const hot = (p: string) => drop.over === p && 'bg-selected text-foreground shadow-[inset_0_0_0_1px_var(--primary)]';
   return (
     <nav aria-label="경로" className="flex min-w-0 flex-wrap items-center gap-1 text-[13px] text-muted-foreground">
-      {boxed ? (
-        mine || capsAt(user, '컨테이너').list ? (
-          <Link to={`/files/${encodePath(mine ? user.container! : '컨테이너')}`} className="rounded-md px-1 py-0.5 hover:bg-hover hover:text-foreground">
-            컨테이너
-          </Link>
-        ) : (
-          <span className="px-1 py-0.5">컨테이너</span>
-        )
-      ) : (
-        <Link to="/files" className="rounded-md px-1 py-0.5 hover:bg-hover hover:text-foreground">
-          스토리지
-        </Link>
-      )}
-      {parts.slice(0, -1).map((p, i) => i < skip ? null : (
-        <span key={i} className="flex min-w-0 items-center gap-1">
-          <ChevronRight className="size-3.5 shrink-0" />
-          {capsAt(user, parts.slice(0, i + 1).join('/')).list ? (
-            <Link to={`/files/${encodePath(parts.slice(0, i + 1).join('/'))}`} className="max-w-[180px] truncate rounded-md px-1 py-0.5 hover:bg-hover hover:text-foreground">
-              {p}
-            </Link>
-          ) : (
-            <span className="max-w-[180px] truncate px-1 py-0.5">{p}</span>
-          )}
-        </span>
-      ))}
+      <Link to={hrefOf(root)} {...drop.props(root)} className={cn(step, hot(root))}>
+        {boxed ? BOX : '스토리지'}
+      </Link>
+      {parts.slice(0, -1).map((p, i) => {
+        if (i < skip) return null;
+        const at = parts.slice(0, i + 1).join('/');
+        return (
+          <span key={i} className="flex min-w-0 items-center gap-1">
+            <ChevronRight className="size-3.5 shrink-0" />
+            {capsAt(user, at).list ? (
+              <Link to={hrefOf(at)} {...drop.props(at)} className={cn('max-w-[180px] truncate', step, hot(at))}>
+                {p}
+              </Link>
+            ) : (
+              <span className="max-w-[180px] truncate px-1 py-0.5">{p}</span>
+            )}
+          </span>
+        );
+      })}
     </nav>
   );
 }
 
-export function FilesPage() {
+/** 스토리지 (/files/…) and 컨테이너 (/container/…): the same browser, two separate places. */
+export function FilesPage({ box }: { box?: boolean }) {
   const params = useParams();
-  const rel = (params['*'] ?? '').split('/').filter(Boolean).join('/');
+  const user = useUser();
+  const isAdmin = user.role === 'admin';
+  const sub = (params['*'] ?? '').split('/').filter(Boolean).join('/');
+  // /container alone: a member's own one; for an admin, the list of everyone's.
+  const rel = box ? (sub ? `${BOX}/${sub}` : isAdmin ? BOX : user.container ?? BOX) : sub;
+  const stray = !box && inBox(sub); // an old /files/컨테이너/… address
   const { data, isLoading, error } = useQuery({
     queryKey: ['list', rel],
     queryFn: () => api.get<{ entries: Entry[]; perms: string[] }>(`/api/fs/list?path=${encodeURIComponent(rel)}`),
+    enabled: !stray,
   });
-  const user = useUser();
-  const title = rel ? (rel === user.container ? '컨테이너' : rel.split('/').pop()) : '스토리지';
+  const boxList = rel === BOX;
+  const boxTop = box && rel.split('/').length === 2; // one person's 컨테이너 itself
+  const ownTop = rel === user.container;
+  const title = boxList || (ownTop && !isAdmin) ? BOX : rel ? rel.split('/').pop() : '스토리지';
   usePageTitle(title);
+  if (stray) return <Navigate to={hrefOf(sub)} replace />;
+  const note = (text: string) => <p className="text-[13px] text-muted-foreground">{text}</p>;
   return (
     <FileBrowser
       key={rel}
       title={title}
-      crumbs={rel === '컨테이너' ? <p className="text-[13px] text-muted-foreground">회원마다 하나씩 있는 폴더예요.</p> : rel === user.container ? <p className="text-[13px] text-muted-foreground">나만의 스토리지</p> : rel ? <Crumbs rel={rel} /> : <p className="text-[13px] text-muted-foreground">안녕하세요, {user.name}님</p>}
+      crumbs={boxList ? note('회원마다 하나씩 있는 개인 공간이에요. 스토리지와는 따로예요.') : ownTop && !isAdmin ? note('나만의 스토리지') : rel ? <Crumbs rel={rel} /> : note(`안녕하세요, ${user.name}님`)}
       entries={data?.entries}
       loading={isLoading}
       error={error ? errorMessage(error) : undefined}
       dir={rel}
       empty={
-        <EmptyState icon={<FolderOpen />} title={rel ? '빈 폴더예요.' : '아직 볼 수 있는 폴더가 없어요.'}>
+        <EmptyState icon={<FolderOpen />} title={boxTop ? '컨테이너가 비어 있어요.' : rel ? '빈 폴더예요.' : '아직 볼 수 있는 폴더가 없어요.'}>
           {data?.perms.includes('upload') ? '파일을 끌어다 놓거나 업로드 버튼을 눌러 올려 보세요.' : rel ? undefined : '관리자가 폴더를 열어 주면 여기에 보여요.'}
         </EmptyState>
       }

@@ -1,9 +1,9 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import type { FastifyInstance } from 'fastify';
-import { currentUser, destroyUserSessions, hashPassword, publicUser, requireAdmin, users } from '../auth.ts';
+import { currentUser, destroyUserSessions, hashPassword, markGone, publicUser, requireAdmin, users } from '../auth.ts';
 import { config } from '../config.ts';
-import { db, DEFAULT_PERMS, PERMS, type Grant, type Perm, type Invite, type Role, type UserStatus } from '../db.ts';
+import { db, DEFAULT_PERMS, PERMS, setTopAdmin, topAdminId, type Grant, type Perm, type Invite, type Role, type UserStatus } from '../db.ts';
 import { cleanRel, isHiddenName, PathError } from '../files.ts';
 import { fail } from '../util.ts';
 import { validPassword } from './auth.ts';
@@ -79,7 +79,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
 
   app.get('/api/admin/users', async () => ({ users: users.all().map(publicUser) }));
 
-  app.patch<{ Params: { id: string }; Body: { role?: unknown; status?: unknown; name?: unknown; folders?: unknown; password?: unknown; groups?: unknown; downloadDailyGB?: unknown; uploadQuotaGB?: unknown; containerQuotaGB?: unknown; speedDownMBps?: unknown; speedUpMBps?: unknown } }>(
+  app.patch<{ Params: { id: string }; Body: { role?: unknown; status?: unknown; name?: unknown; folders?: unknown; password?: unknown; groups?: unknown; downloadDailyGB?: unknown; uploadQuotaGB?: unknown; containerQuotaGB?: unknown; speedDownMBps?: unknown; speedUpMBps?: unknown; top?: unknown } }>(
     '/api/admin/users/:id',
     async (req, reply) => {
       const me = currentUser(req)!;
@@ -87,6 +87,16 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       if (!target) return fail(reply, 404, '회원을 찾을 수 없어요.');
       const { role, status, name, folders, password, groups: groupIds, downloadDailyGB, uploadQuotaGB, containerQuotaGB, speedDownMBps, speedUpMBps } = req.body ?? {};
       const isSelf = target.id === me.id;
+      // 최고관리자: nobody else touches that account, and only they hand out the admin role.
+      const top = topAdminId();
+      const iAmTop = me.id === top;
+      if (target.id === top && !iAmTop) return fail(reply, 403, '최고관리자 계정은 최고관리자만 바꿀 수 있어요.');
+      if (role !== undefined && role !== target.role && !iAmTop) return fail(reply, 403, '관리자 권한을 주거나 빼는 것은 최고관리자만 할 수 있어요.');
+      if (req.body?.top !== undefined) {
+        if (!iAmTop) return fail(reply, 403, '최고관리자 자리는 최고관리자만 넘길 수 있어요.');
+        if (req.body.top !== true || isSelf) return fail(reply, 400, '최고관리자 자리는 다른 관리자에게 넘기는 것만 돼요.');
+        if (target.role !== 'admin' || target.status !== 'active') return fail(reply, 400, '먼저 그 사람을 관리자로 만들어 주세요.');
+      }
       const who = `${target.name} (@${target.username})`;
       const log = (action: string, detail: string) => audit(req, action, { detail: `${who} · ${detail}` });
 
@@ -163,6 +173,10 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         if (!isSelf) destroyUserSessions(target.id);
         log('member-password', '비밀번호 새로 정함');
       }
+      if (req.body?.top === true) {
+        setTopAdmin(target.id);
+        audit(req, 'member-role', { detail: `${who} · 최고관리자로 (넘겨줌)` });
+      }
       bumpGrants(); // approval or suspension changes whether their 컨테이너 counts
       return { user: publicUser(users.byId(target.id)!) };
     },
@@ -173,9 +187,12 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     const target = users.byId(Number(req.params.id));
     if (!target) return fail(reply, 404, '회원을 찾을 수 없어요.');
     if (target.id === me.id) return fail(reply, 400, '내 계정은 지울 수 없어요.');
+    if (target.id === topAdminId()) return fail(reply, 403, '최고관리자 계정은 지울 수 없어요.');
     db.prepare('UPDATE invite_uses SET outcome = ? WHERE user_id = ?').run(target.status === 'pending' ? 'rejected' : 'deleted', target.id);
     db.prepare('DELETE FROM users WHERE id = ?').run(target.id); // sessions + folders cascade
     retireAccountFiles(target.username);
+    // A member who was let in can't sign up again; a signup that was only turned down can.
+    if (target.status !== 'pending') markGone(target, 'deleted');
     audit(req, target.status === 'pending' ? 'member-reject' : 'member-delete', { detail: `${target.name} (@${target.username})` });
     return { ok: true };
   });

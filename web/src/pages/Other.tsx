@@ -11,7 +11,7 @@ import { Input, Label } from '@/components/ui/input';
 import { Badge, EmptyState, Progress, Skeleton } from '@/components/ui/misc';
 import { api, type Share, type TrashItem, type Usage, type User } from '@/lib/api';
 import { queryClient, refreshFiles, usePageTitle, useUser, type MeResponse } from '@/lib/query';
-import { formatBytes, formatDate, relativeTime } from '@/lib/utils';
+import { formatBytes, formatDate, relativeTime, roleLabel } from '@/lib/utils';
 import { permSummary } from '@/lib/perms';
 import { ActivityLog } from '@/components/ActivityLog';
 import { WithdrawDialog } from '@/components/Legal';
@@ -281,7 +281,7 @@ export function MePage() {
   };
   return (
     <Page>
-      <PageHead title="내 정보" sub={`@${user.username} · ${user.role === 'admin' ? '관리자' : '회원'}`} />
+      <PageHead title="내 정보" sub={`@${user.username} · ${roleLabel(user)}`} />
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="glass grid content-start gap-4 rounded-2xl p-5">
           <div className="flex items-center gap-3">

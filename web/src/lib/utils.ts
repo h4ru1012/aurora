@@ -54,6 +54,29 @@ export function formatDuration(sec: number | undefined): string {
 /** URL path segment for a relative file path (each part encoded, slashes kept). */
 export const encodePath = (rel: string) => rel.split('/').map(encodeURIComponent).join('/');
 
+/**
+ * 컨테이너 is its own place, apart from 스토리지: its own menu, its own address (/container/...).
+ * On the server its files happen to be kept under this name; nothing on screen treats it as a 스토리지 folder.
+ */
+export const BOX = '컨테이너';
+export const inBox = (rel: string) => rel === BOX || rel.startsWith(BOX + '/');
+
+/** The page that shows this path. */
+export function hrefOf(rel: string): string {
+  if (rel === BOX) return '/container';
+  if (inBox(rel)) return `/container/${encodePath(rel.slice(BOX.length + 1))}`;
+  return rel ? `/files/${encodePath(rel)}` : '/files';
+}
+
+/** "스토리지 › 사진 › 여행" / "컨테이너 › 자료". A member's own 컨테이너 doesn't show their id. */
+export function whereLabel(rel: string, ownBox: boolean): string {
+  const parts = rel.split('/').filter(Boolean);
+  return (inBox(rel) ? [BOX, ...parts.slice(ownBox ? 2 : 1)] : ['스토리지', ...parts]).join(' › ');
+}
+
+/** 최고관리자 / 관리자 / 회원 */
+export const roleLabel = (u: { role: string; top?: boolean }) => (u.top ? '최고관리자' : u.role === 'admin' ? '관리자' : '회원');
+
 export const parentOf = (rel: string) => rel.split('/').slice(0, -1).join('/');
 export const baseName = (rel: string) => rel.split('/').pop() ?? rel;
 

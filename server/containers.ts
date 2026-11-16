@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.ts';
-import { db, PERMS, type Grant, type User } from './db.ts';
+import { PERMS, topAdminId, type Grant, type User } from './db.ts';
 
 export const CONTAINER_DIR = '컨테이너';
 export const CONTAINER_DEFAULT_QUOTA = 16 * 1024 ** 3;
@@ -27,23 +27,16 @@ export function ensureContainer(u: Pick<User, 'username' | 'status'>): string | 
 }
 
 /** Bytes this member's 컨테이너 may hold; null = no limit. (column: NULL = default, 0 = no limit) */
-export function containerQuota(u: Pick<User, 'id' | 'role' | 'container_quota'>): number | null {
+export function containerQuota(u: Pick<User, 'id' | 'container_quota'>): number | null {
   if (u.container_quota === 0) return null;
-  // The top admin (the oldest admin account) has no cap unless one was set on purpose.
-  if (u.container_quota == null && isTopAdmin(u)) return null;
+  // The 최고관리자 has no cap unless one was set on purpose.
+  if (u.container_quota == null && u.id === topAdminId()) return null;
   return u.container_quota ?? CONTAINER_DEFAULT_QUOTA;
 }
 
 export function containerGrant(u: User): Grant | null {
   const rel = containerPath(u);
   return rel ? { path: rel, perms: [...PERMS], ownOnly: false } : null;
-}
-
-/** The oldest admin account: the one who owns the site. */
-export function isTopAdmin(u: Pick<User, 'id' | 'role'>): boolean {
-  if (u.role !== 'admin') return false;
-  const top = db.prepare("SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1").get() as { id: number } | undefined;
-  return top?.id === u.id;
 }
 
 /** "컨테이너/haru/사진/a.jpg" -> "haru" (the folder name right under 컨테이너), or null. */

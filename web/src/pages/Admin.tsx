@@ -33,7 +33,8 @@ import { Badge, EmptyState, Skeleton } from '@/components/ui/misc';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, type Grant, type Invite, type User } from '@/lib/api';
 import { queryClient, useUser } from '@/lib/query';
-import { cn, formatBytes, formatDate, relativeTime } from '@/lib/utils';
+import { cn, formatBytes, formatDate, relativeTime, roleLabel } from '@/lib/utils';
+import { Tooltip } from '@/components/ui/tooltip';
 import { GrantEditor } from '@/components/GrantEditor';
 import { permSummary } from '@/lib/perms';
 import { GroupPicker, GroupsPanel, LimitsDialog, limitSummary, MemberGroupsDialog } from '@/components/AdminGroups';
@@ -467,7 +468,7 @@ export function MembersPanel() {
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 lg:contents">
                       <span>
-                        <Badge tone={u.role === 'admin' ? 'violet' : 'muted'}>{u.role === 'admin' ? '관리자' : '회원'}</Badge>
+                        <Badge tone={u.role === 'admin' ? 'violet' : 'muted'}>{roleLabel(u)}</Badge>
                       </span>
                       <span className="flex min-w-0 flex-wrap gap-1">
                         {u.role === 'admin' ? (
@@ -559,6 +560,16 @@ function MemberMenu({
   patch: (u: User, body: Record<string, unknown>, msg: string) => Promise<unknown>;
 }) {
   const self = u.id === me.id;
+  // 최고관리자: only they change that account, and only they make or unmake admins.
+  if (u.top && !self) {
+    return (
+      <Tooltip label="최고관리자 계정은 최고관리자만 바꿀 수 있어요.">
+        <span className="grid size-10 place-items-center text-muted-foreground/50">
+          <ShieldCheck className="size-[18px]" />
+        </span>
+      </Tooltip>
+    );
+  }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -586,7 +597,21 @@ function MemberMenu({
         </DropdownMenuItem>
         {!self && (
           <>
-            {u.role === 'admin' ? (
+            {me.top && u.role === 'admin' && u.status === 'active' && (
+              <DropdownMenuItem
+                onSelect={() =>
+                  onConfirm({
+                    title: `${u.name} 님에게 최고관리자 자리를 넘길까요?`,
+                    description: '최고관리자는 한 명뿐이에요. 넘기면 나는 보통 관리자가 되고, 되돌리려면 그 사람이 다시 넘겨 줘야 해요.',
+                    label: '넘기기',
+                    run: () => patch(u, { top: true }, `${u.name} 님이 최고관리자가 됐어요.`).then(() => queryClient.invalidateQueries()),
+                  })
+                }
+              >
+                <ShieldCheck /> 최고관리자 자리 넘기기
+              </DropdownMenuItem>
+            )}
+            {!me.top ? null : u.role === 'admin' ? (
               <DropdownMenuItem onSelect={() => void patch(u, { role: 'user' }, `${u.name} 님을 회원으로 바꿨어요.`)}>
                 <ShieldOff /> 관리자 권한 빼기
               </DropdownMenuItem>

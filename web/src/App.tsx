@@ -61,6 +61,7 @@ export function App() {
       <Route path="/privacy" element={<LegalPage which="privacy" />} />
       <Route path="/s/:id" element={<ShareViewPage />} />
       <Route path="/files/*" element={<RequireUser><FilesPage /></RequireUser>} />
+      <Route path="/container/*" element={<RequireUser><FilesPage box /></RequireUser>} />
       <Route path="/search" element={<RequireUser><SearchPage /></RequireUser>} />
       <Route path="/recent" element={<RequireUser><RecentPage /></RequireUser>} />
       <Route path="/me" element={<RequireUser><MePage /></RequireUser>} />
