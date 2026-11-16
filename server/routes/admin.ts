@@ -10,8 +10,8 @@ import { validPassword } from './auth.ts';
 import { audit } from '../audit.ts';
 import { bumpGrants, groups } from '../groups.ts';
 import { emailRequired } from '../email.ts';
-import { retireContainer } from '../containers.ts';
-import { rewriteRefs } from './fs.ts';
+import { CONTAINER_DIR } from '../containers.ts';
+import { retireAccountFiles } from './fs.ts';
 
 const ROLES: Role[] = ['admin', 'user'];
 const STATUSES: UserStatus[] = ['pending', 'active', 'disabled'];
@@ -175,8 +175,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     if (target.id === me.id) return fail(reply, 400, '내 계정은 지울 수 없어요.');
     db.prepare('UPDATE invite_uses SET outcome = ? WHERE user_id = ?').run(target.status === 'pending' ? 'rejected' : 'deleted', target.id);
     db.prepare('DELETE FROM users WHERE id = ?').run(target.id); // sessions + folders cascade
-    const kept = retireContainer(target.username);
-    if (kept) rewriteRefs(kept.from, kept.to);
+    retireAccountFiles(target.username);
     audit(req, target.status === 'pending' ? 'member-reject' : 'member-delete', { detail: `${target.name} (@${target.username})` });
     return { ok: true };
   });
@@ -337,7 +336,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/admin/folders', async () => {
     const names = fs
       .readdirSync(config.filesRoot, { withFileTypes: true })
-      .filter((d) => d.isDirectory() && !isHiddenName(d.name))
+      // 컨테이너 is never handed out: each member gets their own by themselves.
+      .filter((d) => d.isDirectory() && !isHiddenName(d.name) && d.name !== CONTAINER_DIR)
       .map((d) => d.name)
       .sort((a, b) => a.localeCompare(b, 'ko'));
     return { folders: names };

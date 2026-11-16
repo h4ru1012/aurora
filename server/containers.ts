@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.ts';
-import { PERMS, type Grant, type User } from './db.ts';
+import { db, PERMS, type Grant, type User } from './db.ts';
 
 export const CONTAINER_DIR = '컨테이너';
 export const CONTAINER_DEFAULT_QUOTA = 16 * 1024 ** 3;
@@ -27,14 +27,23 @@ export function ensureContainer(u: Pick<User, 'username' | 'status'>): string | 
 }
 
 /** Bytes this member's 컨테이너 may hold; null = no limit. (column: NULL = default, 0 = no limit) */
-export function containerQuota(u: Pick<User, 'container_quota'>): number | null {
+export function containerQuota(u: Pick<User, 'id' | 'role' | 'container_quota'>): number | null {
   if (u.container_quota === 0) return null;
+  // The top admin (the oldest admin account) has no cap unless one was set on purpose.
+  if (u.container_quota == null && isTopAdmin(u)) return null;
   return u.container_quota ?? CONTAINER_DEFAULT_QUOTA;
 }
 
 export function containerGrant(u: User): Grant | null {
   const rel = containerPath(u);
   return rel ? { path: rel, perms: [...PERMS], ownOnly: false } : null;
+}
+
+/** The oldest admin account: the one who owns the site. */
+export function isTopAdmin(u: Pick<User, 'id' | 'role'>): boolean {
+  if (u.role !== 'admin') return false;
+  const top = db.prepare("SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1").get() as { id: number } | undefined;
+  return top?.id === u.id;
 }
 
 /** "컨테이너/haru/사진/a.jpg" -> "haru" (the folder name right under 컨테이너), or null. */
@@ -46,24 +55,29 @@ export function containerNameOf(rel: string): string | null {
 /** The 컨테이너 folder itself (not something inside it). */
 export const isContainerRoot = (rel: string) => rel === CONTAINER_DIR || (rel.startsWith(CONTAINER_DIR + '/') && rel.split('/').length === 2);
 
-/** When an account goes away the folder stays for the admin, under a name no new member can get. */
-export function retireContainer(username: string): { from: string; to: string } | null {
+/**
+ * When an account goes away the folder stays for the admin, under a name no new member can get
+ * (an empty one is just removed). Always says where the old path now points, so leftovers that
+ * still name it (trash, links) can be moved or dropped. `kept` = the folder still exists.
+ */
+export function retireContainer(username: string): { from: string; to: string; kept: boolean } | null {
   if (!SAFE_NAME.test(username)) return null;
   const from = `${CONTAINER_DIR}/${username}`;
   const abs = path.join(config.filesRoot, from);
+  const d = new Date();
+  const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  let to = `${from} (탈퇴 ${stamp})`;
+  for (let i = 2; fs.existsSync(path.join(config.filesRoot, to)); i++) to = `${from} (탈퇴 ${stamp} ${i})`;
   try {
-    if (!fs.statSync(abs).isDirectory()) return null;
+    if (!fs.statSync(abs).isDirectory()) return { from, to, kept: false };
     if (fs.readdirSync(abs).length === 0) {
       fs.rmdirSync(abs);
-      return null;
+      return { from, to, kept: false };
     }
-    const d = new Date();
-    const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    let to = `${from} (탈퇴 ${stamp})`;
-    for (let i = 2; fs.existsSync(path.join(config.filesRoot, to)); i++) to = `${from} (탈퇴 ${stamp} ${i})`;
     fs.renameSync(abs, path.join(config.filesRoot, to));
-    return { from, to };
-  } catch {
-    return null;
+    return { from, to, kept: true };
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') console.error(`[container] could not retire ${from}:`, err);
+    return { from, to, kept: false };
   }
 }

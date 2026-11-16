@@ -22,8 +22,7 @@ import { BLOCKED_MESSAGE, isBlocked, recordLoginFailure } from '../blocks.ts';
 import { clientInfo } from '../audit.ts';
 import { groups } from '../groups.ts';
 import { usageOf } from '../limits.ts';
-import { retireContainer } from '../containers.ts';
-import { rewriteRefs } from './fs.ts';
+import { retireAccountFiles } from './fs.ts';
 import { legalDocs } from '../legal.ts';
 import { checkCode, cleanEmail, EMAIL_RE, emailRequired, emailTaken, MailRateError, pendingEmail, sendCode } from '../email.ts';
 import { mailError, mailInfo } from '../mail.ts';
@@ -178,8 +177,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     audit(req, 'withdraw', { detail: `${u.name} (@${u.username})` });
     db.prepare('UPDATE invite_uses SET outcome = ? WHERE user_id = ?').run('deleted', u.id);
     db.prepare('DELETE FROM users WHERE id = ?').run(u.id); // sessions, folders, groups cascade
-    const kept = retireContainer(u.username);
-    if (kept) rewriteRefs(kept.from, kept.to);
+    retireAccountFiles(u.username);
     destroySession(req, reply);
     return { ok: true };
   });
