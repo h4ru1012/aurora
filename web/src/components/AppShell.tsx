@@ -309,7 +309,7 @@ function SearchBox() {
   return (
     <form
       role="search"
-      className="relative w-full max-w-[520px]"
+      className="relative w-full max-w-[560px]"
       onSubmit={(e) => {
         e.preventDefault();
         if (q.trim()) navigate(`/search?q=${encodeURIComponent(q.trim())}`);
@@ -387,15 +387,19 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         )}
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-30 flex h-[72px] items-center gap-3 border-b border-border bg-[rgba(7,8,13,0.7)] px-4 backdrop-blur-xl sm:px-6">
+          {/* Wide screens: search in the middle (three columns: empty · search · account). Narrow: menu · search · account in a row. */}
+          <header className="sticky top-0 z-30 flex h-[72px] items-center gap-3 border-b border-border bg-[rgba(7,8,13,0.7)] px-4 backdrop-blur-xl sm:px-6 lg:grid lg:grid-cols-[1fr_minmax(0,560px)_1fr]">
             <Button variant="ghost" size="icon" className="-ml-2 lg:hidden" onClick={() => setDrawer(true)}>
               <Menu />
               <span className="sr-only">메뉴</span>
             </Button>
-            <div className="flex min-w-0 flex-1">
+            <div className="hidden lg:block" />
+            <div className="flex min-w-0 flex-1 justify-center">
               <SearchBox />
             </div>
-            <UserMenu />
+            <div className="flex justify-end">
+              <UserMenu />
+            </div>
           </header>
           <main className="min-w-0 flex-1 pb-28 lg:pb-10">{children}</main>
         </div>
