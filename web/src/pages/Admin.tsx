@@ -387,6 +387,7 @@ export function MembersPanel() {
                       {u.emailVerified ? <Badge tone="ok">메일 인증됨</Badge> : <Badge tone="warn">메일 인증 전</Badge>}
                     </div>
                   )}
+                  {!!u.pastAccounts?.length && <PastAccounts list={u.pastAccounts} />}
                   {u.inviteCode && (
                     <div className="mt-1">
                       <Badge tone="violet">
@@ -661,5 +662,17 @@ function MemberMenu({
         )}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** "전에 가입했던 이메일이에요": the same e-mail belonged to accounts that left or were deleted. */
+function PastAccounts({ list }: { list: NonNullable<User['pastAccounts']> }) {
+  return (
+    <div className="mt-1.5 rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1.5 text-xs text-danger-soft">
+      전에 가입했던 이메일이에요.{' '}
+      {list
+        .map((g) => `@${g.username} (${new Date(g.at).toLocaleDateString('ko-KR')} ${g.how === 'withdraw' ? '본인이 탈퇴' : '관리자가 삭제'})`)
+        .join(', ')}
+    </div>
   );
 }

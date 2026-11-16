@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import type { FastifyInstance } from 'fastify';
-import { currentUser, destroyUserSessions, hashPassword, markGone, publicUser, requireAdmin, users } from '../auth.ts';
+import { currentUser, destroyUserSessions, goneWithEmail, hashPassword, markGone, publicUser, requireAdmin, users } from '../auth.ts';
 import { config } from '../config.ts';
 import { db, DEFAULT_PERMS, PERMS, setTopAdmin, topAdminId, type Grant, type Perm, type Invite, type Role, type UserStatus } from '../db.ts';
 import { cleanRel, isHiddenName, PathError } from '../files.ts';
@@ -80,7 +80,13 @@ function publicInvite(i: Invite) {
 export async function adminRoutes(app: FastifyInstance): Promise<void> {
   app.addHook('preHandler', requireAdmin);
 
-  app.get('/api/admin/users', async () => ({ users: users.all().map(publicUser) }));
+  app.get('/api/admin/users', async () => ({
+    users: users.all().map((u) => {
+      const p = publicUser(u);
+      // Signed up with the e-mail of an account that left or was deleted.
+      return { ...p, pastAccounts: goneWithEmail(p.email) };
+    }),
+  }));
 
   app.patch<{ Params: { id: string }; Body: { role?: unknown; status?: unknown; name?: unknown; folders?: unknown; password?: unknown; groups?: unknown; downloadDailyGB?: unknown; uploadQuotaGB?: unknown; containerQuotaGB?: unknown; speedDownMBps?: unknown; speedUpMBps?: unknown; top?: unknown } }>(
     '/api/admin/users/:id',

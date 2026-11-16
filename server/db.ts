@@ -176,7 +176,7 @@ addColumn('users', 'upload_quota', 'INTEGER');
 addColumn('users', 'container_quota', 'INTEGER');
 addColumn('users', 'top', 'INTEGER NOT NULL DEFAULT 0');
 // Accounts that left (withdrew) or were deleted by an admin: the same username can't sign up again.
-// (The email column is no longer filled; the address may come back under another username.)
+// email = fingerprint (sha256) of their address: it may sign up again under another id, and the admin is told.
 // A signup that was only rejected is not kept here.
 db.exec(`CREATE TABLE IF NOT EXISTS gone_accounts (
   username TEXT PRIMARY KEY COLLATE NOCASE,

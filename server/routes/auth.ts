@@ -7,6 +7,7 @@ import {
   destroySession,
   destroyUserSessions,
   hashPassword,
+  goneWithEmail,
   isGone,
   markGone,
   publicUser,
@@ -254,7 +255,11 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
           return fail(reply, 502, '인증 메일을 보내지 못했어요. 주소를 확인하거나 잠시 후 다시 해 주세요.');
         }
       }
-      audit(req, 'signup', { userId: id, detail: [email, invite ? `초대 코드 ${invite.code}` : ''].filter(Boolean).join(' · ') || undefined });
+      const past = goneWithEmail(email).map((g) => `@${g.username}`);
+      audit(req, 'signup', {
+        userId: id,
+        detail: [email, invite ? `초대 코드 ${invite.code}` : '', past.length ? `전에 탈퇴·삭제된 계정의 이메일 (${past.join(', ')})` : ''].filter(Boolean).join(' · ') || undefined,
+      });
       // Counts towards the limit so nobody can flood the approval list.
       if (!invite) signupLimiter.recordFailure(clientInfo(req).ip);
       return reply.code(201).send({ user: null, pending: true, emailSent: mustConfirm, email: mustConfirm ? email : null });

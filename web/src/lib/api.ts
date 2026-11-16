@@ -41,6 +41,8 @@ export interface User {
   needsConsent?: boolean;
   email?: string | null;
   emailVerified?: boolean;
+  /** Admin list only: accounts that left or were deleted and used this e-mail. */
+  pastAccounts?: { username: string; how: 'withdraw' | 'deleted'; at: number }[];
   /** Must add / confirm an e-mail before using the site. */
   needsEmail?: boolean;
   termsAgreedAt?: number | null;
