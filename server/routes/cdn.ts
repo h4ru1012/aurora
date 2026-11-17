@@ -14,7 +14,7 @@ export async function cdnRoutes(app: FastifyInstance): Promise<void> {
     if (!config.cdnFolder) return sendStatus(reply, 404); // turned off in settings
     let rel: string;
     try {
-      rel = cleanRel(decodeURIComponent(req.params['*'] ?? ''));
+      rel = cleanRel(req.params['*'] ?? ''); // the router has already decoded it
     } catch {
       return sendStatus(reply, 404);
     }

@@ -5,7 +5,7 @@ import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { currentUser, purgeExpiredSessions, requireAdmin, sessionToken } from '../auth.ts';
 import { appRoot, config } from '../config.ts';
-import { db } from '../db.ts';
+import { db, topAdminId } from '../db.ts';
 import { internalPath } from '../files.ts';
 import { purgeOldTrash } from '../ops.ts';
 import { getSettings, updateSettings } from '../settings.ts';
@@ -153,7 +153,7 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
 
   app.patch<{ Body: Record<string, unknown> }>('/api/admin/settings', async (req, reply) => {
     try {
-      if (req.body?.emailVerification === true && !mailInfo().configured) {
+      if (req.body?.emailVerification === true && !getSettings().emailVerification && !mailInfo().configured) {
         return fail(reply, 400, '메일 서버가 설정되지 않아서 켤 수 없어요. NAS 컨테이너에 SMTP 설정을 먼저 넣어 주세요.');
       }
       const before = getSettings();
@@ -202,8 +202,11 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
   app.delete<{ Params: { id: string } }>('/api/admin/sessions/:id', async (req, reply) => {
     if (!/^[0-9a-f]{16}$/.test(req.params.id)) return fail(reply, 400, '세션이 올바르지 않아요.');
     const s = db
-      .prepare('SELECT u.name, u.username, s.ip FROM sessions s JOIN users u ON u.id = s.user_id WHERE substr(s.token_hash, 1, 16) = ?')
-      .get(req.params.id) as { name: string; username: string; ip: string | null } | undefined;
+      .prepare('SELECT u.id, u.name, u.username, s.ip FROM sessions s JOIN users u ON u.id = s.user_id WHERE substr(s.token_hash, 1, 16) = ?')
+      .get(req.params.id) as { id: number; name: string; username: string; ip: string | null } | undefined;
+    // The 최고관리자's devices are theirs to log out, like everything else about that account.
+    const top = topAdminId();
+    if (s && s.id === top && currentUser(req)!.id !== top) return fail(reply, 403, '최고관리자의 기기는 최고관리자만 로그아웃시킬 수 있어요.');
     db.prepare('DELETE FROM sessions WHERE substr(token_hash, 1, 16) = ?').run(req.params.id);
     if (s) audit(req, 'session-end', { detail: `${s.name} (@${s.username})${s.ip ? ` · ${s.ip}` : ''}` });
     return { ok: true };
@@ -213,7 +216,12 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
   app.post('/api/admin/sessions/revoke-others', async (req) => {
     const tok = sessionToken(req);
     const mine = tok ? sha256(tok) : '';
-    const r = db.prepare('DELETE FROM sessions WHERE token_hash != ?').run(mine);
+    const top = topAdminId();
+    // Everyone but me, and but the 최고관리자 unless that is me.
+    const r =
+      top === null || currentUser(req)!.id === top
+        ? db.prepare('DELETE FROM sessions WHERE token_hash != ?').run(mine)
+        : db.prepare('DELETE FROM sessions WHERE token_hash != ? AND user_id != ?').run(mine, top);
     audit(req, 'session-end-all', { detail: `${r.changes}개 기기` });
     return { removed: Number(r.changes) };
   });

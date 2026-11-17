@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.ts';
 import { db } from './db.ts';
+import { CONTAINER_DIR } from './containers.ts';
+import { localDate } from './util.ts';
 
 db.exec(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
 
@@ -89,7 +91,7 @@ export function loadSettings(): Settings {
   }
   current = next;
   if (!current.legalDate) {
-    current.legalDate = new Date().toISOString().slice(0, 10);
+    current.legalDate = localDate();
     db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('legalDate', ?)").run(JSON.stringify(current.legalDate));
   }
   apply(current);
@@ -188,7 +190,7 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
         if (v === true) {
           next.legalVersion = current.legalVersion + 1;
           // Today, unless the date was picked by hand in the same save.
-          if (patch.legalDate === undefined || patch.legalDate === current.legalDate) next.legalDate = new Date().toISOString().slice(0, 10);
+          if (patch.legalDate === undefined || patch.legalDate === current.legalDate) next.legalDate = localDate();
         }
         break;
       case 'speedDownloadMBps':
@@ -219,6 +221,8 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
       case 'cdnFolder': {
         const s = str(v, 100);
         if (!s || /[/\\]|^\.|\.\./.test(s)) throw new Error('CDN 폴더는 최상위 폴더 이름 하나여야 해요.');
+        // Everything in it is public: never the members' private 컨테이너 or a NAS system folder.
+        if (s === CONTAINER_DIR || /^[@#]/.test(s)) throw new Error(`'${s}' 폴더는 CDN 으로 쓸 수 없어요.`);
         next.cdnFolder = s;
         break;
       }

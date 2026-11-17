@@ -27,11 +27,12 @@ import {
   type Entry,
   type Kind,
   can,
+  grantFor,
 } from '../files.ts';
 import { listTrash, makeZip, moveFs, moveInto, purgeTrash, restoreTrash, trashItems } from '../ops.ts';
 import { sendFile } from '../serve.ts';
 import { mediaInfo, thumbnail, THUMB_SIZES } from '../thumbs.ts';
-import { contentDisposition, fail, fsErrorMessage, randomId } from '../util.ts';
+import { contentDisposition, fail, fsErrorMessage, localDate, randomId } from '../util.ts';
 import { cdnLink } from './cdn.ts';
 import { audit, auditBrowse } from '../audit.ts';
 import { assertContainerRoom, assertDownloadAllowed, assertFolderRoom, assertUploadAllowed, folderQuotaFor, filesChanged, filesVersionNow, forgetFolderSizes } from '../limits.ts';
@@ -310,7 +311,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
         total += st.isDirectory() ? dirSize(absPath(r)) : st.size;
       }
       assertDownloadAllowed(u, total);
-      const base = rels.length === 1 ? rels[0].split('/').pop()! : typeof req.body?.name === 'string' && req.body.name.trim() ? req.body.name.trim() : `${config.siteName}-${new Date().toISOString().slice(0, 10)}`;
+      const base = rels.length === 1 ? rels[0].split('/').pop()! : typeof req.body?.name === 'string' && req.body.name.trim() ? req.body.name.trim() : `${config.siteName}-${localDate()}`;
       const token = randomId(24);
       const now = Date.now();
       for (const [k, v] of zipTokens) if (v.expires < now) zipTokens.delete(k);
@@ -403,6 +404,12 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const dest = cleanRel(req.body?.to);
       for (const r of rels) assertChange(u, r, 'edit');
       assertCan(u, dest, 'edit');
+      // Taking something out of a folder (into another one, or into their own 컨테이너) removes it for
+      // everyone else there, the same as deleting it: that needs the delete permission where it was.
+      if (u.role !== 'admin') {
+        const area = (rel: string) => grantFor(u, rel)?.path ?? null;
+        for (const r of rels) if (area(r) !== area(dest)) assertChange(u, r, 'delete');
+      }
       const sizeOf = (list: string[]) =>
         list.reduce((n, r) => {
           const st = fs.statSync(absPath(r));
@@ -513,7 +520,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/favorites', { preHandler: requireUser }, async (req) => {
     const u = user(req);
     const rows = db.prepare('SELECT path, color FROM favorites WHERE user_id = ? ORDER BY path').all(u.id) as { path: string; color: string }[];
-    return { favorites: rows.filter((r) => fs.existsSync(absPath(r.path)) && (allowedRoots(u) === null || assertOk(u, r.path))) };
+    return { favorites: rows.filter((r) => existsSafe(r.path) && (allowedRoots(u) === null || assertOk(u, r.path))) };
   });
 
   app.post<{ Body: { path?: unknown; color?: unknown } }>('/api/favorites', { preHandler: requireUser }, async (req, reply) => {
@@ -619,6 +626,15 @@ function assertOk(u: User, rel: string): boolean {
   try {
     assertAccess(u, rel);
     return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Exists and stays inside the files root (a broken entry must not break the whole list). */
+function existsSafe(rel: string): boolean {
+  try {
+    return fs.existsSync(absPath(rel));
   } catch {
     return false;
   }

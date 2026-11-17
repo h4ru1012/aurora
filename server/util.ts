@@ -56,3 +56,8 @@ export function fsErrorMessage(err: unknown): { code: number; message: string } 
       return { code: 500, message: '파일 작업 중 문제가 생겼어요.' };
   }
 }
+
+/** Today as YYYY-MM-DD in the server's time zone (TZ=Asia/Seoul in the Docker image), not UTC. */
+export function localDate(d = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}

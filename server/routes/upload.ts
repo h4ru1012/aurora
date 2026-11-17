@@ -272,10 +272,10 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
       writing.delete(key);
     }
     if (!states.has(s.id)) return fail(reply, 404, '업로드가 취소됐어요.');
-    if (seen === expected) {
-      s.doneSet.add(index);
-      save(s);
-    }
+    // Not all of it arrived: say so, so the browser sends this piece again (instead of taking it as done).
+    if (seen !== expected) return reply.code(503).send({ error: '조각이 다 오지 않았어요. 다시 보낼게요.', received: received(s) });
+    s.doneSet.add(index);
+    save(s);
     const complete = s.doneSet.size === chunkCount(s);
     if (!complete) return { received: received(s), complete };
     try {
