@@ -178,6 +178,10 @@ export function assertChange(user: User, rel: string, perm: 'edit' | 'delete'): 
   if (perm === 'edit' && isContainerRoot(rel)) throw new PathError(403, '컨테이너 자체는 이름을 바꾸거나 옮길 수 없어요.');
   if (user.role === 'admin') return;
   if (isContainerRoot(rel)) throw new PathError(403, '컨테이너 자체는 바꾸거나 지울 수 없어요. 안에 있는 것만 돼요.');
+  // A folder the admin opened to this member (or their group) is shared with others: only what is inside it may change.
+  if (effectiveGrants(user.id).some((g) => g.path === rel)) {
+    throw new PathError(403, '관리자가 열어 준 폴더 자체는 이름을 바꾸거나 옮기거나 지울 수 없어요. 안에 있는 것만 돼요.');
+  }
   const g = grantFor(user, rel);
   if (g?.ownOnly && !owns(user.id, rel)) {
     throw new PathError(403, perm === 'edit' ? '내가 올린 파일만 수정할 수 있어요.' : '내가 올린 파일만 삭제할 수 있어요.');

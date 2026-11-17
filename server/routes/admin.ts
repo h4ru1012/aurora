@@ -142,7 +142,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
           const b = gb(downloadDailyGB);
           if (b === undefined) throw new Refused('하루 다운로드 제한은 GB 숫자로 적어 주세요.');
           db.prepare('UPDATE users SET download_daily = ? WHERE id = ?').run(b, target.id);
-          log('member-limits', `하루 다운로드 ${b ? `${downloadDailyGB} GB` : '제한 없음'}`);
+          if (b !== target.download_daily) log('member-limits', `하루 다운로드 ${b ? `${downloadDailyGB} GB` : '제한 없음'}`);
         }
         // 컨테이너 size: null = default (16GB), 0 = no limit, else GB.
         if (containerQuotaGB !== undefined) {
@@ -150,13 +150,13 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
           const b = v === null || v === '' ? null : v === 0 ? 0 : typeof v === 'number' && v > 0 && v <= 1_000_000 ? Math.round(v * 1024 ** 3) : undefined;
           if (b === undefined) throw new Refused('컨테이너 용량은 GB 숫자로 적어 주세요.');
           db.prepare('UPDATE users SET container_quota = ? WHERE id = ?').run(b, target.id);
-          log('member-limits', `컨테이너 용량 ${b === null ? '기본값(16 GB)' : b === 0 ? '제한 없음' : `${v} GB`}`);
+          if (b !== target.container_quota) log('member-limits', `컨테이너 용량 ${b === null ? '기본값(16 GB)' : b === 0 ? '제한 없음' : `${v} GB`}`);
         }
         if (uploadQuotaGB !== undefined) {
           const b = gb(uploadQuotaGB);
           if (b === undefined) throw new Refused('업로드 할당량은 GB 숫자로 적어 주세요.');
           db.prepare('UPDATE users SET upload_quota = ? WHERE id = ?').run(b, target.id);
-          log('member-limits', `업로드 할당량 ${b ? `${uploadQuotaGB} GB` : '제한 없음'}`);
+          if (b !== target.upload_quota) log('member-limits', `업로드 할당량 ${b ? `${uploadQuotaGB} GB` : '제한 없음'}`);
         }
         // Speeds: null = site default, 0 = no limit, else MB/s.
         const speed = (v: unknown) => (v === null ? null : v === 0 ? 0 : typeof v === 'number' && v > 0 && v <= 100_000 ? Math.round(v * 1024 * 1024) : undefined);
@@ -168,17 +168,19 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
           const b = speed(val);
           if (b === undefined) throw new Refused('속도는 MB/s 숫자로 적어 주세요.');
           db.prepare(`UPDATE users SET ${col} = ? WHERE id = ?`).run(b, target.id);
-          log('member-limits', `${label} ${b === null ? '기본값' : b === 0 ? '제한 없음' : `${val} MB/s`}`);
+          if (b !== target[col]) log('member-limits', `${label} ${b === null ? '기본값' : b === 0 ? '제한 없음' : `${val} MB/s`}`);
         }
         if (groupIds !== undefined) {
           const ids = Array.isArray(groupIds) ? groupIds.filter((x): x is number => Number.isInteger(x)) : [];
+          const before = groups.of(target.id).map((g) => g.id).join(',');
           groups.setUserGroups(target.id, ids);
-          log('member-groups', groups.of(target.id).map((g) => g.name).join(', ') || '없음');
+          if (groups.of(target.id).map((g) => g.id).join(',') !== before) log('member-groups', groups.of(target.id).map((g) => g.name).join(', ') || '없음');
         }
         if (folders !== undefined) {
           const list = cleanGrants(folders);
+          const before = JSON.stringify(users.folders(target.id));
           users.setFolders(target.id, list);
-          log('member-folders', list.length ? list.map((g) => `${g.path}(${g.perms.join('·')}${g.ownOnly ? '·본인것만' : ''})`).join(', ') : '없음');
+          if (JSON.stringify(users.folders(target.id)) !== before) log('member-folders', list.length ? list.map((g) => `${g.path}(${g.perms.join('·')}${g.ownOnly ? '·본인것만' : ''})`).join(', ') : '없음');
         }
         if (password !== undefined) {
           if (!validPassword(password)) throw new Refused('비밀번호는 8자 이상이어야 해요.');

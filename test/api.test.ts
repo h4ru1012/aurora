@@ -463,7 +463,7 @@ test('limits: daily download amount, member upload quota, folder size cap; usage
   // Moving into a capped folder is checked like an upload for members; admins may go over.
   await admin.req('PATCH', `/api/admin/users/${id}`, {
     folders: [
-      { path: 'CDN', perms: ['list', 'open', 'download', 'zip', 'upload', 'edit'] },
+      { path: 'CDN', perms: ['list', 'open', 'download', 'zip', 'upload', 'edit', 'delete'] }, // taking it out of CDN needs delete there
       { path: '상자2', perms: ['list', 'open', 'upload', 'edit'] },
     ],
   });
@@ -803,4 +803,69 @@ test('컨테이너: own folder with a size cap, private to its member, kept when
   assert.equal((await admin.req('POST', '/api/fs/rename', { path: `컨테이너/${kept[0]}`, name: 'boxz' })).status, 403);
   assert.equal((await admin.req('POST', '/api/shares', { path: '컨테이너' })).status, 403);
   assert.equal((await admin.req('PATCH', `/api/admin/users/${bId}`, { role: 'user' })).status, 200);
+});
+
+test('review fixes: moving out needs delete, opened folders stay put, CDN names, links, sessions, chunks, e-mails', async () => {
+  // A member who may edit '사진' but not delete there.
+  const m = new Client();
+  const signup = (body: object) =>
+    fetch(base + '/api/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json', origin: base, 'x-forwarded-for': '192.0.2.160' }, body: JSON.stringify(body) });
+  assert.equal((await signup({ agree: true, username: 'mover1', name: '옮김', password: 'mover1-pass', email: 'mover@example.com' })).status, 201);
+  // The same address again (kept unconfirmed while verification is off): refused, not a server error.
+  assert.equal((await signup({ agree: true, username: 'mover2', name: '또', password: 'mover2-pass', email: 'MOVER@example.com' })).status, 409);
+  const id = (await admin.req('GET', '/api/admin/users')).json.users.find((u: { username: string }) => u.username === 'mover1').id;
+  await admin.req('PATCH', `/api/admin/users/${id}`, { status: 'active', folders: [{ path: '사진', perms: ['list', 'open', 'upload', 'edit', 'share'] }] });
+  assert.equal((await m.req('POST', '/api/auth/login', { username: 'mover1', password: 'mover1-pass' })).status, 200);
+  const box = (await m.req('GET', '/api/me')).json.user.container as string;
+  assert.equal((await m.req('POST', '/api/uploads', { dir: '사진', name: 'mv.txt', size: 0 })).status, 201);
+  assert.equal((await m.req('POST', '/api/fs/mkdir', { path: '사진', name: '안쪽' })).status, 201);
+  // Inside the same folder: fine. Out of it (into their own 컨테이너): that is deleting for everyone else.
+  assert.equal((await m.req('POST', '/api/fs/move', { paths: ['사진/mv.txt'], to: '사진/안쪽' })).status, 200);
+  assert.equal((await m.req('POST', '/api/fs/move', { paths: ['사진/안쪽/mv.txt'], to: box })).status, 403);
+  // The opened folder itself can't be renamed, moved or deleted by the member, even with every permission.
+  assert.equal((await m.req('POST', '/api/fs/rename', { path: '사진', name: '사진2' })).status, 403);
+  await admin.req('PATCH', `/api/admin/users/${id}`, { folders: [{ path: '사진', perms: ['list', 'open', 'upload', 'edit', 'delete', 'share'] }] });
+  assert.equal((await m.req('POST', '/api/fs/move', { paths: ['사진'], to: box })).status, 403);
+  assert.equal((await m.req('POST', '/api/fs/delete', { paths: ['사진'] })).status, 403);
+  assert.equal((await m.req('GET', '/api/fs/list')).json.entries.some((e: { name: string }) => e.name === '사진'), true);
+  // With delete there, taking it out works.
+  assert.equal((await m.req('POST', '/api/fs/move', { paths: ['사진/안쪽/mv.txt'], to: box })).status, 200);
+
+  // A suspended member's links stop working, and work again once they are let back in.
+  const link = (await m.req('POST', '/api/shares', { path: '사진/안쪽' })).json.share.id as string;
+  assert.equal((await fetch(`${base}/api/s/${link}`)).status, 200);
+  await admin.req('PATCH', `/api/admin/users/${id}`, { status: 'disabled' });
+  assert.equal((await fetch(`${base}/api/s/${link}`)).status, 404);
+  await admin.req('PATCH', `/api/admin/users/${id}`, { status: 'active' });
+  assert.equal((await fetch(`${base}/api/s/${link}`)).status, 200);
+  assert.equal((await m.req('POST', '/api/auth/login', { username: 'mover1', password: 'mover1-pass' })).status, 200); // suspension logged them out
+
+  // Saving the same limits again doesn't fill the log.
+  const limitLines = async () => (await admin.req('GET', '/api/admin/activity?action=member-limits&limit=500')).json.activity.length as number;
+  await admin.req('PATCH', `/api/admin/users/${id}`, { downloadDailyGB: 5 });
+  const n = await limitLines();
+  await admin.req('PATCH', `/api/admin/users/${id}`, { downloadDailyGB: 5, uploadQuotaGB: null, speedDownMBps: null });
+  assert.equal(await limitLines(), n);
+
+  // CDN: names with % work; the private 컨테이너 or a NAS system folder can't become the CDN folder.
+  fs.writeFileSync(path.join(files, 'CDN', '100% 진짜.txt'), 'ok');
+  const pct = await fetch(`${base}/c/${encodeURIComponent('100% 진짜.txt')}`);
+  assert.equal(pct.status, 200);
+  assert.equal(await pct.text(), 'ok');
+  assert.equal((await admin.req('PATCH', '/api/admin/settings', { cdnFolder: '컨테이너' })).status, 400);
+  assert.equal((await admin.req('PATCH', '/api/admin/settings', { cdnFolder: '@eaDir' })).status, 400);
+
+  // A piece that didn't fully arrive is refused, so the browser sends it again.
+  const up = await m.req('POST', '/api/uploads', { dir: '사진', name: 'half.bin', size: 10 });
+  assert.equal((await m.req('PUT', `/api/uploads/${up.json.id}?offset=0`, undefined, Buffer.alloc(5, 1))).status, 503);
+  const fine = await m.req('PUT', `/api/uploads/${up.json.id}?offset=0`, undefined, Buffer.alloc(10, 1));
+  assert.equal(fine.json.complete, true);
+
+  // Another admin can't log the 최고관리자 out, one device or all.
+  await admin.req('PATCH', `/api/admin/users/${id}`, { role: 'admin' });
+  const topSession = (await admin.req('GET', '/api/admin/sessions')).json.sessions.find((s: { username: string; current: boolean }) => s.username === 'boss' && s.current);
+  assert.equal((await m.req('DELETE', `/api/admin/sessions/${topSession.id}`)).status, 403);
+  assert.equal((await m.req('POST', '/api/admin/sessions/revoke-others')).status, 200);
+  assert.equal((await admin.req('GET', '/api/me')).json.user?.username, 'boss');
+  await admin.req('PATCH', `/api/admin/users/${id}`, { role: 'user' });
 });

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { burnPasswordCheck, currentUser, FailureLimiter, hashPassword, requireUser, verifyPassword } from '../auth.ts';
+import { burnPasswordCheck, currentUser, FailureLimiter, hashPassword, requireUser, users, verifyPassword } from '../auth.ts';
 import { config } from '../config.ts';
 import { db, type Share } from '../db.ts';
 import { absPath, assertCan, cleanRel, kindOf, listPath, PathError, statEntry } from '../files.ts';
@@ -42,7 +42,12 @@ const mayManage = (req: FastifyRequest, s: Share) => {
   return !!u && (u.role === 'admin' || s.created_by === u.id);
 };
 
-const alive = (s: Share | undefined): s is Share => !!s && (!s.expires_at || s.expires_at > Date.now());
+/** Not expired, and its maker is still let in (a suspended member's links stop until they are let back in). */
+const alive = (s: Share | undefined): s is Share => {
+  if (!s || (s.expires_at && s.expires_at <= Date.now())) return false;
+  const maker = s.created_by ? users.byId(s.created_by) : undefined;
+  return !maker || maker.status === 'active';
+};
 
 /** The cookie proves the visitor typed the password (bound to the current password hash). */
 const unlockValue = (s: Share) => sha256(`${s.id}|${s.password_hash}`);

@@ -2,6 +2,7 @@
 // and the consent rule: members must agree to the current version before using the site.
 import { config } from './config.ts';
 import { getSettings } from './settings.ts';
+import { localDate } from './util.ts';
 
 /**
  * Placeholders filled in when shown: {{site}} {{operator}} {{contact}} {{trashDays}} {{logDays}}
@@ -133,7 +134,7 @@ export const DEFAULT_PRIVACY = `# {{site}} 개인정보 처리방침
 이 처리방침은 {{date}}부터 시행한다.
 `;
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localDate();
 
 /** The documents with placeholders filled in. */
 export function legalDocs() {

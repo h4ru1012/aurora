@@ -52,6 +52,8 @@ export function canChange(user: User, e: Entry, perm: 'edit' | 'delete'): boolea
   if (e.locked) return false; // the CDN folder: settings only
   const parts = e.path.split('/');
   if (parts[0] === '컨테이너' && parts.length <= 2 && (perm === 'edit' || user.role !== 'admin' || parts.length === 1)) return false;
+  // A folder the admin opened to this member is shared with others: only what is inside it changes.
+  if (user.role !== 'admin' && (user.grants ?? user.folders ?? []).some((g) => g.path === e.path)) return false;
   const c = capsAt(user, e.path);
   return c[perm] && (!c.ownOnly || e.mine === true);
 }

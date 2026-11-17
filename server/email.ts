@@ -39,7 +39,8 @@ export const emailRequired = () => {
 export const needsEmail = (u: User) => emailRequired() && u.role !== 'admin' && u.status === 'active' && !u.email_verified_at;
 
 export function emailTaken(email: string, exceptUserId?: number): boolean {
-  const row = db.prepare('SELECT id FROM users WHERE email = ? COLLATE NOCASE AND email_verified_at IS NOT NULL').get(email) as { id: number } | undefined;
+  // Any address on an account. (With a mail server only confirmed ones are stored; without one, typed ones are too.)
+  const row = db.prepare('SELECT id FROM users WHERE email = ? COLLATE NOCASE').get(email) as { id: number } | undefined;
   return !!row && row.id !== exceptUserId;
 }
 
