@@ -573,6 +573,13 @@ test('terms: agree to sign up; a new version must be agreed before using the sit
   assert.equal((await m.req('POST', '/api/me/consent', { version: v1 + 1 })).status, 200);
   assert.equal((await m.req('GET', '/api/fs/list?path=CDN')).status, 200);
   assert.match((await fetch(base + '/api/legal').then((r) => r.json())).privacy, /help@example\.com/);
+  // 시행일: picked by hand, kept on a plain save, and wins over 'today' when picked in the same bump.
+  assert.equal((await admin.req('PATCH', '/api/admin/settings', { legalDate: '2026-13-40' })).status, 400);
+  await admin.req('PATCH', '/api/admin/settings', { legalDate: '2026-01-02' });
+  assert.match((await fetch(base + '/api/legal').then((r) => r.json())).terms, /2026-01-02/);
+  await admin.req('PATCH', '/api/admin/settings', { legalDate: '2026-03-04', bumpLegalVersion: true });
+  assert.match((await fetch(base + '/api/legal').then((r) => r.json())).terms, /2026-03-04/);
+  assert.equal((await m.req('POST', '/api/me/consent', { version: v1 + 2 })).status, 200);
 
   // Withdrawal needs the password.
   assert.equal((await m.req('POST', '/api/me/withdraw', { password: 'nope' })).status, 400);

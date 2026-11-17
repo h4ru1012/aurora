@@ -572,6 +572,9 @@ function SettingsForm() {
             <Input value={f.legalContact} onChange={(e) => set('legalContact', e.target.value)} placeholder="연락처 (이메일, 디스코드 아이디 등)" className="h-11" />
           </div>
         </Field>
+        <Field label="시행일" hint="약관과 처리방침 끝의 '부칙'에 들어가는 날짜예요. '다시 동의 받기'를 켜고 저장하면 오늘로 바뀌어요. 같이 날짜를 고르면 고른 날짜가 들어가요.">
+          <Input type="date" value={f.legalDate} onChange={(e) => e.target.value && set('legalDate', e.target.value)} className="h-11 max-w-[200px]" />
+        </Field>
         <Field label="동의 받기" hint="켜면 가입할 때와, 약관이 바뀐 뒤 로그인할 때 동의해야 이용할 수 있어요. 관리자는 제외.">
           <Switch checked={f.legalRequired} onCheckedChange={(v) => set('legalRequired', v)} />
         </Field>
@@ -584,7 +587,7 @@ function SettingsForm() {
           <Field
             key={k}
             label={label}
-            hint="# 제목, ## 소제목, - 목록. {{site}} {{operator}} {{contact}} {{trashDays}} {{date}} 는 실제 값으로 바뀌어요."
+            hint="# 제목, ## 소제목, - 목록. {{site}} {{operator}} {{contact}} {{trashDays}} {{logDays}} {{failDays}} {{date}} 는 실제 값으로 바뀌어요. {{date}} 는 위의 시행일이에요."
           >
             <textarea
               value={f[k] || data.defaults[k]}
@@ -602,7 +605,7 @@ function SettingsForm() {
             </div>
           </Field>
         ))}
-        <Field label="회원에게 다시 동의 받기" hint={`지금 버전 ${f.legalVersion} (${f.legalDate} 시행). 켜고 저장하면 버전이 올라가고, 회원은 다음 로그인 때 다시 동의해야 해요. 오타만 고쳤으면 끄고 저장하세요.`}>
+        <Field label="회원에게 다시 동의 받기" hint={`지금 버전 ${f.legalVersion} (${data.settings.legalDate} 시행). 켜고 저장하면 버전이 올라가고, 회원은 다음 로그인 때 다시 동의해야 해요. 오타만 고쳤으면 끄고 저장하세요.`}>
           <Switch checked={bump} onCheckedChange={setBump} />
         </Field>
 

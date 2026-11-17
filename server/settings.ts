@@ -176,13 +176,19 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
         next[k] = str(v, 100) ?? '';
         break;
       case 'legalVersion':
-      case 'legalDate':
         break; // read-only: changed only by bumpLegalVersion
+      case 'legalDate': {
+        // 시행일, shown as {{date}}. Set by hand, or moved to today by "다시 동의 받기".
+        if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v))) throw new Error('시행일을 날짜로 골라 주세요.');
+        next.legalDate = v;
+        break;
+      }
       case 'bumpLegalVersion':
         // Saving with "다시 동의 받기": members agree again at their next visit.
         if (v === true) {
           next.legalVersion = current.legalVersion + 1;
-          next.legalDate = new Date().toISOString().slice(0, 10);
+          // Today, unless the date was picked by hand in the same save.
+          if (patch.legalDate === undefined || patch.legalDate === current.legalDate) next.legalDate = new Date().toISOString().slice(0, 10);
         }
         break;
       case 'speedDownloadMBps':
