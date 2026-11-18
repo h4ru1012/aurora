@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { db, DEFAULT_PERMS, PERMS, topAdminId, type Grant, type Perm, type User } from './db.ts';
+import { db, DEFAULT_PERMS, topAdminId, type Grant, type Perm, type User, normalizePerms } from './db.ts';
 import { sha256 } from './util.ts';
 import { clientInfo, userAgent } from './audit.ts';
 import { bumpGrants, effectiveGrants, groups } from './groups.ts';
@@ -53,25 +53,26 @@ export const users = {
   },
   /** The folders a member was given, with permissions. */
   folders(id: number): Grant[] {
-    const rows = db.prepare('SELECT path, perms, own_only FROM user_folders WHERE user_id = ? ORDER BY path').all(id) as {
+    const rows = db.prepare('SELECT path, perms, own_only, until FROM user_folders WHERE user_id = ? ORDER BY path').all(id) as {
       path: string;
       perms: string;
       own_only: number;
+      until: number | null;
     }[];
     return rows.map((r) => {
-      let perms: Perm[] = [];
+      let perms: Perm[];
       try {
-        perms = (JSON.parse(r.perms) as string[]).filter((p): p is Perm => (PERMS as readonly string[]).includes(p));
+        perms = normalizePerms(JSON.parse(r.perms));
       } catch {
         perms = [...DEFAULT_PERMS];
       }
-      return { path: r.path, perms, ownOnly: r.own_only === 1 };
+      return { path: r.path, perms, ownOnly: r.own_only === 1, ...(r.until ? { until: r.until } : {}) };
     });
   },
   setFolders(id: number, grants: Grant[]): void {
     db.prepare('DELETE FROM user_folders WHERE user_id = ?').run(id);
-    const ins = db.prepare('INSERT OR REPLACE INTO user_folders (user_id, path, perms, own_only) VALUES (?, ?, ?, ?)');
-    for (const g of grants) ins.run(id, g.path, JSON.stringify(g.perms), g.ownOnly ? 1 : 0);
+    const ins = db.prepare('INSERT OR REPLACE INTO user_folders (user_id, path, perms, own_only, until) VALUES (?, ?, ?, ?, ?)');
+    for (const g of grants) ins.run(id, g.path, JSON.stringify(g.perms), g.ownOnly ? 1 : 0, g.until ?? null);
     bumpGrants();
   },
 };

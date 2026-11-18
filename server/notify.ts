@@ -3,6 +3,7 @@ import { config } from './config.ts';
 import { getSettings, WEBHOOK_RE } from './settings.ts';
 
 export const NOTIFY_GROUPS: Record<string, string[]> = {
+  visit: ['visit'],
   login: ['login', 'logout', 'consent', 'withdraw', 'email-change'],
   fail: ['login-fail', 'share-unlock-fail'],
   block: ['ip-blocked'],
@@ -18,6 +19,7 @@ export const NOTIFY_GROUPS: Record<string, string[]> = {
 };
 
 const LABEL: Record<string, string> = {
+  visit: '사이트 접속',
   login: '로그인', 'email-verified': '메일 인증 완료', 'email-change': '이메일 변경', consent: '약관 동의', withdraw: '회원 탈퇴', 'login-fail': '로그인 실패', logout: '로그아웃', signup: '가입 신청', password: '비밀번호 변경', profile: '이름 변경',
   browse: '폴더 열기', view: '열어 보기', download: '내려받기', zip: 'zip 내려받기', search: '검색',
   upload: '올리기', 'upload-cancel': '올리기 취소', mkdir: '새 폴더', rename: '이름 바꾸기', move: '옮기기', delete: '휴지통으로', restore: '되살리기', purge: '완전히 삭제',
@@ -31,6 +33,7 @@ const LABEL: Record<string, string> = {
 
 // One hue per group so a glance at the channel tells them apart; a few actions inside a group get their own shade.
 const COLOR: Record<string, number> = {
+  visit: 0x6366f1, // indigo
   login: 0x22c55e, // green
   fail: 0xf97316, // orange
   block: 0xdc2626, // red

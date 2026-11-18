@@ -347,7 +347,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const parent = cleanRel(req.body?.path);
       const name = cleanName(req.body?.name);
       const rel = parent ? `${parent}/${name}` : name;
-      assertCan(user(req), parent, 'edit');
+      assertCan(user(req), parent, 'mkdir');
       fs.mkdirSync(absPath(rel));
       setOwner(rel, user(req).id);
       audit(req, 'mkdir', { path: rel });
@@ -377,7 +377,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
     try {
       const rel = cleanRel(req.body?.path);
       if (!rel) throw new PathError(400, '최상위는 이름을 바꿀 수 없어요.');
-      assertChange(user(req), rel, 'edit');
+      assertChange(user(req), rel, 'rename');
       const name = cleanName(req.body?.name);
       const parent = rel.split('/').slice(0, -1).join('/');
       const nextRel = parent ? `${parent}/${name}` : name;
@@ -402,8 +402,8 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const u = user(req);
       const rels = relsFrom(req.body?.paths, u);
       const dest = cleanRel(req.body?.to);
-      for (const r of rels) assertChange(u, r, 'edit');
-      assertCan(u, dest, 'edit');
+      for (const r of rels) assertChange(u, r, 'move');
+      assertCan(u, dest, 'move');
       // Taking something out of a folder (into another one, or into their own 컨테이너) removes it for
       // everyone else there, the same as deleting it: that needs the delete permission where it was.
       if (u.role !== 'admin') {

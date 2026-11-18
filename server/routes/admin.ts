@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import { currentUser, destroyUserSessions, goneWithEmail, hashPassword, markGone, publicUser, requireAdmin, users } from '../auth.ts';
 import { config } from '../config.ts';
-import { db, DEFAULT_PERMS, PERMS, setTopAdmin, topAdminId, type Grant, type Perm, type Invite, type Role, type UserStatus } from '../db.ts';
+import { db, DEFAULT_PERMS, normalizePerms, setTopAdmin, topAdminId, type Grant, type Invite, type Role, type UserStatus } from '../db.ts';
 import { cleanRel, isHiddenName, PathError } from '../files.ts';
-import { fail } from '../util.ts';
+import { fail, localDate } from '../util.ts';
 import { validPassword } from './auth.ts';
 import { audit } from '../audit.ts';
 import { bumpGrants, groups } from '../groups.ts';
@@ -14,6 +14,7 @@ import { CONTAINER_DIR } from '../containers.ts';
 import { retireAccountFiles } from './fs.ts';
 
 const ROLES: Role[] = ['admin', 'user'];
+const untilText = (g: Grant) => (g.until ? `·${localDate(new Date(g.until))}까지` : '');
 
 /** A value that can't be used; the whole change is undone. */
 class Refused extends Error {}
@@ -27,14 +28,17 @@ function cleanGrants(input: unknown): Grant[] {
   if (!Array.isArray(input)) throw new PathError(400, '폴더 목록이 올바르지 않아요.');
   const out = new Map<string, Grant>();
   for (const g of input) {
-    const raw = typeof g === 'string' ? { path: g, perms: DEFAULT_PERMS, ownOnly: false } : (g as { path?: unknown; perms?: unknown; ownOnly?: unknown });
+    const raw = typeof g === 'string' ? { path: g, perms: DEFAULT_PERMS, ownOnly: false } : (g as { path?: unknown; perms?: unknown; ownOnly?: unknown; until?: unknown });
     const path = cleanRel(raw?.path);
     if (!path) continue;
-    const perms = Array.isArray(raw.perms) ? raw.perms.filter((p): p is Perm => (PERMS as readonly string[]).includes(p as string)) : [...DEFAULT_PERMS];
+    const perms = Array.isArray(raw.perms) ? normalizePerms(raw.perms) : [...DEFAULT_PERMS];
+    // 언제까지: a time in ms (the end of the chosen day); empty = no end.
+    const until = 'until' in raw && raw.until != null ? raw.until : null;
+    if (until !== null && (typeof until !== 'number' || !Number.isFinite(until) || until < 0)) throw new PathError(400, '권한 기한이 올바르지 않아요.');
     // Anything beyond looking needs the list; opening needs nothing else.
     // Empty = "숨기기": hides a sub-folder of a granted folder.
     if (perms.length && !perms.includes('list')) perms.unshift('list');
-    out.set(path, { path, perms: [...new Set(perms)], ownOnly: raw.ownOnly === true });
+    out.set(path, { path, perms: [...new Set(perms)], ownOnly: raw.ownOnly === true, until: until === null ? null : Math.round(until) });
   }
   return [...out.values()];
 }
@@ -180,7 +184,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
           const list = cleanGrants(folders);
           const before = JSON.stringify(users.folders(target.id));
           users.setFolders(target.id, list);
-          if (JSON.stringify(users.folders(target.id)) !== before) log('member-folders', list.length ? list.map((g) => `${g.path}(${g.perms.join('·')}${g.ownOnly ? '·본인것만' : ''})`).join(', ') : '없음');
+          if (JSON.stringify(users.folders(target.id)) !== before) log('member-folders', list.length ? list.map((g) => `${g.path}(${g.perms.join('·')}${g.ownOnly ? '·본인것만' : ''}${untilText(g)})`).join(', ') : '없음');
         }
         if (password !== undefined) {
           if (!validPassword(password)) throw new Refused('비밀번호는 8자 이상이어야 해요.');
@@ -196,6 +200,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       } catch (err) {
         db.exec('ROLLBACK');
         if (err instanceof Refused) return fail(reply, 400, err.message);
+        if (err instanceof PathError) return fail(reply, err.code, err.message);
         throw err;
       }
       bumpGrants(); // approval or suspension changes whether their 컨테이너 counts
@@ -256,9 +261,15 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       audit(req, 'group-edit', { detail: `${g.name} · 회원: ${ids.map((i) => users.byId(i)!.name).join(', ') || '없음'}` });
     }
     if (folders !== undefined) {
-      const list = cleanGrants(folders);
+      let list: Grant[];
+      try {
+        list = cleanGrants(folders);
+      } catch (err) {
+        if (err instanceof PathError) return fail(reply, err.code, err.message);
+        throw err;
+      }
       groups.setFolders(g.id, list);
-      audit(req, 'group-edit', { detail: `${g.name} · 폴더: ${list.map((x) => `${x.path}(${x.perms.join('·') || '숨김'}${x.ownOnly ? '·본인것만' : ''})`).join(', ') || '없음'}` });
+      audit(req, 'group-edit', { detail: `${g.name} · 폴더: ${list.map((x) => `${x.path}(${x.perms.join('·') || '숨김'}${x.ownOnly ? '·본인것만' : ''}${untilText(x)})`).join(', ') || '없음'}` });
     }
     return { group: publicGroup(groups.byId(g.id)!) };
   });
@@ -337,7 +348,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       args.push(Number(req.query.user));
     }
     const kinds: Record<string, string[]> = {
-      auth: ['login', 'login-fail', 'logout', 'signup', 'password', 'profile', 'consent', 'withdraw', 'email-verified', 'email-change'],
+      auth: ['visit', 'login', 'login-fail', 'logout', 'signup', 'password', 'profile', 'consent', 'withdraw', 'email-verified', 'email-change'],
       read: ['browse', 'view', 'download', 'zip', 'search'],
       write: ['upload', 'upload-cancel', 'mkdir', 'rename', 'move', 'delete', 'restore', 'purge'],
       share: ['share', 'share-edit', 'share-delete', 'share-view', 'share-download', 'share-zip', 'share-unlock', 'share-unlock-fail', 'browse-share'],

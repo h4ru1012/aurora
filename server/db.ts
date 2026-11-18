@@ -6,14 +6,34 @@ import { config } from './config.ts';
 export type Role = 'admin' | 'user';
 
 /** What a member may do inside one folder (admins may do everything everywhere). */
-export const PERMS = ['list', 'open', 'download', 'zip', 'upload', 'edit', 'delete', 'share'] as const;
+export const PERMS = ['list', 'open', 'download', 'zip', 'upload', 'mkdir', 'rename', 'move', 'delete', 'share'] as const;
 export type Perm = (typeof PERMS)[number];
-/** One folder a member was given, with what they may do there. ownOnly: edit/delete only their own files. */
+/** The changes "본인 것만" (ownOnly) applies to. */
+export type ChangePerm = 'rename' | 'move' | 'delete';
+/**
+ * One folder a member was given, with what they may do there.
+ * ownOnly: rename/move/delete only their own files. until: the grant stops working then (null = no end).
+ */
 export interface Grant {
   path: string;
   perms: Perm[];
   ownOnly: boolean;
+  until?: number | null;
 }
+
+/** Permissions as stored or sent: unknown ones dropped, and the old single 'edit' becomes 새 폴더 + 이름 바꾸기 + 옮기기. */
+export function normalizePerms(list: unknown): Perm[] {
+  if (!Array.isArray(list)) return [];
+  const out = new Set<string>();
+  for (const p of list) {
+    if (p === 'edit') ['mkdir', 'rename', 'move'].forEach((x) => out.add(x));
+    else if (typeof p === 'string') out.add(p);
+  }
+  return PERMS.filter((p) => out.has(p));
+}
+
+/** A grant whose end date has passed does nothing. */
+export const grantLive = (g: Grant, now = Date.now()) => !g.until || g.until > now;
 /** What members got before permissions were split up (and what invite codes give). */
 export const DEFAULT_PERMS: Perm[] = ['list', 'open', 'download', 'zip'];
 export type UserStatus = 'pending' | 'active' | 'disabled';
@@ -164,7 +184,7 @@ db.exec(`
 `);
 
 /** Adds a column to an existing table (databases made by older versions). */
-function addColumn(table: string, column: string, type: string): void {
+export function addColumn(table: string, column: string, type: string): void {
   const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
   if (!cols.some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
 }
@@ -218,6 +238,7 @@ db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email COLLATE NO
 // Per-folder permissions (older rows get the old behaviour: look + download).
 addColumn('user_folders', 'perms', `TEXT NOT NULL DEFAULT '${JSON.stringify(['list', 'open', 'download', 'zip'])}'`);
 addColumn('user_folders', 'own_only', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('user_folders', 'until', 'INTEGER');
 // Who uploaded / created what (for "edit and delete only your own files").
 db.exec(`CREATE TABLE IF NOT EXISTS file_owners (path TEXT PRIMARY KEY, user_id INTEGER NOT NULL, at INTEGER NOT NULL)`);
 addColumn('file_owners', 'size', 'INTEGER NOT NULL DEFAULT 0');

@@ -141,7 +141,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
   const picked = sorted.filter((e) => selected.has(e.path));
   const pickedOneFile = picked.length === 1 && picked[0].kind !== 'folder';
   const canPickedDownload = picked.length > 0 && (pickedOneFile ? capsOf(picked[0]).download : picked.every((e) => capsOf(e).zip));
-  const canPickedMove = picked.length > 0 && picked.every((e) => canChange(user, e, 'edit'));
+  const canPickedMove = picked.length > 0 && picked.every((e) => canChange(user, e, 'move'));
   const canPickedDelete = picked.length > 0 && picked.every((e) => canChange(user, e, 'delete'));
   const favs = useQuery({ queryKey: ['favorites'], queryFn: () => api.get<{ favorites: { path: string; color: string }[] }>('/api/favorites') });
   const favSet = new Set(favs.data?.favorites.map((f) => f.path));
@@ -225,21 +225,21 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
             <Globe /> CDN 링크 복사
           </DropdownMenuItem>
         )}
-        {(capsOf(e).share || canChange(user, e, 'edit')) && <DropdownMenuSeparator />}
+        {(capsOf(e).share || canChange(user, e, 'rename') || canChange(user, e, 'move')) && <DropdownMenuSeparator />}
         {capsOf(e).share && (
           <DropdownMenuItem onSelect={() => setDialog({ type: 'share', entry: e })}>
             <Link2 /> 공유 링크 만들기
           </DropdownMenuItem>
         )}
-        {canChange(user, e, 'edit') && (
-          <>
-            <DropdownMenuItem onSelect={() => setDialog({ type: 'rename', entry: e })}>
-              <Pencil /> 이름 바꾸기
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setDialog({ type: 'move', paths: [e.path] })}>
-              <FolderInput /> 옮기기
-            </DropdownMenuItem>
-          </>
+        {canChange(user, e, 'rename') && (
+          <DropdownMenuItem onSelect={() => setDialog({ type: 'rename', entry: e })}>
+            <Pencil /> 이름 바꾸기
+          </DropdownMenuItem>
+        )}
+        {canChange(user, e, 'move') && (
+          <DropdownMenuItem onSelect={() => setDialog({ type: 'move', paths: [e.path] })}>
+            <FolderInput /> 옮기기
+          </DropdownMenuItem>
         )}
         {canChange(user, e, 'delete') && (
           <>
@@ -264,11 +264,11 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
     refreshFiles();
   });
   const dragRow = (e: Entry) => ({
-    draggable: canChange(user, e, 'edit'),
+    draggable: canChange(user, e, 'move'),
     onDragStart: (ev: React.DragEvent) => {
-      if (!canChange(user, e, 'edit')) return ev.preventDefault();
+      if (!canChange(user, e, 'move')) return ev.preventDefault();
       // A picked row takes the other picked rows along.
-      const many = selected.has(e.path) ? picked.filter((p) => canChange(user, p, 'edit')).map((p) => p.path) : [];
+      const many = selected.has(e.path) ? picked.filter((p) => canChange(user, p, 'move')).map((p) => p.path) : [];
       beginDrag(ev, many.length ? many : [e.path]);
     },
     onDragEnd: endDrag,
@@ -322,7 +322,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
               </DropdownMenuContent>
             </DropdownMenu>
           )}
-          {(here?.upload || here?.edit) && (
+          {(here?.upload || here?.mkdir) && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="glass">
@@ -335,7 +335,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
                     <FilePlus /> 새 파일
                   </DropdownMenuItem>
                 )}
-                {here?.edit && (
+                {here?.mkdir && (
                   <DropdownMenuItem onSelect={() => setDialog({ type: 'mkdir' })}>
                     <FolderPlus /> 새 폴더
                   </DropdownMenuItem>

@@ -65,6 +65,27 @@ export function audit(req: FastifyRequest | null, action: string, o: AuditOption
   }
 }
 
+/**
+ * Someone opened the site (the page itself, not each request). Once per 30 minutes per member,
+ * or per address for visitors who aren't logged in, so a busy evening is a few lines, not hundreds.
+ */
+const recentVisit = new Map<string, number>();
+export function auditVisit(req: FastifyRequest): void {
+  try {
+    const u = currentUser(req);
+    const key = u ? `u${u.id}` : `ip${clientInfo(req).ip}`;
+    const now = Date.now();
+    if ((recentVisit.get(key) ?? 0) > now - 30 * 60_000) return;
+    if (recentVisit.size > 5000) recentVisit.clear();
+    recentVisit.set(key, now);
+    const page = decodeURIComponent(req.url.split('?')[0]).slice(0, 200);
+    const where = page.startsWith('/s/') ? '공유 링크' : page.startsWith('/admin') || page.startsWith('/manage') ? '관리' : u ? '' : '로그인 화면';
+    audit(req, 'visit', { detail: [where, page !== '/' ? page : ''].filter(Boolean).join(' · ') || undefined });
+  } catch {
+    // ignore
+  }
+}
+
 /** Folder browsing is logged at most once a minute per person and folder, so the log stays readable. */
 const recentBrowse = new Map<string, number>();
 export function auditBrowse(req: FastifyRequest, path: string): void {

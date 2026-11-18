@@ -354,6 +354,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 
 const NOTIFY_GROUPS = [
   { value: 'server', label: '사이트 켜짐·꺼짐', hint: '켜질 때, 멈출 때, 제대로 꺼지지 않았다가 다시 켜졌을 때' },
+  { value: 'visit', label: '사이트 접속', hint: '누가 사이트를 열었을 때 (같은 사람은 30분에 한 번)' },
   { value: 'fail', label: '로그인 실패', hint: '비밀번호 틀림, 공유 링크 비밀번호 틀림' },
   { value: 'block', label: 'IP 차단', hint: '너무 많이 틀려서 IP 가 막혔을 때' },
   { value: 'signup', label: '가입 신청', hint: '승인할 사람이 생겼을 때' },
