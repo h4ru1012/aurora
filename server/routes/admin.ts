@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import { currentUser, destroyUserSessions, goneWithEmail, hashPassword, markGone, publicUser, requireAdmin, users } from '../auth.ts';
 import { config } from '../config.ts';
-import { db, DEFAULT_PERMS, normalizePerms, setTopAdmin, topAdminId, type Grant, type Invite, type Role, type UserStatus } from '../db.ts';
+import { db, DEFAULT_PERMS, normalizePerms, setTopAdmin, topAdminId, type Grant, type Perm, type Invite, type Role, type UserStatus } from '../db.ts';
 import { cleanRel, isHiddenName, PathError } from '../files.ts';
 import { fail, localDate } from '../util.ts';
 import { validPassword } from './auth.ts';
@@ -15,6 +15,9 @@ import { retireAccountFiles } from './fs.ts';
 
 const ROLES: Role[] = ['admin', 'user'];
 const untilText = (g: Grant) => (g.until ? `·${localDate(new Date(g.until))}까지` : '');
+const PERM_KO: Record<Perm, string> = { list: '목록', open: '열기', download: '받기', zip: 'zip', upload: '올리기', mkdir: '새폴더', rename: '이름', move: '옮기기', delete: '삭제', share: '공유' };
+/** "사진(목록·열기·받기·본인것만·2026-11-30까지)" for the activity log. */
+const grantText = (g: Grant) => `${g.path}(${g.perms.map((p) => PERM_KO[p]).join('·') || '숨김'}${g.ownOnly ? '·본인것만' : ''}${untilText(g)})`;
 
 /** A value that can't be used; the whole change is undone. */
 class Refused extends Error {}
@@ -184,7 +187,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
           const list = cleanGrants(folders);
           const before = JSON.stringify(users.folders(target.id));
           users.setFolders(target.id, list);
-          if (JSON.stringify(users.folders(target.id)) !== before) log('member-folders', list.length ? list.map((g) => `${g.path}(${g.perms.join('·')}${g.ownOnly ? '·본인것만' : ''}${untilText(g)})`).join(', ') : '없음');
+          if (JSON.stringify(users.folders(target.id)) !== before) log('member-folders', list.length ? list.map(grantText).join(', ') : '없음');
         }
         if (password !== undefined) {
           if (!validPassword(password)) throw new Refused('비밀번호는 8자 이상이어야 해요.');
@@ -269,7 +272,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         throw err;
       }
       groups.setFolders(g.id, list);
-      audit(req, 'group-edit', { detail: `${g.name} · 폴더: ${list.map((x) => `${x.path}(${x.perms.join('·') || '숨김'}${x.ownOnly ? '·본인것만' : ''}${untilText(x)})`).join(', ') || '없음'}` });
+      audit(req, 'group-edit', { detail: `${g.name} · 폴더: ${list.map(grantText).join(', ') || '없음'}` });
     }
     return { group: publicGroup(groups.byId(g.id)!) };
   });
