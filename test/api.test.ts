@@ -869,3 +869,49 @@ test('review fixes: moving out needs delete, opened folders stay put, CDN names,
   assert.equal((await admin.req('GET', '/api/me')).json.user?.username, 'boss');
   await admin.req('PATCH', `/api/admin/users/${id}`, { role: 'user' });
 });
+
+test('finer permissions, grants with an end date, and a log line when someone opens the site', async () => {
+  const m = new Client();
+  const signup = await fetch(base + '/api/auth/signup', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: base, 'x-forwarded-for': '192.0.2.161' },
+    body: JSON.stringify({ agree: true, username: 'fine1', name: '세부', password: 'fine1-pass' }),
+  });
+  assert.equal(signup.status, 201);
+  const id = (await admin.req('GET', '/api/admin/users')).json.users.find((u: { username: string }) => u.username === 'fine1').id;
+  const grant = (perms: string[], until?: number | null) => admin.req('PATCH', `/api/admin/users/${id}`, { status: 'active', folders: [{ path: '사진', perms, until }] });
+  assert.equal((await grant(['list', 'open', 'upload', 'rename'])).status, 200);
+  assert.equal((await m.req('POST', '/api/auth/login', { username: 'fine1', password: 'fine1-pass' })).status, 200);
+
+  // Only 이름 바꾸기: no new folders, no moving.
+  assert.equal((await m.req('POST', '/api/uploads', { dir: '사진', name: 'fine.txt', size: 0 })).status, 201);
+  assert.equal((await m.req('POST', '/api/fs/mkdir', { path: '사진', name: '새것' })).status, 403);
+  assert.equal((await m.req('POST', '/api/fs/rename', { path: '사진/fine.txt', name: 'fine2.txt' })).status, 200);
+  assert.equal((await m.req('POST', '/api/fs/move', { paths: ['사진/fine2.txt'], to: '사진/여행' })).status, 403);
+  await grant(['list', 'open', 'upload', 'mkdir', 'move']);
+  assert.equal((await m.req('POST', '/api/fs/mkdir', { path: '사진', name: '새것' })).status, 201);
+  assert.equal((await m.req('POST', '/api/fs/move', { paths: ['사진/fine2.txt'], to: '사진/새것' })).status, 200);
+  assert.equal((await m.req('POST', '/api/fs/rename', { path: '사진/새것/fine2.txt', name: 'x.txt' })).status, 403);
+
+  // The old single 'edit' still works and is shown as the three it became.
+  await grant(['list', 'edit']);
+  const saved = (await admin.req('GET', '/api/admin/users')).json.users.find((u: { id: number }) => u.id === id).folders;
+  assert.deepEqual(saved[0].perms, ['list', 'mkdir', 'rename', 'move']);
+
+  // An end date: works until then, and after it the folder is gone for them.
+  assert.equal((await grant(['list', 'open'], Date.now() + 86_400_000)).status, 200);
+  assert.equal((await m.req('GET', '/api/fs/list?path=' + encodeURIComponent('사진'))).status, 200);
+  await grant(['list', 'open'], Date.now() - 1000);
+  assert.notEqual((await m.req('GET', '/api/fs/list?path=' + encodeURIComponent('사진'))).status, 200);
+  assert.equal((await m.req('GET', '/api/fs/list')).json.entries.some((e: { name: string }) => e.name === '사진'), false);
+  { const bad = await grant(["list"], -5); assert.equal(bad.status, 400, JSON.stringify(bad.json)); }
+
+  // Opening the site leaves one 'visit' line (not one per page load).
+  if (fs.existsSync(path.join(root, 'web', 'dist', 'index.html'))) {
+    const visits = async () => (await admin.req('GET', `/api/admin/activity?action=visit&user=${id}&limit=50`)).json.activity.length as number;
+    assert.equal(await visits(), 0);
+    assert.equal((await m.req('GET', '/files/사진')).status, 200);
+    await m.req('GET', '/');
+    assert.equal(await visits(), 1);
+  }
+});

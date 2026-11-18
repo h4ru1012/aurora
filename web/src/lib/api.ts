@@ -2,13 +2,14 @@
 
 export type Role = 'admin' | 'user';
 
-export const PERMS = ['list', 'open', 'download', 'zip', 'upload', 'edit', 'delete', 'share'] as const;
+export const PERMS = ['list', 'open', 'download', 'zip', 'upload', 'mkdir', 'rename', 'move', 'delete', 'share'] as const;
 export type Perm = (typeof PERMS)[number];
-/** A folder a member was given and what they may do there; ownOnly = edit/delete only their own files. */
+/** A folder a member was given and what they may do there; ownOnly = rename/move/delete only their own files; until = ends then (ms). */
 export interface Grant {
   path: string;
   perms: Perm[];
   ownOnly: boolean;
+  until?: number | null;
 }
 export type Kind = 'folder' | 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'archive' | 'doc' | 'other';
 

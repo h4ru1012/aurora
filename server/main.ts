@@ -18,6 +18,7 @@ import { localOnlyUntilSetup, needsSetup, setupRoutes } from './routes/setup.ts'
 import './settings.ts';
 import { purgeStaleUploads, uploadRoutes } from './routes/upload.ts';
 import { sendStatus } from './util.ts';
+import { auditVisit } from './audit.ts';
 import { blockWholeSite, purgeOldFailures } from './blocks.ts';
 import { purgeOldCodes } from './email.ts';
 import { serverAlert } from './notify.ts';
@@ -113,6 +114,7 @@ export async function buildApp() {
     const page = html?.replace('<title>aurora</title>', `<title>${config.siteName.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)}</title>`);
     if (page) {
       // Client-side routes (/files/..., /admin, /s/<id>) all load the app.
+      auditVisit(req);
       return reply.type('text/html; charset=utf-8').header('cache-control', 'no-cache').send(page);
     }
     return sendStatus(reply, 404);

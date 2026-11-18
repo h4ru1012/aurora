@@ -2,10 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight, CornerLeftUp, EyeOff, Folder, FolderTree, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { api, type Entry, type Grant, type Perm } from '@/lib/api';
-import { DEFAULT_PERMS, PERM_INFO, permSummary, PRESETS } from '@/lib/perms';
+import { DEFAULT_PERMS, inputToUntil, OWN_ONLY_PERMS, PERM_INFO, permSummary, PRESETS, untilToInput } from '@/lib/perms';
 import { cn } from '@/lib/utils';
 import { Button } from './ui/button';
 import { Checkbox } from './ui/checkbox';
+import { Input } from './ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog';
 import { Spinner } from './ui/misc';
 import { Switch } from './ui/switch';
@@ -185,15 +186,37 @@ export function GrantEditor({ value, onChange }: { value: Grant[]; onChange: (v:
                       </label>
                     ))}
                   </div>
-                  {(g.perms.includes('edit') || g.perms.includes('delete')) && (
+                  {OWN_ONLY_PERMS.some((p) => g.perms.includes(p)) && (
                     <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-border px-3 py-2">
                       <span>
-                        <span className="block text-[13px] font-medium">수정·삭제는 내가 올린 것만</span>
-                        <span className="block text-[11px] text-muted-foreground">켜면 이 사람이 올리거나 만든 파일·폴더만 고치고 지울 수 있어요.</span>
+                        <span className="block text-[13px] font-medium">이름 바꾸기·옮기기·삭제는 내가 올린 것만</span>
+                        <span className="block text-[11px] text-muted-foreground">켜면 이 사람이 올리거나 만든 파일·폴더만 바꾸고 지울 수 있어요.</span>
                       </span>
                       <Switch checked={g.ownOnly} onCheckedChange={(v) => put({ ...g, ownOnly: v })} />
                     </label>
                   )}
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border px-3 py-2">
+                    <span className="min-w-0">
+                      <span className="block text-[13px] font-medium">언제까지</span>
+                      <span className="block text-[11px] text-muted-foreground">
+                        {g.until && g.until < Date.now() ? '기한이 지나서 지금은 적용되지 않아요.' : '고른 날이 끝나면 이 설정이 저절로 꺼져요. 비워 두면 계속이에요.'}
+                      </span>
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <Input
+                        type="date"
+                        className="h-8 w-[150px]"
+                        value={untilToInput(g.until)}
+                        onChange={(ev) => put({ ...g, until: inputToUntil(ev.target.value) })}
+                        aria-label={`${path} 기한`}
+                      />
+                      {g.until && (
+                        <button type="button" className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-hover" onClick={() => put({ ...g, until: null })} aria-label="기한 없애기">
+                          <X className="size-4" />
+                        </button>
+                      )}
+                    </span>
+                  </div>
                 </div>
               )}
             </div>

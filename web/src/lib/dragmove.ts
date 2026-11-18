@@ -27,7 +27,7 @@ export function useMoveDrop(onMoved?: () => void) {
   const user = useUser();
   const [over, setOver] = useState<string | null>(null);
   // Not onto itself, not into its own inside, not where it already is, and only where this person may put things.
-  const ok = (to: string) => !!dragged && capsAt(user, to).edit && !dragged.some((p) => to === p || to.startsWith(p + '/') || parentOf(p) === to);
+  const ok = (to: string) => !!dragged && capsAt(user, to).move && !dragged.some((p) => to === p || to.startsWith(p + '/') || parentOf(p) === to);
   const props = (to: string) => ({
     onDragOver: (e: DragEvent) => {
       if (!ok(to)) return;

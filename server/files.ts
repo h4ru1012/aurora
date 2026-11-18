@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.ts';
-import { db, PERMS, type Grant, type Perm, type User } from './db.ts';
+import { db, PERMS, type ChangePerm, type Grant, type Perm, type User } from './db.ts';
 import { effectiveGrants } from './groups.ts';
 import { CONTAINER_DIR, containerPath, isContainerRoot } from './containers.ts';
 
@@ -107,7 +107,9 @@ const NO_PERM: Record<Perm, string> = {
   download: '내려받을 권한이 없어요.',
   zip: '한꺼번에 내려받을 권한이 없어요.',
   upload: '여기에 올릴 권한이 없어요.',
-  edit: '수정할 권한이 없어요.',
+  mkdir: '여기에 새 폴더를 만들 권한이 없어요.',
+  rename: '이름을 바꿀 권한이 없어요.',
+  move: '옮길 권한이 없어요.',
   delete: '삭제할 권한이 없어요.',
   share: '공유 링크를 만들 권한이 없어요.',
 };
@@ -167,15 +169,21 @@ export function owns(userId: number, rel: string): boolean {
   return walk(rel);
 }
 
-/** Edit (rename/move) or delete: the permission, and when it is "own files only", ownership. */
-export function assertChange(user: User, rel: string, perm: 'edit' | 'delete'): void {
+const OWN_ONLY: Record<ChangePerm, string> = {
+  rename: '내가 올린 파일만 이름을 바꿀 수 있어요.',
+  move: '내가 올린 파일만 옮길 수 있어요.',
+  delete: '내가 올린 파일만 삭제할 수 있어요.',
+};
+
+/** Rename, move or delete: the permission, and when it is "own files only", ownership. */
+export function assertChange(user: User, rel: string, perm: ChangePerm): void {
   assertCan(user, rel, perm);
   // The CDN folder is picked in the settings only: outside links depend on it, so nobody renames, moves or deletes it here.
   if (config.cdnFolder && rel === config.cdnFolder) {
     throw new PathError(403, 'CDN 폴더 자체는 이름을 바꾸거나 옮기거나 지울 수 없어요. 다른 폴더를 쓰려면 관리 → 설정에서 바꿔 주세요.');
   }
   // A container's name is its owner's id: even an admin can't rename or move it (deleting it stays possible).
-  if (perm === 'edit' && isContainerRoot(rel)) throw new PathError(403, '컨테이너 자체는 이름을 바꾸거나 옮길 수 없어요.');
+  if (perm !== 'delete' && isContainerRoot(rel)) throw new PathError(403, '컨테이너 자체는 이름을 바꾸거나 옮길 수 없어요.');
   if (user.role === 'admin') return;
   if (isContainerRoot(rel)) throw new PathError(403, '컨테이너 자체는 바꾸거나 지울 수 없어요. 안에 있는 것만 돼요.');
   // A folder the admin opened to this member (or their group) is shared with others: only what is inside it may change.
@@ -184,7 +192,7 @@ export function assertChange(user: User, rel: string, perm: 'edit' | 'delete'): 
   }
   const g = grantFor(user, rel);
   if (g?.ownOnly && !owns(user.id, rel)) {
-    throw new PathError(403, perm === 'edit' ? '내가 올린 파일만 수정할 수 있어요.' : '내가 올린 파일만 삭제할 수 있어요.');
+    throw new PathError(403, OWN_ONLY[perm]);
   }
 }
 
