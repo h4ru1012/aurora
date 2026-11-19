@@ -993,4 +993,8 @@ test('review 2: error replies, links follow their maker, log wipe, a resent last
   assert.equal((await a2.req('POST', '/api/auth/login', { username: 'admin2nd', password: 'admin2nd-pass' })).status, 200);
   assert.equal((await a2.req('POST', '/api/admin/maintenance', { action: 'activity' })).status, 403);
   assert.ok(n > 0 && (await edits()) > 0);
+  // The 최고관리자 can, and that line shows under the '관리' filter.
+  assert.equal((await admin.req('POST', '/api/admin/maintenance', { action: 'activity' })).status, 200);
+  const adminKind = (await admin.req('GET', '/api/admin/activity?kind=admin&limit=50')).json.activity.map((x: { action: string }) => x.action);
+  assert.ok(adminKind.includes('clear-log'), JSON.stringify(adminKind));
 });
