@@ -70,15 +70,40 @@ export function audit(req: FastifyRequest | null, action: string, o: AuditOption
  * or per address for visitors who aren't logged in, so a busy evening is a few lines, not hundreds.
  */
 const recentVisit = new Map<string, number>();
+/** Who this is for the "once per …" rules: the member, or the address of someone not logged in. */
+const visitorKey = (req: FastifyRequest) => {
+  const u = currentUser(req);
+  return u ? `u${u.id}` : `ip${clientInfo(req).ip}`;
+};
+/**
+ * The folder the page opens by itself right after a visit line. That first folder-open is part of the same
+ * visit, so it isn't logged (or sent to Discord) as a second line.
+ */
+const visitOpens = new Map<string, { at: number; matches: (path: string) => boolean }>();
+function opensFolder(page: string): ((path: string) => boolean) | null {
+  if (page === '/' || page === '/files' || page === '/files/') return (p) => p === '';
+  if (page.startsWith('/files/')) {
+    const rel = page.slice('/files/'.length).replace(/\/+$/, '');
+    return (p) => p === rel;
+  }
+  if (page === '/container' || page.startsWith('/container/')) return (p) => p === '컨테이너' || p.startsWith('컨테이너/');
+  const share = /^\/s\/([A-Za-z0-9]{10})/.exec(page);
+  if (share) return (p) => p === `s/${share[1]}`;
+  return null;
+}
+
 export function auditVisit(req: FastifyRequest): void {
   try {
     const u = currentUser(req);
-    const key = u ? `u${u.id}` : `ip${clientInfo(req).ip}`;
+    const key = visitorKey(req);
     const now = Date.now();
     if ((recentVisit.get(key) ?? 0) > now - 30 * 60_000) return;
     if (recentVisit.size > 5000) recentVisit.clear();
     recentVisit.set(key, now);
     const page = decodeURIComponent(req.url.split('?')[0]).slice(0, 200);
+    const matches = opensFolder(page);
+    if (visitOpens.size > 5000) visitOpens.clear();
+    if (matches) visitOpens.set(key, { at: now, matches });
     const where = page.startsWith('/s/') ? '공유 링크' : page.startsWith('/admin') || page.startsWith('/manage') ? '관리' : u ? '' : '로그인 화면';
     audit(req, 'visit', { detail: [where, page !== '/' ? page : ''].filter(Boolean).join(' · ') || undefined });
   } catch {
@@ -95,5 +120,12 @@ export function auditBrowse(req: FastifyRequest, path: string): void {
   if ((recentBrowse.get(key) ?? 0) > now - 60_000) return;
   if (recentBrowse.size > 5000) recentBrowse.clear();
   recentBrowse.set(key, now);
+  // The folder the visit's page opened (within a few seconds): already said by the visit line.
+  const vk = visitorKey(req);
+  const visit = visitOpens.get(vk);
+  if (visit) {
+    visitOpens.delete(vk);
+    if (now - visit.at < 15_000 && visit.matches(path)) return;
+  }
   audit(req, 'browse', { path });
 }
