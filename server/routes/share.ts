@@ -162,11 +162,11 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
     return s;
   };
 
-  app.get<{ Params: { id: string } }>('/api/s/:id', async (req, reply) => {
+  app.get<{ Params: { id: string }; Querystring: { refresh?: string } }>('/api/s/:id', async (req, reply) => {
     const s = getShare(req.params.id);
     if (!alive(s)) return fail(reply, 404, '없거나 만료된 링크예요.');
     const base = { id: s.id, name: s.path.split('/').pop(), isDir: s.is_dir === 1, expiresAt: s.expires_at, siteName: config.siteName };
-    if (!currentUser(req)) auditBrowse(req, `s/${s.id}`);
+    if (!currentUser(req) && req.query.refresh !== '1') auditBrowse(req, `s/${s.id}`);
     if (!unlocked(req, s)) return { ...base, locked: true };
     try {
       const entry = statEntry(s.path, base.name!);

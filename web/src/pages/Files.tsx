@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useRefreshMark } from '@/lib/refresh';
 import {
   ArrowDownUp,
   ChevronRight,
@@ -670,9 +671,10 @@ export function FilesPage({ box }: { box?: boolean }) {
   // /container alone: a member's own one; for an admin, the list of everyone's.
   const rel = box ? (sub ? `${BOX}/${sub}` : isAdmin ? BOX : user.container ?? BOX) : sub;
   const stray = !box && inBox(sub); // 컨테이너 lives at /container/…, never under 스토리지
+  const isRefresh = useRefreshMark(rel);
   const { data, isLoading, error } = useQuery({
     queryKey: ['list', rel],
-    queryFn: () => api.get<{ entries: Entry[]; perms: string[] }>(`/api/fs/list?path=${encodeURIComponent(rel)}`),
+    queryFn: () => api.get<{ entries: Entry[]; perms: string[] }>(`/api/fs/list?path=${encodeURIComponent(rel)}${isRefresh() ? '&refresh=1' : ''}`),
     enabled: !stray,
   });
   const boxList = rel === BOX;

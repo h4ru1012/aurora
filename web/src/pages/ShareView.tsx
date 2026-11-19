@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useRefreshMark } from '@/lib/refresh';
 import { ChevronRight, Download, FolderOpen, Lock, Link2Off } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
@@ -63,7 +64,8 @@ export function ShareViewPage() {
   const { id = '' } = useParams();
   const [sub, setSub] = useState('');
   const [preview, setPreview] = useState<number | null>(null);
-  const info = useQuery({ queryKey: ['share', id], queryFn: () => api.get<ShareInfo>(`/api/s/${id}`), retry: false });
+  const isRefresh = useRefreshMark(id);
+  const info = useQuery({ queryKey: ['share', id], queryFn: () => api.get<ShareInfo>(`/api/s/${id}${isRefresh() ? '?refresh=1' : ''}`), retry: false });
   const s = info.data;
   usePageTitle(s?.name);
   const list = useQuery({
