@@ -228,6 +228,8 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
 
   app.post<{ Body: { action?: unknown } }>('/api/admin/maintenance', async (req, reply) => {
     const me = currentUser(req)!;
+    // Wiping the log would let an admin hide what they did, so only the 최고관리자 may.
+    if (req.body?.action === 'activity' && me.id !== topAdminId()) return fail(reply, 403, '활동 기록은 최고관리자만 지울 수 있어요.');
     if (typeof req.body?.action === 'string') audit(req, 'maintenance', { detail: req.body.action });
     switch (req.body?.action) {
       case 'thumbs': {

@@ -21,6 +21,8 @@ export interface MeResponse {
   setupRequired?: boolean;
   loginNotice?: string;
   shareDefaultDays?: number;
+  trashDays?: number;
+  legalRequired?: boolean;
 }
 
 export function useMe() {

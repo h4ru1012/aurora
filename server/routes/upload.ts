@@ -116,6 +116,16 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
   fs.mkdirSync(UPLOADS, { recursive: true });
   const writing = new Set<string>();
   const finishing = new Map<string, Promise<unknown>>();
+  // Uploads finished in the last 10 minutes: if the browser missed the answer and asks (or sends the last piece) again,
+  // it is told "done" instead of "not found", so it doesn't sit at 100% or show an error for a file that arrived.
+  const finished = new Map<string, { userId: number; size: number; entry: unknown; at: number }>();
+  const finishedFor = (req: FastifyRequest, id: string) => {
+    const now = Date.now();
+    for (const [k, v] of finished) if (now - v.at > 10 * 60_000) finished.delete(k);
+    const f = finished.get(id);
+    const u = currentUser(req);
+    return f && u && (u.role === 'admin' || f.userId === u.id) ? f : null;
+  };
 
   function finalize(s: UploadState & { doneSet: Set<number> }, req: FastifyRequest) {
     // Checked again now that every byte is here: uploads started side by side each passed the first check
@@ -166,6 +176,10 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
     if (running) return running;
     const p = Promise.resolve()
       .then(() => finalize(s, req))
+      .then((entry) => {
+        finished.set(s.id, { userId: s.userId, size: s.size, entry, at: Date.now() });
+        return entry;
+      })
       .finally(() => finishing.delete(s.id));
     finishing.set(s.id, p);
     return p;
@@ -226,6 +240,8 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
 
   app.get<{ Params: { id: string } }>('/api/uploads/:id', async (req, reply) => {
     const s = loadFor(req, req.params.id);
+    const f = s ? null : finishedFor(req, req.params.id);
+    if (f) return { id: req.params.id, size: f.size, received: f.size, complete: true, entry: f.entry };
     if (!s) return fail(reply, 404, '업로드를 찾을 수 없어요. 처음부터 다시 올려 주세요.');
     const complete = s.doneSet.size === chunkCount(s);
     const body = { id: s.id, size: s.size, chunkSize: s.chunkSize, done: [...s.doneSet], received: received(s), complete };
@@ -241,13 +257,23 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
 
   app.put<{ Params: { id: string }; Querystring: { offset?: string } }>('/api/uploads/:id', async (req, reply) => {
     const s = loadFor(req, req.params.id);
+    const f = s ? null : finishedFor(req, req.params.id);
+    if (f) return { received: f.size, complete: true, entry: f.entry };
     if (!s) return fail(reply, 404, '업로드를 찾을 수 없어요. 처음부터 다시 올려 주세요.');
     const offset = Number(req.query.offset);
     const index = offset / s.chunkSize;
     if (!Number.isInteger(index) || index < 0 || index >= chunkCount(s)) {
       return reply.code(400).send({ error: '조각 위치가 올바르지 않아요.', received: received(s) });
     }
-    if (s.doneSet.has(index)) return { received: received(s), complete: false };
+    if (s.doneSet.has(index)) {
+      // A piece sent again because its answer got lost: if it was the last one, the browser still needs to hear "done".
+      if (s.doneSet.size !== chunkCount(s)) return { received: received(s), complete: false };
+      try {
+        return { received: s.size, complete: true, entry: await finishOnce(s, req) };
+      } catch (err) {
+        return handleFsError(reply, err);
+      }
+    }
     const key = `${s.id}:${index}`;
     if (writing.has(key)) return reply.code(409).send({ error: '이 조각을 이미 받고 있어요.', received: received(s) });
 

@@ -17,7 +17,8 @@ import { systemRoutes } from './routes/system.ts';
 import { localOnlyUntilSetup, needsSetup, setupRoutes } from './routes/setup.ts';
 import './settings.ts';
 import { purgeStaleUploads, uploadRoutes } from './routes/upload.ts';
-import { sendStatus } from './util.ts';
+import { fail, fsErrorMessage, sendStatus } from './util.ts';
+import { PathError } from './files.ts';
 import { auditVisit } from './audit.ts';
 import { blockWholeSite, purgeOldFailures } from './blocks.ts';
 import { purgeOldCodes } from './email.ts';
@@ -64,6 +65,31 @@ export async function buildApp() {
         if (host !== req.headers.host) return reply.code(403).send({ error: '다른 사이트에서 온 요청은 받지 않아요.' });
       }
     }
+  });
+
+  // Must come before the route plugins: a plugin keeps the error handler that was set when it was registered.
+  app.setErrorHandler((err, req, reply) => {
+    if (err instanceof PathError) return fail(reply, err.code, err.message);
+    const e = err as NodeJS.ErrnoException & { statusCode?: number };
+    if (typeof e.syscall === 'string') {
+      // A file system error nobody caught: say it in words, never the server's own paths.
+      const { code, message } = fsErrorMessage(e);
+      if (code >= 500) req.log.error(err);
+      return fail(reply, code, message);
+    }
+    const status = typeof e.statusCode === 'number' && e.statusCode >= 400 && e.statusCode < 600 ? e.statusCode : 500;
+    if (status >= 500) req.log.error(err);
+    const message =
+      status === 413
+        ? '보낸 데이터가 너무 커요.'
+        : status === 415
+          ? '보낸 데이터의 형식을 받을 수 없어요.'
+          : status === 429
+            ? '요청이 너무 많아요. 잠시 뒤에 다시 해 주세요.'
+            : status >= 500
+              ? '서버에서 문제가 생겼어요.'
+              : '요청이 올바르지 않아요.';
+    return fail(reply, status, message);
   });
 
   app.addHook('onRequest', localOnlyUntilSetup);
@@ -118,14 +144,6 @@ export async function buildApp() {
       return reply.type('text/html; charset=utf-8').header('cache-control', 'no-cache').send(page);
     }
     return sendStatus(reply, 404);
-  });
-
-  app.setErrorHandler((err, req, reply) => {
-    const status = (err as { statusCode?: number }).statusCode ?? 500;
-    if (status >= 500) req.log.error(err);
-    const message =
-      status === 413 ? '보낸 데이터가 너무 커요.' : status === 400 ? '요청이 올바르지 않아요.' : status >= 500 ? '서버에서 문제가 생겼어요.' : (err as Error).message;
-    return reply.code(status).send({ error: message });
   });
 
   return app;

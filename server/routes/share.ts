@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { burnPasswordCheck, currentUser, FailureLimiter, hashPassword, requireUser, users, verifyPassword } from '../auth.ts';
 import { config } from '../config.ts';
 import { db, type Share } from '../db.ts';
-import { absPath, assertCan, cleanRel, kindOf, listPath, PathError, statEntry } from '../files.ts';
+import { absPath, assertCan, can, canAccess, cleanRel, kindOf, listPath, PathError, statEntry } from '../files.ts';
 import { effectiveGrants } from '../groups.ts';
 import { makeZip } from '../ops.ts';
 import { sendFile } from '../serve.ts';
@@ -42,11 +42,21 @@ const mayManage = (req: FastifyRequest, s: Share) => {
   return !!u && (u.role === 'admin' || s.created_by === u.id);
 };
 
-/** Not expired, and its maker is still let in (a suspended member's links stop until they are let back in). */
+/**
+ * A member-made link shows only what its maker may share right now: taking the folder (or 'share') away,
+ * the grant's end date passing, or hiding a sub-folder from them later all reach the link too.
+ */
+function linkAllows(s: Share, rel: string): boolean {
+  const maker = s.created_by ? users.byId(s.created_by) : undefined;
+  if (!maker || maker.role === 'admin') return true;
+  return canAccess(maker, rel) && can(maker, rel, 'share');
+}
+
+/** Not expired, its maker is still let in (a suspended member's links stop until they are let back in), and still allowed. */
 const alive = (s: Share | undefined): s is Share => {
   if (!s || (s.expires_at && s.expires_at <= Date.now())) return false;
   const maker = s.created_by ? users.byId(s.created_by) : undefined;
-  return !maker || maker.status === 'active';
+  return (!maker || maker.status === 'active') && linkAllows(s, s.path);
 };
 
 /** The cookie proves the visitor typed the password (bound to the current password hash). */
@@ -66,7 +76,9 @@ function innerRel(s: Share, sub: unknown): string {
     if (rel) throw new PathError(404, '파일을 찾을 수 없어요.');
     return s.path;
   }
-  return rel ? `${s.path}/${rel}` : s.path;
+  const full = rel ? `${s.path}/${rel}` : s.path;
+  if (!linkAllows(s, full)) throw new PathError(404, '파일이나 폴더를 찾을 수 없어요.');
+  return full;
 }
 
 export async function shareRoutes(app: FastifyInstance): Promise<void> {
@@ -195,8 +207,10 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
     try {
       if (s.is_dir !== 1) throw new PathError(400, '폴더 링크가 아니에요.');
       const rel = innerRel(s, req.query.path);
-      // The link itself is the permission for this subtree.
-      const entries = listPath(rel).map((e) => ({ ...e, path: e.path.slice(s.path.length + 1) }));
+      // The link is the permission for this subtree, minus what its maker may no longer share.
+      const entries = listPath(rel)
+        .filter((e) => linkAllows(s, e.path))
+        .map((e) => ({ ...e, path: e.path.slice(s.path.length + 1) }));
       return { path: rel.slice(s.path.length + 1), entries };
     } catch (err) {
       return handleFsError(reply, err);
@@ -256,7 +270,7 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
     if (!s) return reply;
     try {
       const name = s.path.split('/').pop()!;
-      const zipped = makeZip([{ abs: absPath(s.path), name }]);
+      const zipped = makeZip([{ abs: absPath(s.path), name, rel: s.path }], (rel) => linkAllows(s, rel));
       const stream = through(zipped, visitorThrottle(req));
       db.prepare('UPDATE shares SET downloads = downloads + 1 WHERE id = ?').run(s.id);
       audit(req, 'share-zip', { path: s.path, detail: `/s/${s.id}` });
