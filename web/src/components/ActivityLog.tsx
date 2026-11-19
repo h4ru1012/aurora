@@ -251,7 +251,8 @@ export function ActivityLog({ mine = false }: { mine?: boolean } = {}) {
       return api.get<{ activity: ActivityRow[]; more: boolean }>(mine ? `/api/me/activity?${p}` : `/api/admin/activity?${p}`);
     },
     getNextPageParam: (last) => (last.more ? last.activity[last.activity.length - 1]?.id : undefined),
-    refetchInterval: 30_000,
+    // New lines show up within a few seconds (only while this page is open and the tab is in front).
+    refetchInterval: 5_000,
   });
   const rows = log.data?.pages.flatMap((p) => p.activity) ?? [];
 

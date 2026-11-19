@@ -103,28 +103,46 @@ async function post(url: string, body: unknown): Promise<{ ok: boolean; status: 
   return { ok: res.ok, status: res.status };
 }
 
-const queue: object[] = [];
+/**
+ * Alerts waiting to go out. Each goes at once; ones that come in while a message is being sent go
+ * together in the next message. readyAt is later only when Discord asked us to slow down.
+ */
+const queue: { item: object; readyAt: number }[] = [];
 let timer: NodeJS.Timeout | null = null;
+let sending = false;
+
+function schedule(): void {
+  if (sending || !queue.length) return;
+  const wait = Math.max(0, Math.min(...queue.map((q) => q.readyAt)) - Date.now());
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(() => void flush(), wait);
+}
 
 async function flush(): Promise<void> {
   timer = null;
   const url = getSettings().discordWebhook;
-  if (!url || !queue.length) {
+  if (!url) {
     queue.length = 0;
     return;
   }
-  const batch = queue.splice(0, 10); // Discord allows 10 embeds per message
+  const now = Date.now();
+  const ready = queue.filter((q) => q.readyAt <= now).slice(0, 10); // Discord allows 10 embeds per message
+  if (!ready.length) return schedule();
+  for (const q of ready) queue.splice(queue.indexOf(q), 1);
+  sending = true;
   try {
-    const r = await post(url, { username: config.siteName.slice(0, 80), embeds: batch });
+    const r = await post(url, { username: config.siteName.slice(0, 80), embeds: ready.map((q) => q.item) });
     if (r.status === 429) {
-      queue.unshift(...batch);
-      timer = setTimeout(() => void flush(), r.retryAfter ?? 2000);
-      return;
+      // Too many at once: put them back in front and wait as long as Discord says.
+      const at = Date.now() + (r.retryAfter ?? 2000);
+      queue.unshift(...ready.map((q) => ({ ...q, readyAt: at })));
     }
   } catch {
     // Discord unreachable: drop this batch rather than piling up.
+  } finally {
+    sending = false;
   }
-  if (queue.length) timer = setTimeout(() => void flush(), 1000);
+  schedule();
 }
 
 /** Queues an alert if this kind of event is switched on. Returns the queued alert (for retract). Never throws. */
@@ -136,17 +154,17 @@ export function notify(e: NotifyEvent): object | null {
     if (!g || !s.discordEvents.includes(g)) return null;
     if (queue.length >= 200) return null; // something is flooding; the log still has everything
     const item = embed(e);
-    queue.push(item);
-    timer ??= setTimeout(() => void flush(), 2000);
+    queue.push({ item, readyAt: Date.now() });
+    schedule();
     return item;
   } catch {
     return null;
   }
 }
 
-/** Takes back an alert that hasn't gone out yet (it waits about 2 seconds in the queue). */
+/** Takes back an alert that hasn't gone out yet (only while it is still waiting in the queue). */
 export function retract(item: object | null): void {
-  const i = item ? queue.indexOf(item) : -1;
+  const i = item ? queue.findIndex((q) => q.item === item) : -1;
   if (i >= 0) queue.splice(i, 1);
 }
 
