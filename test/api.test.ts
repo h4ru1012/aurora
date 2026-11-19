@@ -961,6 +961,19 @@ test('review 2: error replies, links follow their maker, log wipe, a resent last
   await setFolders([{ path: '사진', perms: all }]);
   assert.equal((await visitor.req('GET', `/api/s/${sid}`)).status, 200);
 
+  // Opening the site on a folder is one 'visit' line; that first folder-open isn't a second line.
+  if (fs.existsSync(path.join(root, 'web', 'dist', 'index.html'))) {
+    const lines = async (action: string) => (await admin.req('GET', `/api/admin/activity?action=${action}&user=${id}&limit=50`)).json.activity.length as number;
+    const browsed = await lines('browse');
+    assert.equal((await m.req('GET', '/files/' + encodeURIComponent('사진'))).status, 200);
+    assert.equal((await m.req('GET', '/api/fs/list?path=' + encodeURIComponent('사진'))).status, 200);
+    assert.equal(await lines('browse'), browsed);
+    assert.equal(await lines('visit'), 1);
+    // Opening another folder afterwards is logged as usual.
+    assert.equal((await m.req('GET', '/api/fs/list?path=' + encodeURIComponent('사진/여행'))).status, 200);
+    assert.equal(await lines('browse'), browsed + 1);
+  }
+
   // A resent last piece (its answer got lost) still hears "done", and so does asking afterwards.
   const up = await m.req('POST', '/api/uploads', { dir: '', name: 'x.txt', size: 3 });
   // (members can't upload to the top; use an admin upload instead)
