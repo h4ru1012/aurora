@@ -2,7 +2,7 @@
 import { BlockList, isIP } from 'node:net';
 import type { FastifyRequest } from 'fastify';
 import { currentUser, users } from './auth.ts';
-import { notify } from './notify.ts';
+import { notify, retract } from './notify.ts';
 import { db } from './db.ts';
 
 /** Cloudflare's published edge ranges (cloudflare.com/ips). Only these may tell us the visitor IP. */
@@ -49,19 +49,20 @@ export interface AuditOptions {
 }
 
 /** One line in the activity log. Never throws (logging must not break the request). */
-export function audit(req: FastifyRequest | null, action: string, o: AuditOptions = {}): void {
+export function audit(req: FastifyRequest | null, action: string, o: AuditOptions = {}): { id: number; note: object | null } | null {
   try {
     const who = o.userId !== undefined ? o.userId : req ? (currentUser(req)?.id ?? null) : null;
     const where = req ? clientInfo(req) : { ip: null, country: null };
     const at = Date.now();
     const ua = req ? userAgent(req) : null;
-    db.prepare('INSERT INTO activity (user_id, action, path, bytes, at, ip, country, ua, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+    const row = db.prepare('INSERT INTO activity (user_id, action, path, bytes, at, ip, country, ua, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
       who, action, o.path ?? '', o.bytes ?? 0, at, where.ip, where.country, ua, o.detail?.slice(0, 500) ?? null,
     );
     const u = who ? users.byId(who) : undefined;
-    notify({ action, who: u ? `${u.name} (@${u.username})` : null, path: o.path, detail: o.detail, bytes: o.bytes, ip: where.ip, country: where.country, ua, at });
+    const note = notify({ action, who: u ? `${u.name} (@${u.username})` : null, path: o.path, detail: o.detail, bytes: o.bytes, ip: where.ip, country: where.country, ua, at });
+    return { id: Number(row.lastInsertRowid), note };
   } catch {
-    // ignore
+    return null;
   }
 }
 
@@ -80,6 +81,11 @@ const visitorKey = (req: FastifyRequest) => {
  * visit, so it isn't logged (or sent to Discord) as a second line.
  */
 const visitOpens = new Map<string, { at: number; matches: (path: string) => boolean }>();
+/**
+ * The other order: a page that was already open asks for its folder (e.g. after the site restarted), and a
+ * moment later the person reloads. The visit line then takes back that folder-open line and its alert.
+ */
+const lastBrowse = new Map<string, { at: number; path: string; line: { id: number; note: object | null } }>();
 function opensFolder(page: string): ((path: string) => boolean) | null {
   if (page === '/' || page === '/files' || page === '/files/') return (p) => p === '';
   if (page.startsWith('/files/')) {
@@ -102,8 +108,15 @@ export function auditVisit(req: FastifyRequest): void {
     recentVisit.set(key, now);
     const page = decodeURIComponent(req.url.split('?')[0]).slice(0, 200);
     const matches = opensFolder(page);
-    if (visitOpens.size > 5000) visitOpens.clear();
-    if (matches) visitOpens.set(key, { at: now, matches });
+    const before = lastBrowse.get(key);
+    lastBrowse.delete(key);
+    if (matches && before && now - before.at < 15_000 && matches(before.path)) {
+      db.prepare("DELETE FROM activity WHERE id = ? AND action = 'browse'").run(before.line.id);
+      retract(before.line.note);
+    } else if (matches) {
+      if (visitOpens.size > 5000) visitOpens.clear();
+      visitOpens.set(key, { at: now, matches });
+    }
     const where = page.startsWith('/s/') ? '공유 링크' : page.startsWith('/admin') || page.startsWith('/manage') ? '관리' : u ? '' : '로그인 화면';
     audit(req, 'visit', { detail: [where, page !== '/' ? page : ''].filter(Boolean).join(' · ') || undefined });
   } catch {
@@ -127,5 +140,7 @@ export function auditBrowse(req: FastifyRequest, path: string): void {
     visitOpens.delete(vk);
     if (now - visit.at < 15_000 && visit.matches(path)) return;
   }
-  audit(req, 'browse', { path });
+  const line = audit(req, 'browse', { path });
+  if (lastBrowse.size > 5000) lastBrowse.clear();
+  if (line) lastBrowse.set(vk, { at: now, path, line });
 }
