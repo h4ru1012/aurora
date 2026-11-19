@@ -157,7 +157,9 @@ function Where({ ip, country }: { ip: string | null; country: string | null }) {
 
 function Row({ r }: { r: ActivityRow }) {
   const [open, setOpen] = useState(false);
-  const a = ACTIONS[r.action] ?? { label: r.action, icon: <Activity />, tone: 'read' as Tone };
+  const known = ACTIONS[r.action] ?? { label: r.action, icon: <Activity />, tone: 'read' as Tone };
+  // The top level is 스토리지 itself, not a folder.
+  const a = r.action === 'browse' && !r.path ? { ...known, label: '스토리지 열기' } : known;
   const who = r.name ?? (r.action === 'login-fail' ? '알 수 없는 사람' : '방문자');
   return (
     <li className={cn('border-b border-border/60 last:border-b-0', open && 'bg-white/[0.02]')}>

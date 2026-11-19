@@ -82,7 +82,8 @@ function embed(e: NotifyEvent) {
   const group = groupOf(e.action) ?? 'admin';
   const lines = [e.path ? `\`/${e.path}\`` : '', e.detail ?? '', e.bytes ? fmtBytes(e.bytes) : ''].filter(Boolean);
   return {
-    title: LABEL[e.action] ?? e.action,
+    // The top level is 스토리지 itself, not a folder.
+    title: e.action === 'browse' && !e.path ? '스토리지 열기' : (LABEL[e.action] ?? e.action),
     description: lines.join('\n').slice(0, 1000) || undefined,
     color: ACTION_COLOR[e.action] ?? COLOR[group],
     fields: [
