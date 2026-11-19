@@ -202,7 +202,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
 
   // ------------------------------------------------------------ reading
 
-  app.get<{ Querystring: { path?: string } }>('/api/fs/list', { preHandler: requireUser }, async (req, reply) => {
+  app.get<{ Querystring: { path?: string; refresh?: string } }>('/api/fs/list', { preHandler: requireUser }, async (req, reply) => {
     try {
       const rel = cleanRel(req.query.path);
       const u = user(req);
@@ -220,7 +220,8 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
         // A member's top level lists the granted folders, each with its own permissions.
         ...(rel === '' && u.role !== 'admin' ? { perms: permsAt(u, e.path).perms, ownOnly: permsAt(u, e.path).ownOnly } : {}),
       }));
-      auditBrowse(req, rel);
+      // The page loading again what it already shows isn't someone opening the folder.
+      if (req.query.refresh !== '1') auditBrowse(req, rel);
       return { path: rel, entries, perms: here.perms, ownOnly: here.ownOnly, cdn: cdnLink(`${rel}/x`) !== null || rel === config.cdnFolder };
     } catch (err) {
       return handleFsError(reply, err);

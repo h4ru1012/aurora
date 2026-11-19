@@ -981,6 +981,11 @@ test('review 2: error replies, links follow their maker, log wipe, a resent last
     assert.equal((await admin.req('GET', '/files/' + encodeURIComponent('사진/여행'))).status, 200);
     assert.equal(await adminLines('browse'), b0);
     assert.equal(await adminLines('visit'), v0 + 1);
+    // The page loading again what it already shows (window back in front) isn't a folder-open.
+    assert.equal((await admin.req('GET', '/api/fs/list?refresh=1&path=' + encodeURIComponent('사진'))).status, 200);
+    assert.equal(await adminLines('browse'), b0);
+    assert.equal((await admin.req('GET', '/api/fs/list?path=' + encodeURIComponent('사진'))).status, 200);
+    assert.equal(await adminLines('browse'), b0 + 1);
   }
 
   // A resent last piece (its answer got lost) still hears "done", and so does asking afterwards.
