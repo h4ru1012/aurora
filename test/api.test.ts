@@ -972,6 +972,15 @@ test('review 2: error replies, links follow their maker, log wipe, a resent last
     // Opening another folder afterwards is logged as usual.
     assert.equal((await m.req('GET', '/api/fs/list?path=' + encodeURIComponent('사진/여행'))).status, 200);
     assert.equal(await lines('browse'), browsed + 1);
+    // The other order: an open page asks for its folder, then the person reloads. Still one line.
+    const adminId = (await admin.req('GET', '/api/me')).json.user.id as number;
+    const adminLines = async (action: string) => (await admin.req('GET', `/api/admin/activity?action=${action}&user=${adminId}&limit=50`)).json.activity.length as number;
+    const [b0, v0] = [await adminLines('browse'), await adminLines('visit')];
+    assert.equal((await admin.req('GET', '/api/fs/list?path=' + encodeURIComponent('사진/여행'))).status, 200);
+    assert.equal(await adminLines('browse'), b0 + 1);
+    assert.equal((await admin.req('GET', '/files/' + encodeURIComponent('사진/여행'))).status, 200);
+    assert.equal(await adminLines('browse'), b0);
+    assert.equal(await adminLines('visit'), v0 + 1);
   }
 
   // A resent last piece (its answer got lost) still hears "done", and so does asking afterwards.

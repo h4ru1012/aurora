@@ -127,19 +127,27 @@ async function flush(): Promise<void> {
   if (queue.length) timer = setTimeout(() => void flush(), 1000);
 }
 
-/** Queues an alert if this kind of event is switched on. Never throws. */
-export function notify(e: NotifyEvent): void {
+/** Queues an alert if this kind of event is switched on. Returns the queued alert (for retract). Never throws. */
+export function notify(e: NotifyEvent): object | null {
   try {
     const s = getSettings();
-    if (!s.discordWebhook) return;
+    if (!s.discordWebhook) return null;
     const g = groupOf(e.action);
-    if (!g || !s.discordEvents.includes(g)) return;
-    if (queue.length >= 200) return; // something is flooding; the log still has everything
-    queue.push(embed(e));
+    if (!g || !s.discordEvents.includes(g)) return null;
+    if (queue.length >= 200) return null; // something is flooding; the log still has everything
+    const item = embed(e);
+    queue.push(item);
     timer ??= setTimeout(() => void flush(), 2000);
+    return item;
   } catch {
-    // ignore
+    return null;
   }
+}
+
+/** Takes back an alert that hasn't gone out yet (it waits about 2 seconds in the queue). */
+export function retract(item: object | null): void {
+  const i = item ? queue.indexOf(item) : -1;
+  if (i >= 0) queue.splice(i, 1);
 }
 
 const ago = (ms: number) => {
