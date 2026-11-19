@@ -52,6 +52,9 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       loginNotice: s.loginNotice,
       loginTitle: s.loginTitle,
       shareDefaultDays: s.shareDefaultDays,
+      // How long the trash keeps things, and whether signing up asks to agree to the terms.
+      trashDays: s.trashDays,
+      legalRequired: s.legalRequired,
     };
   });
 

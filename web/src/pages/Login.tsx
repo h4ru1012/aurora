@@ -65,7 +65,7 @@ function LoginForm({ onSwitch }: { onSwitch: () => void }) {
       if (err instanceof ApiError && err.data.emailUnverified) setCodeFor((err.data.email as string | null) ?? null);
     },
     onSuccess: ({ user }) => {
-      queryClient.setQueryData<MeResponse>(['me'], (old) => ({ siteName: old?.siteName ?? 'aurora', user }));
+      queryClient.setQueryData<MeResponse>(['me'], (old) => ({ ...old, siteName: old?.siteName ?? 'aurora', user }));
       const next = params.get('next');
       navigate(next && next.startsWith('/') && !next.startsWith('//') ? next : '/files', { replace: true });
     },
@@ -118,7 +118,7 @@ function LoginForm({ onSwitch }: { onSwitch: () => void }) {
   );
 }
 
-function SignupForm({ onDone, inviteOnly, emailRequired }: { onDone: () => void; inviteOnly?: boolean; emailRequired?: boolean }) {
+function SignupForm({ onDone, inviteOnly, emailRequired, legalRequired = true }: { onDone: () => void; inviteOnly?: boolean; emailRequired?: boolean; legalRequired?: boolean }) {
   const fieldH = 'h-11 rounded-[11px] text-[14px]';
   const [f, setF] = useState({ username: '', name: '', password: '', confirm: '', inviteCode: '', email: '' });
   const [codeFor, setCodeFor] = useState<string | null>(null);
@@ -132,7 +132,7 @@ function SignupForm({ onDone, inviteOnly, emailRequired }: { onDone: () => void;
     onSuccess: (r) => {
       if (r.emailSent) setCodeFor(r.email ?? f.email);
       else if (r.user) {
-        queryClient.setQueryData<MeResponse>(['me'], (old) => ({ siteName: old?.siteName ?? 'aurora', user: r.user }));
+        queryClient.setQueryData<MeResponse>(['me'], (old) => ({ ...old, siteName: old?.siteName ?? 'aurora', user: r.user }));
         navigate('/files', { replace: true });
       } else setPending(true);
     },
@@ -179,7 +179,7 @@ function SignupForm({ onDone, inviteOnly, emailRequired }: { onDone: () => void;
         if (f.password !== f.confirm) return setLocalError('비밀번호가 서로 달라요.');
         if (inviteOnly && !f.inviteCode.trim()) return setLocalError('지금은 초대 코드가 있어야 가입할 수 있어요.');
         if (emailRequired && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.trim())) return setLocalError('이메일 주소를 확인해 주세요.');
-        if (!agree) return setLocalError('이용약관과 개인정보 처리방침에 동의해 주세요.');
+        if (legalRequired && !agree) return setLocalError('이용약관과 개인정보 처리방침에 동의해 주세요.');
         signup.mutate();
       }}
     >
@@ -214,19 +214,22 @@ function SignupForm({ onDone, inviteOnly, emailRequired }: { onDone: () => void;
         </Label>
         <Input id="su-invite" placeholder={inviteOnly ? '관리자에게 받은 코드' : '관리자에게 받은 코드가 있으면 넣어 주세요.'} autoCapitalize="characters" value={f.inviteCode} onChange={set('inviteCode')} className="h-11 rounded-[11px] border-dashed font-mono uppercase tracking-wider placeholder:font-sans placeholder:normal-case placeholder:tracking-normal" />
       </div>
-      <label className="flex cursor-pointer items-center gap-2.5 text-[13px] text-text-2">
-        <Checkbox checked={agree} onCheckedChange={(c) => setAgree(c === true)} />
-        <span>
-          <Link to="/terms" target="_blank" className="text-link hover:underline">
-            이용약관
-          </Link>
-          과{' '}
-          <Link to="/privacy" target="_blank" className="text-link hover:underline">
-            개인정보 처리방침
-          </Link>
-          에 동의해요. (필수)
-        </span>
-      </label>
+      {/* Asked only when 관리 → 설정 says to (the server checks the same setting). */}
+      {legalRequired && (
+        <label className="flex cursor-pointer items-center gap-2.5 text-[13px] text-text-2">
+          <Checkbox checked={agree} onCheckedChange={(c) => setAgree(c === true)} />
+          <span>
+            <Link to="/terms" target="_blank" className="text-link hover:underline">
+              이용약관
+            </Link>
+            과{' '}
+            <Link to="/privacy" target="_blank" className="text-link hover:underline">
+              개인정보 처리방침
+            </Link>
+            에 동의해요. (필수)
+          </span>
+        </label>
+      )}
       <Button type="submit" variant="primary" size="lg" disabled={signup.isPending}>
         가입 신청
       </Button>
@@ -296,7 +299,7 @@ export function LoginPage() {
               {(
                 [
                   ['login', <LoginForm key="l" onSwitch={() => setTab('signup')} />],
-                  ['signup', <SignupForm key="s" inviteOnly={data?.signupOpen === false} emailRequired={data?.emailRequired} onDone={() => setTab('login')} />],
+                  ['signup', <SignupForm key="s" inviteOnly={data?.signupOpen === false} emailRequired={data?.emailRequired} legalRequired={data?.legalRequired !== false} onDone={() => setTab('login')} />],
                 ] as const
               ).map(([value, form]) => (
                 <TabsContent

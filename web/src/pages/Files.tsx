@@ -39,7 +39,7 @@ import { EmptyState, Skeleton } from '@/components/ui/misc';
 import { Tooltip } from '@/components/ui/tooltip';
 import { api, downloadZip, startDownload, urls, type Entry, type MediaInfo } from '@/lib/api';
 import { PREVIEWABLE } from '@/lib/kind';
-import { queryClient, refreshFiles, useUser, usePageTitle } from '@/lib/query';
+import { queryClient, refreshFiles, useMe, useUser, usePageTitle } from '@/lib/query';
 import { filesFromDrop, uploads } from '@/lib/upload';
 import { BOX, cn, formatBytes, hrefOf, inBox, parentOf, relativeTime, whereLabel } from '@/lib/utils';
 import { beginDrag, draggedPaths, endDrag, useMoveDrop } from '@/lib/dragmove';
@@ -109,6 +109,7 @@ interface BrowserProps {
 function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation, empty }: BrowserProps) {
   const navigate = useNavigate();
   const user = useUser();
+  const trashDays = useMe().data?.trashDays ?? 30;
   const { pick, setUploadDir } = useShell();
   const [view, setView] = usePref<View>('aurora:view', 'list');
   const [sortKey, setSortKey] = usePref<SortKey>('aurora:sort', 'name');
@@ -608,7 +609,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
         open={dialog?.type === 'delete'}
         onOpenChange={(o) => !o && setDialog(null)}
         title={dialog?.type === 'delete' && dialog.paths.length > 1 ? `${dialog.paths.length}개를 휴지통으로 옮길까요?` : '휴지통으로 옮길까요?'}
-        description="휴지통에서 30일 동안 되살릴 수 있어요."
+        description={`휴지통에서 ${trashDays}일 동안 되살릴 수 있어요.`}
         confirmLabel="휴지통으로"
         danger
         onConfirm={async () => {

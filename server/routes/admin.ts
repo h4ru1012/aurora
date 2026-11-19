@@ -259,9 +259,13 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       if (n !== g.name) audit(req, 'group-edit', { detail: `${g.name} → ${n}` });
     }
     if (members !== undefined) {
-      const ids = Array.isArray(members) ? members.filter((x): x is number => Number.isInteger(x) && !!users.byId(x)) : [];
+      const ids = [...new Set(Array.isArray(members) ? members.filter((x): x is number => Number.isInteger(x) && !!users.byId(x)) : [])];
+      const before = new Set(groups.members(g.id));
       groups.setMembers(g.id, ids);
-      audit(req, 'group-edit', { detail: `${g.name} · 회원: ${ids.map((i) => users.byId(i)!.name).join(', ') || '없음'}` });
+      // A line only when someone actually joined or left.
+      if (ids.length !== before.size || ids.some((i) => !before.has(i))) {
+        audit(req, 'group-edit', { detail: `${g.name} · 회원: ${ids.map((i) => users.byId(i)!.name).join(', ') || '없음'}` });
+      }
     }
     if (folders !== undefined) {
       let list: Grant[];
@@ -355,7 +359,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       read: ['browse', 'view', 'download', 'zip', 'search'],
       write: ['upload', 'upload-cancel', 'mkdir', 'rename', 'move', 'delete', 'restore', 'purge'],
       share: ['share', 'share-edit', 'share-delete', 'share-view', 'share-download', 'share-zip', 'share-unlock', 'share-unlock-fail', 'browse-share'],
-      admin: ['member-approve', 'member-reject', 'member-role', 'member-status', 'member-edit', 'member-folders', 'member-password', 'member-delete', 'member-groups', 'member-limits', 'group-create', 'group-edit', 'group-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'setup', 'ip-unblock'],
+      admin: ['member-approve', 'member-reject', 'member-role', 'member-status', 'member-edit', 'member-folders', 'member-password', 'member-delete', 'member-groups', 'member-limits', 'group-create', 'group-edit', 'group-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'setup', 'ip-unblock', 'clear-log'],
       fail: ['login-fail', 'share-unlock-fail', 'ip-blocked'],
     };
     // One exact action ("올리기") narrows further than a kind.

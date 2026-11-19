@@ -64,7 +64,8 @@ export function canChange(user: User, e: Entry, perm: 'rename' | 'move' | 'delet
 /** "목록·열기·받기" */
 export function permSummary(g: Grant): string {
   if (!g.perms.length) return '숨김';
-  const until = g.until ? ` · ${untilLabel(g.until)}까지` : '';
+  // A date that has passed: the grant no longer applies, so say so.
+  const until = g.until ? (g.until < Date.now() ? ` · ${untilLabel(g.until)}에 끝남` : ` · ${untilLabel(g.until)}까지`) : '';
   if (PRESETS[PRESETS.length - 1].perms.every((p) => g.perms.includes(p))) return (g.ownOnly ? '모두 (바꾸기·지우기는 본인 것만)' : '모두') + until;
   const s = PERM_INFO.filter((i) => g.perms.includes(i.perm)).map((i) => i.short).join('·') || '없음';
   return (g.ownOnly && OWN_ONLY_PERMS.some((p) => g.perms.includes(p)) ? `${s} (본인 것만)` : s) + until;

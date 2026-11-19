@@ -32,7 +32,7 @@ import { Input, Label } from '@/components/ui/input';
 import { Badge, EmptyState, Skeleton } from '@/components/ui/misc';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, type Grant, type Invite, type User } from '@/lib/api';
-import { queryClient, useUser } from '@/lib/query';
+import { queryClient, useMe, useUser } from '@/lib/query';
 import { cn, formatBytes, formatDate, relativeTime, roleLabel } from '@/lib/utils';
 import { Tooltip } from '@/components/ui/tooltip';
 import { GrantEditor } from '@/components/GrantEditor';
@@ -206,6 +206,7 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
     if (open) {
       setCreated(null);
       setFolders([]);
+      setGroupIds([]);
       setDays(7);
       setMaxUses(1);
     }
@@ -337,6 +338,8 @@ function InviteList() {
 /** 관리 → 회원: people waiting, members, groups, invite codes. */
 export function MembersPanel() {
   const me = useUser();
+  // Only when e-mails must be confirmed does an unconfirmed one hold back approval (the server's rule too).
+  const mustConfirm = !!useMe().data?.emailRequired;
   const { data: stats } = useQuery({ queryKey: ['admin-stats'], queryFn: () => api.get<Stats>('/api/admin/stats'), refetchInterval: 30_000 });
   const { data, isLoading } = useQuery({ queryKey: ['admin-users'], queryFn: () => api.get<{ users: User[] }>('/api/admin/users') });
   const [invite, setInvite] = useState(false);
@@ -411,7 +414,7 @@ export function MembersPanel() {
                   >
                     거절
                   </Button>
-                  <Button variant="ok" size="sm" disabled={!!u.email && !u.emailVerified} title={u.email && !u.emailVerified ? '메일 인증을 해야 승인할 수 있어요' : undefined} onClick={() => setApprove(u)}>
+                  <Button variant="ok" size="sm" disabled={mustConfirm && !!u.email && !u.emailVerified} title={mustConfirm && u.email && !u.emailVerified ? '메일 인증을 해야 승인할 수 있어요' : undefined} onClick={() => setApprove(u)}>
                     <Check /> 승인
                   </Button>
                 </div>

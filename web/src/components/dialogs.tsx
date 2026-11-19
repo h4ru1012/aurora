@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { api, ApiError, type Entry, type Share } from '@/lib/api';
 import { useMe, useUser } from '@/lib/query';
+import { capsAt } from '@/lib/perms';
 import { BOX, cn, formatDate, inBox, whereLabel } from '@/lib/utils';
 import { FileIcon } from './FileIcon';
 import { Button } from './ui/button';
@@ -203,7 +204,9 @@ export function MoveDialog({
   };
   const rest = dir === root ? [] : dir.slice(root ? root.length + 1 : 0).split('/');
   const at = (i: number) => [root, ...rest.slice(0, i + 1)].filter(Boolean).join('/');
-  const blocked = place === null || paths.some((p) => dir === p || dir.startsWith(p + '/'));
+  // Only where this person may put things (the list of everyone's 컨테이너 itself takes nothing directly).
+  const noRight = place !== null && (!capsAt(user, dir).move || dir === BOX);
+  const blocked = place === null || noRight || paths.some((p) => dir === p || dir.startsWith(p + '/'));
   const section = (p: 'storage' | 'box', label: string, icon: ReactNode, hint: string) => (
     <div className={cn('overflow-hidden rounded-xl border border-border', place === p && 'border-primary/40')}>
       <button
@@ -269,7 +272,7 @@ export function MoveDialog({
           {section('storage', '스토리지', <HardDrive />, '함께 쓰는 폴더')}
           {boxRoot && section('box', BOX, <Box />, isAdmin ? '회원마다 하나씩' : '나만 쓰는 공간')}
         </div>
-        <p className="min-h-5 truncate text-[13px] text-muted-foreground">{place === null ? '스토리지나 컨테이너를 눌러서 열어 주세요.' : `옮길 곳: ${whereLabel(dir, !isAdmin)}`}</p>
+        <p className="min-h-5 truncate text-[13px] text-muted-foreground">{place === null ? '스토리지나 컨테이너를 눌러서 열어 주세요.' : noRight ? '여기에는 옮길 수 없어요. 안의 폴더를 골라 주세요.' : `옮길 곳: ${whereLabel(dir, !isAdmin)}`}</p>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             취소

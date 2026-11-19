@@ -915,3 +915,82 @@ test('finer permissions, grants with an end date, and a log line when someone op
     assert.equal(await visits(), 1);
   }
 });
+
+test('review 2: error replies, links follow their maker, log wipe, a resent last chunk, settings in /api/me', async () => {
+  // Errors from any route come back in the site's own short words (not the framework's message).
+  const bad = await fetch(base + '/api/fs/mkdir', { method: 'POST', headers: { 'content-type': 'application/json', origin: base, cookie: admin.cookie }, body: '{oops' });
+  assert.equal(bad.status, 400);
+  assert.deepEqual(await bad.json(), { error: '요청이 올바르지 않아요.' });
+
+  const me = await fetch(base + '/api/me').then((x) => x.json());
+  assert.equal(typeof me.trashDays, 'number');
+  assert.equal(typeof me.legalRequired, 'boolean');
+
+  const join = async (username: string, ip: string) => {
+    const r = await fetch(base + '/api/auth/signup', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: base, 'x-forwarded-for': ip },
+      body: JSON.stringify({ agree: true, username, name: username, password: `${username}-pass` }),
+    });
+    assert.equal(r.status, 201);
+    return (await admin.req('GET', '/api/admin/users')).json.users.find((u: { username: string }) => u.username === username).id as number;
+  };
+
+  // A member's folder link shows only what the member may still share.
+  const id = await join('linker', '192.0.2.171');
+  const all = ['list', 'open', 'download', 'zip', 'share'];
+  const setFolders = (folders: unknown) => admin.req('PATCH', `/api/admin/users/${id}`, { status: 'active', folders });
+  assert.equal((await setFolders([{ path: '사진', perms: all }])).status, 200);
+  const m = new Client();
+  assert.equal((await m.req('POST', '/api/auth/login', { username: 'linker', password: 'linker-pass' })).status, 200);
+  const made = await m.req('POST', '/api/shares', { path: '사진' });
+  assert.equal(made.status, 201);
+  const sid = made.json.share.id;
+  const visitor = new Client();
+  const names = async () => (await visitor.req('GET', `/api/s/${sid}/list`)).json.entries?.map((e: { name: string }) => e.name) ?? null;
+  assert.ok((await names()).includes('여행'));
+  // A sub-folder hidden from the maker later: gone from the link too.
+  await setFolders([{ path: '사진', perms: all }, { path: '사진/여행', perms: [] }]);
+  assert.equal((await names()).includes('여행'), false);
+  assert.equal((await visitor.req('GET', `/api/s/${sid}/file?path=${encodeURIComponent('여행/메모.txt')}`)).status, 404);
+  // 'share' taken away (or the grant's date passing): the whole link stops.
+  await setFolders([{ path: '사진', perms: ['list', 'open'] }]);
+  assert.equal((await visitor.req('GET', `/api/s/${sid}`)).status, 404);
+  await setFolders([{ path: '사진', perms: all, until: Date.now() - 1000 }]);
+  assert.equal((await visitor.req('GET', `/api/s/${sid}`)).status, 404);
+  await setFolders([{ path: '사진', perms: all }]);
+  assert.equal((await visitor.req('GET', `/api/s/${sid}`)).status, 200);
+
+  // A resent last piece (its answer got lost) still hears "done", and so does asking afterwards.
+  const up = await m.req('POST', '/api/uploads', { dir: '', name: 'x.txt', size: 3 });
+  // (members can't upload to the top; use an admin upload instead)
+  assert.equal(up.status, 403);
+  const u = await admin.req('POST', '/api/uploads', { dir: '사진', name: 'resend.txt', size: 3 });
+  assert.equal(u.status, 201);
+  const put = () => admin.req('PUT', `/api/uploads/${u.json.id}?offset=0`, undefined, Buffer.from('abc'));
+  const first = await put();
+  assert.equal(first.json.complete, true);
+  const again = await put();
+  assert.equal(again.status, 200);
+  assert.equal(again.json.complete, true);
+  assert.equal(again.json.entry.name, first.json.entry.name);
+  assert.equal((await admin.req('GET', `/api/uploads/${u.json.id}`)).json.complete, true);
+  assert.equal(fs.readdirSync(path.join(files, '사진')).filter((n) => n.startsWith('resend')).length, 1);
+
+  // Saving a group's members without a change leaves no log line.
+  const g = await admin.req('POST', '/api/admin/groups', { name: '검토2' });
+  const gid = g.json.group.id;
+  const edits = async () => (await admin.req('GET', '/api/admin/activity?action=group-edit&limit=200')).json.activity.length as number;
+  await admin.req('PATCH', `/api/admin/groups/${gid}`, { members: [id] });
+  const n = await edits();
+  await admin.req('PATCH', `/api/admin/groups/${gid}`, { members: [id] });
+  assert.equal(await edits(), n);
+
+  // Only the 최고관리자 wipes the activity log.
+  const aid = await join('admin2nd', '192.0.2.172');
+  assert.equal((await admin.req('PATCH', `/api/admin/users/${aid}`, { status: 'active', role: 'admin' })).status, 200);
+  const a2 = new Client();
+  assert.equal((await a2.req('POST', '/api/auth/login', { username: 'admin2nd', password: 'admin2nd-pass' })).status, 200);
+  assert.equal((await a2.req('POST', '/api/admin/maintenance', { action: 'activity' })).status, 403);
+  assert.ok(n > 0 && (await edits()) > 0);
+});

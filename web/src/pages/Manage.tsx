@@ -216,6 +216,7 @@ function WeekChart({ week }: { week: System['week'] }) {
 function Overview() {
   const { data: s, isLoading, refetch, isFetching } = useQuery({ queryKey: ['admin-system'], queryFn: () => api.get<System>('/api/admin/system'), refetchInterval: 30_000 });
   const [confirm, setConfirm] = useState<null | { action: string; title: string; description: string; label: string }>(null);
+  const me = useUser();
   const run = async (action: string) => {
     const r = await api.post<{ message: string }>('/api/admin/maintenance', { action });
     toast.success(r.message);
@@ -230,7 +231,10 @@ function Overview() {
     { action: 'usage', icon: <RefreshCw />, title: '저장 공간 다시 계산', desc: '사이드바의 종류별 용량을 새로 계산해요.' },
     { action: 'thumbs', icon: <Images />, title: '썸네일 캐시 비우기', desc: `${formatBytes(s.thumbs.bytes)} (${s.thumbs.files}개). 다시 볼 때 새로 만들어요.`, confirm: true },
     { action: 'vacuum', icon: <Database />, title: '데이터베이스 정리', desc: `지금 ${formatBytes(s.db.bytes)}. 지운 기록이 차지하던 자리를 돌려받아요.` },
-    { action: 'activity', icon: <Trash2 />, title: '활동 기록 지우기', desc: '누가 무엇을 받았는지 기록을 모두 지워요. (180일 지난 기록은 자동으로 지워져요)', confirm: true, danger: true },
+    // Only the 최고관리자 may wipe the log (the server refuses anyone else).
+    ...(me.top
+      ? [{ action: 'activity', icon: <Trash2 />, title: '활동 기록 지우기', desc: '누가 무엇을 받았는지 기록을 모두 지워요. (180일 지난 기록은 자동으로 지워져요)', confirm: true, danger: true }]
+      : []),
   ];
 
   return (
@@ -373,6 +377,31 @@ function minutesInWords(m: number) {
   return d >= 365 ? `약 ${(d / 365).toFixed(d % 365 < 2 ? 0 : 1)}년 (${Math.round(d)}일)` : `${d.toFixed(d % 1 ? 1 : 0)}일`;
 }
 
+/**
+ * A number box that takes decimals: keeps what is being typed ("1.", "0.") as text, and passes on the number
+ * (0 = empty = no limit). It only takes the outside value back when that is a different number.
+ */
+function DecimalInput({ value, onChange, className }: { value: number; onChange: (v: number) => void; className?: string }) {
+  const [text, setText] = useState(value ? String(value) : '');
+  useEffect(() => {
+    setText((t) => ((Number(t) || 0) === value ? t : value ? String(value) : ''));
+  }, [value]);
+  return (
+    <Input
+      inputMode="decimal"
+      placeholder="제한 없음"
+      value={text}
+      onChange={(e) => {
+        // Digits and one point.
+        const v = e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1');
+        setText(v);
+        onChange(Number(v) > 0 ? Number(v) : 0);
+      }}
+      className={className}
+    />
+  );
+}
+
 function FolderQuotas({ value, onChange }: { value: Record<string, number>; onChange: (v: Record<string, number>) => void }) {
   const { data } = useQuery({ queryKey: ['admin-folders'], queryFn: () => api.get<{ folders: string[] }>('/api/admin/folders') });
   const folders = [...new Set([...(data?.folders ?? []), ...Object.keys(value)])];
@@ -382,15 +411,12 @@ function FolderQuotas({ value, onChange }: { value: Record<string, number>; onCh
       {folders.map((name) => (
         <label key={name} className="flex items-center gap-3 rounded-lg px-1 py-0.5">
           <span className="min-w-0 flex-1 truncate text-sm text-text-2">{name}</span>
-          <Input
-            inputMode="decimal"
-            placeholder="제한 없음"
-            value={value[name] ?? ''}
-            onChange={(e) => {
-              const v = e.target.value.replace(/[^\d.]/g, '');
+          <DecimalInput
+            value={value[name] ?? 0}
+            onChange={(v) => {
               const next = { ...value };
-              if (!v || Number(v) <= 0) delete next[name];
-              else next[name] = Number(v);
+              if (v <= 0) delete next[name];
+              else next[name] = v;
               onChange(next);
             }}
             className="h-10 w-32 text-right"
@@ -622,13 +648,7 @@ function SettingsForm() {
             ).map(([k, label]) => (
               <label key={k} className="flex items-center gap-3 rounded-lg px-1 py-0.5">
                 <span className="min-w-0 flex-1 truncate text-sm text-text-2">{label}</span>
-                <Input
-                  inputMode="decimal"
-                  placeholder="제한 없음"
-                  value={f[k] || ''}
-                  onChange={(e) => set(k, Number(e.target.value.replace(/[^\d.]/g, '')) || 0)}
-                  className="h-10 w-28 text-right"
-                />
+                <DecimalInput value={f[k] || 0} onChange={(v) => set(k, v)} className="h-10 w-28 text-right" />
                 <span className="w-10 text-sm text-muted-foreground">MB/s</span>
               </label>
             ))}
@@ -738,6 +758,7 @@ function Sessions() {
       toast.success('로그아웃시켰어요.');
       refresh();
     },
+    onError: (e) => toast.error(errorMessage(e)),
   });
   const blocks = useQuery({
     queryKey: ['admin-blocks'],
