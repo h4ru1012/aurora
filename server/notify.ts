@@ -80,7 +80,7 @@ const fmtBytes = (n: number) => (n < 1024 ** 2 ? `${(n / 1024).toFixed(0)} KB` :
 
 /** Opening a place rather than a folder: 스토리지 itself, the 컨테이너 list, or someone's 컨테이너. */
 export const placeLabel = (path: string): string | null =>
-  path === '' ? '스토리지 열기' : /^컨테이너(\/[^/]+)?$/.test(path) ? '컨테이너 접속' : null;
+  path === '' ? '스토리지 열기' : /^컨테이너(\/[^/]+)?$/.test(path) ? '컨테이너 열기' : null;
 
 function embed(e: NotifyEvent) {
   const group = groupOf(e.action) ?? 'admin';
