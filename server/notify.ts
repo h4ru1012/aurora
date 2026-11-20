@@ -78,9 +78,9 @@ function shortUA(ua: string | null): string {
 
 const fmtBytes = (n: number) => (n < 1024 ** 2 ? `${(n / 1024).toFixed(0)} KB` : n < 1024 ** 3 ? `${(n / 1024 ** 2).toFixed(1)} MB` : `${(n / 1024 ** 3).toFixed(2)} GB`);
 
-/** 스토리지 itself, the 컨테이너 list or someone's 컨테이너, and a folder inside a 컨테이너 each read differently from a plain folder. */
+/** Opening a place rather than a folder: 스토리지 itself, the 컨테이너 list, or someone's 컨테이너. */
 export const placeLabel = (path: string): string | null =>
-  path === '' ? '스토리지 열기' : /^컨테이너(\/[^/]+)?$/.test(path) ? '컨테이너 접속' : path.startsWith('컨테이너/') ? '컨테이너 열기' : null;
+  path === '' ? '스토리지 열기' : /^컨테이너(\/[^/]+)?$/.test(path) ? '컨테이너 접속' : null;
 
 function embed(e: NotifyEvent) {
   const group = groupOf(e.action) ?? 'admin';
