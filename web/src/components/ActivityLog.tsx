@@ -158,8 +158,9 @@ function Where({ ip, country }: { ip: string | null; country: string | null }) {
 function Row({ r }: { r: ActivityRow }) {
   const [open, setOpen] = useState(false);
   const known = ACTIONS[r.action] ?? { label: r.action, icon: <Activity />, tone: 'read' as Tone };
-  // Opening a place rather than a folder: 스토리지 itself, the 컨테이너 list, or someone's 컨테이너 (same as server/notify.ts).
-  const place = r.action === 'browse' ? (r.path === '' ? '스토리지 열기' : /^컨테이너(\/[^/]+)?$/.test(r.path) ? '컨테이너 접속' : null) : null;
+  // 스토리지 itself, a 컨테이너, and a folder inside one each read differently from a plain folder (same as placeLabel in server/notify.ts).
+  const place =
+    r.action !== 'browse' ? null : r.path === '' ? '스토리지 열기' : /^컨테이너(\/[^/]+)?$/.test(r.path) ? '컨테이너 접속' : r.path.startsWith('컨테이너/') ? '컨테이너 열기' : null;
   const a = place ? { ...known, label: place } : known;
   const who = r.name ?? (r.action === 'login-fail' ? '알 수 없는 사람' : '방문자');
   return (
