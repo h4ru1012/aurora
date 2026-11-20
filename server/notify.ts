@@ -67,6 +67,8 @@ export interface NotifyEvent {
   country: string | null;
   ua: string | null;
   at: number;
+  /** The person is an admin (for placeLabel). */
+  admin?: boolean;
 }
 
 function shortUA(ua: string | null): string {
@@ -78,15 +80,20 @@ function shortUA(ua: string | null): string {
 
 const fmtBytes = (n: number) => (n < 1024 ** 2 ? `${(n / 1024).toFixed(0)} KB` : n < 1024 ** 3 ? `${(n / 1024 ** 2).toFixed(1)} MB` : `${(n / 1024 ** 3).toFixed(2)} GB`);
 
-/** Opening a place rather than a folder: 스토리지 itself, the 컨테이너 list, or someone's 컨테이너. */
-export const placeLabel = (path: string): string | null =>
-  path === '' ? '스토리지 열기' : /^컨테이너(\/[^/]+)?$/.test(path) ? '컨테이너 열기' : null;
+/**
+ * Opening a place rather than a folder (same rule in web ActivityLog):
+ *  - 스토리지 itself → 스토리지 열기
+ *  - the 컨테이너 tab → 컨테이너 접속 (an admin lands on everyone's list, a member on their own 컨테이너)
+ *  - an admin opening one 컨테이너 from that list (their own or someone else's) → 컨테이너 열기
+ */
+export const placeLabel = (path: string, admin: boolean): string | null =>
+  path === '' ? '스토리지 열기' : path === '컨테이너' ? '컨테이너 접속' : /^컨테이너\/[^/]+$/.test(path) ? (admin ? '컨테이너 열기' : '컨테이너 접속') : null;
 
 function embed(e: NotifyEvent) {
   const group = groupOf(e.action) ?? 'admin';
   const lines = [e.path ? `\`/${e.path}\`` : '', e.detail ?? '', e.bytes ? fmtBytes(e.bytes) : ''].filter(Boolean);
   return {
-    title: (e.action === 'browse' && placeLabel(e.path ?? '')) || (LABEL[e.action] ?? e.action),
+    title: (e.action === 'browse' && placeLabel(e.path ?? '', e.admin === true)) || (LABEL[e.action] ?? e.action),
     description: lines.join('\n').slice(0, 1000) || undefined,
     color: ACTION_COLOR[e.action] ?? COLOR[group],
     fields: [

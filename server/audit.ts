@@ -59,7 +59,7 @@ export function audit(req: FastifyRequest | null, action: string, o: AuditOption
       who, action, o.path ?? '', o.bytes ?? 0, at, where.ip, where.country, ua, o.detail?.slice(0, 500) ?? null,
     );
     const u = who ? users.byId(who) : undefined;
-    const note = notify({ action, who: u ? `${u.name} (@${u.username})` : null, path: o.path, detail: o.detail, bytes: o.bytes, ip: where.ip, country: where.country, ua, at });
+    const note = notify({ action, who: u ? `${u.name} (@${u.username})` : null, path: o.path, detail: o.detail, bytes: o.bytes, ip: where.ip, country: where.country, ua, at, admin: u?.role === 'admin' });
     return { id: Number(row.lastInsertRowid), note };
   } catch {
     return null;

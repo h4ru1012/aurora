@@ -197,6 +197,8 @@ export interface ActivityRow {
   userId: number | null;
   username: string | null;
   name: string | null;
+  /** The person's role now (null for visitors and deleted members). */
+  role?: string | null;
 }
 
 export interface GroupInfo {
