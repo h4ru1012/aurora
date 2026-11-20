@@ -1,95 +1,100 @@
 # aurora 인계 문서 (다른 계정/세션에서 이어서 하기)
 
-> 마지막 정리: 2026-11-14. 이 파일과 `PROGRESS.md`(기능 목록)를 먼저 읽으세요.
-> 사용자와는 **한국어로**, 쉬운 말로 이야기해요. 사용자는 "하루"(h4ru1012).
+> 마지막 정리: **2026-11-20 오전**. 이 파일 → `PROGRESS.md`(기능 목록, 아래쪽이 최신) 순서로 읽으세요.
+> 사용자는 "하루"(GitHub h4ru1012). **한국어, 쉬운 말, "~해요" 말투, 이모지 없음.**
+> 사용자는 Remote Control(폰)로 볼 때가 많아요. 마지막 답장만 읽어도 알 수 있게 써요(무엇을 했고, 무엇을 확인 못 했고, 사용자가 뭘 해야 하는지).
+
+## 0. 지금 바로 이어서 할 것 (2026-11-20 기준)
+
+1. **main 에 안 올린 커밋 6개가 있어요** (0.1.5 ~ 0.1.7, 마지막 `4f119c0`). `git log --oneline origin/main..main` 으로 확인.
+   - 사용자에게 **"main 에 올려서 이미지 빌드할까요?"** 라고 물어본 상태예요. 답("올려")을 받기 전에는 push 하지 않기.
+   - 올리면: `git push origin main` → `gh run list --limit 1 --repo h4ru1012/aurora` 로 run id 확인 → `gh run watch <id> --exit-status --repo h4ru1012/aurora` (약 2분) → 성공하면 사용자에게 "NAS Container Manager → 프로젝트 → aurora → 빌드" 안내.
+   - 운영(ftp.h4ru.xyz)은 0.1.4 이미지까지 빌드돼 있어요. NAS 에서 빌드를 눌렀는지는 디스코드 '사이트 켜짐' 알림의 버전으로 알 수 있어요(사용자가 스크린샷을 보내 줌).
+2. 운영에서 **실제 디스코드 알림은 아직 확인 못 했어요.** 사용자가 스크린샷을 보내면 아래 2번 규칙대로 나오는지 봐요.
+3. 그 밖에 남은 큰 일: `PROGRESS.md` 아래쪽 "남은 것"·"정할 것" (vidhost 영상 기능 합치기, CDN 별도 도메인 등) — 사용자가 말할 때.
 
 ## 1. 프로젝트 한 줄
-웹 NAS + CDN. 이름은 **aurora (전부 소문자)**. 예전 이름 alpha. PC 쪽은 다 바꿨고 NAS 만 남음.
-- 코드: `E:\claude\aurora`
-- GitHub: `h4ru1012/aurora` (비공개, 예전 `h4ru1012/alpha`). main 에 push 하면 GitHub Actions 가 타입 검사·테스트·Docker 이미지(`ghcr.io/h4ru1012/<저장소이름>:latest`)를 만들어요.
-- 운영: https://ftp.h4ru.xyz (Cloudflare 는 DNS 전용(회색 구름), 2026-11-15 부터 프록시 안 씀 → 집 IP → 라즈베리파이 nginx 192.168.219.199 → NAS 192.168.219.200:3100)
-- 스택: Node 24+(TypeScript 그대로 실행), Fastify 5, node:sqlite, sharp, ffmpeg, nodemailer / React 19, Vite 8, Tailwind 4, shadcn 스타일(radix-ui), Lucide, react-query, react-router 7. **패키지는 항상 최신**으로.
+웹 NAS + CDN. 이름은 **aurora (전부 소문자)**. 예전 이름 alpha.
+- 코드: `E:\claude\aurora` (git 저장소, 브랜치 main)
+- GitHub: `h4ru1012/aurora` (비공개). main 에 push 하면 GitHub Actions 가 타입 검사·테스트·Docker 이미지(`ghcr.io/h4ru1012/aurora:latest`)를 만들어요.
+- 운영: https://ftp.h4ru.xyz (Cloudflare 는 DNS 전용(회색 구름), 집 IP → 라즈베리파이 nginx 192.168.219.199 → NAS 192.168.219.200:3100)
+- 스택: Node 24+(TypeScript 그대로 실행), Fastify 5, node:sqlite, sharp, ffmpeg, nodemailer / React 19, Vite, Tailwind 4, radix-ui, Lucide, react-query, react-router 7. **패키지는 항상 최신**으로.
+- 버전: `package.json` 의 `version` (지금 **0.1.7**). 서버가 켜질 때 읽어서 디스코드 '사이트 켜짐/꺼짐' 알림에 보여 줘요.
 
-## 2. 지금 하던 일 (이어서 할 것, 순서대로)
+## 2. 최근 작업 (2026-11-19 ~ 20): 디스코드 알림·활동 기록 문구
 
-### ① alpha → aurora 이름 바꾸기 — 끝 (2026-11-14)
-- [x] 코드 안 이름 전부: 쿠키 `aurora_session`(옛 `alpha_session` 도 만료까지 읽음), DB `aurora.db`(첫 실행 때 `alpha.db` 를 자동으로 옮김), 파일 폴더 안 `.aurora`(옛 `.alpha` 자동으로 옮김), 공유 쿠키 `aurora_s_`, localStorage `aurora:*`(옛 값 자동 이전), 화면 기본 이름 `aurora`, 로그 `[aurora]`, docker-compose·deploy 문서
-- [x] 테스트 19개 통과 (`npm test`)
-- [x] 커밋·push (3c4375f)
-- [x] GitHub 저장소 이름 → `h4ru1012/aurora`, remote 바꿈. 이미지 빌드 성공(56f67c1) → `ghcr.io/h4ru1012/aurora:latest` 있음. NAS 이전 가능
-- [x] PC 폴더 이름: `E:\claude\aurora` 로 바꿈. 새 폴더에서 typecheck·테스트 19개 통과 확인 (2026-11-14)
-- [x] 메모리 파일: `C:\Users\haru\.claude\projects\E--claude\memory\project_aurora.md` (+ `MEMORY.md` 한 줄)
-- [x] NAS 옮기기: 사용자가 Container Manager 로 직접 함 (옛 프로젝트 삭제 → 폴더 이름 변경 → 새 프로젝트 `aurora`). 운영 사이트 정상
+사용자가 실제 디스코드 화면을 보면서 하나씩 요청했어요. 지금 최종 규칙:
 
-### ② 약관 새로 쓰기 — 사용자 답 기다리는 중
-사용자가 다른 사이트(RailteyNAS)의 면책조항을 참고로 줬어요. **그대로 베끼지 말고** 우리 말로 새로 써요. 가져올 것 / 피할 것은 정리해서 사용자에게 이미 설명함:
-- 가져올 것: 무단 대량 수집(덤프) 금지, 계정·세션 대여 금지(명의자 책임), 2차 배포·상업적 이용 금지(판매·유료 재업로드·수익형 단축 URL·유료 대행), 운영자가 정한 '제한 폴더', 저작권 책임은 이용자, 법에 따른 기록 제공
-- 피할 것: "접속하면 동의 간주"(→ 체크박스 동의 유지), "개인정보 영구 보관"(→ 차단자 최소 정보만 기간 정해 보관), "사전 고지 없이 변경·이용자가 확인할 의무"(→ 바뀌면 재동의), 불필요한 사진·스크린샷 수집
-- **사용자에게 물어본 7가지 (답 받으면 `server/legal.ts` 의 DEFAULT_TERMS / DEFAULT_PRIVACY 를 새로 쓰기)**:
-  1. 어떤 자료를 공유하나 (네비 데이터, APK, 펌웨어, 매뉴얼, 사진·영상 등)
-  2. 직접 만든 프로그램 배포하나 (→ 프로그램·생성물 조항)
-  3. 더 엄격한 제한 폴더가 있나, 이름은
-  4. 가입 때 이메일 말고 더 받을 정보 (디스코드 닉네임 등)
-  5. 차단자 재가입 방지 정보 보관 기간 (추천 1년)
-  6. 이용약관 + 개인정보 처리방침 2개 유지? (추천 유지)
-  7. 말투 "~해요" vs "~합니다"
-- 운영자 정보: 이름 **하루**, 연락처 **haru@h4ru.xyz** → 사용자가 관리 → 설정에서 넣기로 함 (DB 값이라 코드로 못 넣음)
+| 상황 | 기록(action) | 보이는 이름 |
+|---|---|---|
+| 사이트 페이지를 엶 (같은 사람 30분에 한 번) | visit | 사이트 접속 |
+| 페이지를 연 직후 그 페이지가 여는 폴더 (15초 안) | (남기지 않음, 접속 줄에 합침) | — |
+| 스토리지 맨 위(`''`) 열기 | browse | **스토리지 열기** |
+| 컨테이너 탭: 관리자는 `컨테이너` 목록, 회원은 자기 `컨테이너/<아이디>` | browse | **컨테이너 접속** |
+| 관리자가 목록에서 자기 것이나 남의 `컨테이너/<아이디>` 열기 | browse | **컨테이너 열기** |
+| 그 밖의 폴더 (스토리지 안, 컨테이너 안의 폴더) | browse | 폴더 열기 |
+| 페이지가 이미 보여 주는 폴더를 저절로 다시 불러옴 (창 포커스 등) | (남기지 않음) | — |
 
-### ③ 메일(MailPlus) 연결 — 끝 (2026-11-14)
-사용자가 NAS compose 에 아래 값을 넣었고, 운영에서 이메일 인증(8자리 코드)이 잘 돼요(비밀번호는 NAS 에만):
-```yaml
-SMTP_HOST: 127.0.0.1
-SMTP_PORT: "587"
-SMTP_USER: noreply@h4ru.xyz
-SMTP_PASS: (그 계정 비밀번호)
-MAIL_FROM: noreply@h4ru.xyz
-SMTP_TLS_NAME: h4ru.xyz
-```
-스위치는 없앴어요: 메일 서버가 연결돼 있으면 이메일 인증은 항상 켜져요(로컬은 `MAIL_CAPTURE_DIR` 일 때만 설정값 `emailVerification` 으로 끌 수 있음). 집 IP 라 Gmail 등에서 스팸/거부될 수 있음(SPF·DKIM 확인).
+- 이름 정하는 곳 두 군데(같은 규칙, 같이 고쳐야 함):
+  - 디스코드: `placeLabel(path, admin)` in `server/notify.ts` (audit 때 `admin: u.role === 'admin'` 을 넘김, `server/audit.ts`)
+  - 활동 기록 화면: `Row` in `web/src/components/ActivityLog.tsx` (`/api/admin/activity` 가 보내는 지금 역할 `role` 로 판단)
+- 접속 + 첫 폴더 합치기: `visitOpens`·`lastBrowse` in `server/audit.ts`. 반대 순서(폴더 열기가 먼저)면 접속 줄이 앞의 browse 줄을 DB 에서 지우고, 큐에 남은 알림이 있으면 `retract`.
+- "저절로 다시 불러오기" 표시: `web/src/lib/refresh.ts` 의 `useRefreshMark` → 같은 폴더를 연 지 3초 뒤의 요청에 `refresh=1` → 서버(`/api/fs/list`, `/api/s/:id`)가 기록 안 함. 원인: 새로고침하려고 창을 클릭하면 react-query 가 폴더를 다시 불러와서 '폴더 열기'가 먼저 생겼음.
+- 디스코드 전송: 이제 **기다리지 않고 바로** 보냄(예전엔 2초 모음). 보내는 중에 생긴 알림은 다음 메시지에 같이, 429 면 Discord 가 말한 만큼 기다림(`flush`/`schedule` in `server/notify.ts`).
+- 활동 기록 화면은 5초마다 새로고침(탭이 보일 때만).
+- 0.1.6 에서 한 번 잘못 이해해서(컨테이너 안의 폴더까지 '컨테이너 열기') 되돌린 적 있어요(`8dc7e1d`). 사용자 말이 애매하면 **예시 경로로 다시 확인**하는 게 좋아요.
 
-## 3. 이 세션에서 만든 것 (요약, 자세한 건 PROGRESS.md)
-회원(가입→이메일 8자리 코드→관리자 승인, 초대 코드, 그룹), 폴더별 세부 권한(목록/열기/받기/zip/올리기/수정/삭제/공유 + 본인 것만, 하위 폴더·숨기기), 파일 탐색·미리보기·업로드(이어 올리기)·zip·휴지통, 공유 링크(기한·비번), CDN 공개 폴더, 관리 페이지(개요·설정·접속 기기·활동 기록), 자세한 활동 로그(IP·국가·기기, Cloudflare 진짜 IP), 디스코드 웹훅 알림, 로그인 실패 IP 차단(526000분 안에 4번, LAN 제외, DB 저장), 하루 다운로드·업로드 할당량·폴더 용량, 속도 제한(회원별, 공유 방문자 IP별), 설치 마법사(LAN 에서만), 이용약관·처리방침(동의 게이트, 재동의, 탈퇴), 메인 컬러 #5A4FCF.
+## 3. 작업 규칙 (중요, 사용자가 정한 것)
+- **push = 이미지 빌드 → push 전에 반드시 물어보기.** 커밋은 로컬에 자유롭게, 작업 단위마다 커밋 + `PROGRESS.md` 갱신(한도 대비). 커밋 끝에 `Co-Authored-By:` 줄.
+- **고칠 때마다 버전 올리기** (2026-11-19 부터): `npm version patch|minor|major --no-git-tag-version`. 버그 수정·문구 = patch, 새 기능 = minor, 크게 바뀜 = major. 같은 커밋에 넣고, 답장에 새 버전을 말해요. `PROGRESS.md` 의 "버전 규칙" 아래에 버전마다 한 줄.
+- **비밀값을 채팅에 쓰지 않기.** 운영 비밀번호는 NAS 컨테이너 환경 변수에만.
+- 운영 NAS·라즈베리파이 변경은 **사용자가 직접**. 우리는 명령·클릭 순서만 정리해서 줌.
+- 확인 못 한 것은 확인 못 했다고 말하기. 사용자가 "확인할 거 다 확인해" 라고 하면 브라우저로 직접 확인(아래 5번).
+- 멀티 에이전트 워크플로는 쓰지 않기.
+- 화면 문구: 문장 끝 마침표, "~해요", 이모지 없음.
 
-## 4. NAS 쪽 (사용자가 직접 함 — 명령만 알려 주기)
-- 지금: Container Manager 프로젝트 `aurora`, 폴더 `/volume1/docker/aurora` (volumes `./db:/data/db`), 이미지 `ghcr.io/h4ru1012/aurora:latest`(`pull_policy: always`), SMTP 환경 변수 있음, 파일 `/volume2/ftp`, `network_mode: host`, `PORT: "3100"`, `PUBLIC_URL: https://ftp.h4ru.xyz`, `TRUST_PROXY: 192.168.219.199`
-- **문제 있었음**: Container Manager 가 `4c2e…_alpha` 같은 임시 이름 컨테이너로 꼬여서 중지가 안 됨 → SSH 로 정리해야 함. aurora 로 옮길 때는 GUI 만으로 잘 됐음.
-- 업데이트: main 에 push → 이미지 빌드가 끝나면 Container Manager → 프로젝트 `aurora` → 작업 → 빌드.
-- (지난 일, 참고용) **aurora 로 옮길 때 SSH 명령**. 실제로는 GUI 로 했음:
-  ```bash
-  ssh -p 2020 haru@192.168.219.200
-  ```
-  ```bash
-  sudo docker ps -aq --filter name=alpha | xargs -r sudo docker rm -f
-  sudo mv /volume1/docker/alpha /volume1/docker/aurora && cd /volume1/docker/aurora
-  sudo sed -i 's#ghcr.io/h4ru1012/alpha#ghcr.io/h4ru1012/aurora#; s#container_name: alpha#container_name: aurora#; s#^  alpha:#  aurora:#' docker-compose.yml
-  sudo docker compose -p aurora pull && sudo docker compose -p aurora up -d && sudo docker logs aurora --tail 20
-  ```
-  그다음 Container Manager 에 남은 옛 `alpha` 프로젝트는 지우고(데이터는 이미 옮김), 필요하면 `/volume1/docker/aurora` 로 프로젝트를 새로 만들면 GUI 에서도 보여요.
-  `alpha.db` → `aurora.db`, `/volume2/ftp/.alpha` → `.aurora` 는 첫 실행 때 서버가 알아서 옮겨요.
-- 라즈베리파이 nginx 는 안 바꿔도 돼요(포트 3100 그대로).
-- 라즈베리파이 nginx(`/etc/nginx/sites-available/ftp.h4ru.xyz`, upstream 이름은 아직 alpha): `client_max_body_size 64m;` `client_body_buffer_size 8m;` (2026-11-15, Cloudflare 경유 업로드가 느려서 넣음. 자세한 건 PROGRESS.md 의 업로드 속도 조사). hosts 에 `192.168.219.199 ftp.h4ru.xyz` 를 넣으면 집 PC 는 Cloudflare 를 안 거침.
+## 4. 이 PC(Windows)에서 주의할 것
+- 줄바꿈: 일부 파일이 CRLF(`HANDOFF.md`, `PROGRESS.md` 등). 파이썬으로 고칠 때 `open(..., newline='')` 로 읽고 원래 줄바꿈을 지켜서 쓰기. 고친 뒤 `git diff --stat` 이 몇 줄인지 확인(수천 줄이면 줄바꿈이 뒤집힌 것).
+- 한국어 heredoc 은 Git Bash 에서 대체로 되지만, 파이썬 안 문자열에 `\d`·`\/` 를 쓰면 경고가 나요(raw 문자열 `r"""..."""` 사용).
+- `gh` 는 git 을 PATH 에서 못 찾을 때가 있어요 → `--repo h4ru1012/aurora` 를 붙이기.
+- 파이썬에 `/c/Users/...` 같은 Git Bash 경로를 주면 못 찾아요 → `C:/Users/...` 로.
+- launch.json 의 env 값에 `\f` 같은 역슬래시 경로를 쓰면 JSON 이스케이프로 깨져요 → 슬래시(`C:/...`) 사용.
+- 브라우저 패널이 숨겨져 있으면 클릭·스크린샷 대신 JS 로 확인하는 게 편하고, 숨겨진 상태에서는 react-query 의 창 포커스 재요청이 안 일어나요.
 
-## 5. 작업 규칙 (중요)
-- **비밀값을 채팅에 쓰지 않기.** 운영 비밀번호는 NAS 컨테이너 환경 변수에만. 로컬 테스트 관리자 계정의 아이디·비밀번호는 `.env`(gitignore) 에 메모로 남아 있어요(서버는 이제 그 값을 안 읽음). 사용자가 `.env` 를 읽어도 된다고 함(2026-11-18) — 로컬 화면 확인할 때 그 계정으로 로그인. 값은 채팅에 쓰지 않기.
-- 운영 NAS·라즈베리파이 변경은 **사용자가 직접**. 우리는 명령만 정리해서 줌. 사용자는 Container Manager(GUI)를 좋아하지만 꼬이면 SSH.
-- **이미지 빌드 전에 사용자에게 먼저 묻기 (2026-11-14 부터).** main 에 push 하면 이미지가 빌드되니까, 커밋은 로컬에 자유롭게 하되 **push 는 물어보고** 해요. 여러 변경은 모아서 한 번에. 커밋 끝에는 Co-Authored-By 줄.
-- **이 PC(Windows)에서 sed/python 으로 파일을 고치면 줄바꿈(CRLF/LF)이 뒤집혀서 diff 가 수천 줄이 될 수 있어요.** 고친 뒤 `git diff --stat` 확인, 필요하면 파일마다 HEAD 의 줄바꿈으로 되돌리기. 한국어가 든 heredoc 은 Git Bash 에서 깨질 수 있어서, 긴 수정은 스크래치 폴더에 파이썬 파일로 써서 실행.
-- 문장 끝 마침표, 화면 문구는 "~해요" 말투, 이모지 안 씀. 화면 문구 목록은 `texts/alpha-texts.csv`(gitignore, 다시 뽑으면 됨).
-- 화면을 바꾸면 빌드(`npm run build`) 후 로컬 서버(3100)를 다시 켜고 브라우저로 확인.
-- 작업 단위마다 커밋 + PROGRESS.md 갱신 (한도 때문에).
-
-## 6. 로컬에서 돌리기
+## 5. 확인하는 법
 ```bash
 cd E:\claude\aurora
-npm install
-npm run typecheck && npm test   # 테스트 19개 (실제 서버를 띄워서 확인)
-npm run build
-npm start                 # .env 의 PORT=3100, 로컬 관리자 계정은 .env 참고
+npm run typecheck      # 서버 + 웹
+npm test               # 23개 (test/api.test.ts 22 + setup.test.ts 1), 실제 서버를 띄워서 확인, 약 10초
+npm run build          # 웹 화면 (web/dist). 테스트 일부는 web/dist/index.html 이 있어야 돌아요
 ```
-브라우저 미리보기: `E:\claude\.claude\launch.json` 의 `aurora` (npm --prefix aurora start, 메일 캡처 켜짐).
-메일 없이 이메일 인증을 확인하려면 `MAIL_CAPTURE_DIR=data/mail` 을 붙여서 켜면 메일이 파일로 저장돼요.
+- **로컬 화면 확인**: `E:\claude\.claude\launch.json` 의 `aurora`(포트 3100, 로컬 데이터 `data/`). 로컬 관리자 계정은 `.env` 에 메모돼 있는데, 2026-11-20 에 `.env` 읽기가 권한 확인에서 막혔어요.
+- **막힐 때 쓴 방법 (빈 시험용 사이트)**: launch.json 에 설정을 하나 잠깐 추가 → 끝나면 지우기.
+  ```json
+  { "name": "aurora-check", "runtimeExecutable": "node",
+    "runtimeArgs": ["--disable-warning=ExperimentalWarning", "aurora/server/main.ts"], "port": 3101,
+    "env": { "PORT": "3101", "DATA_DIR": "<스크래치>/ck/data", "FILES_ROOT": "<스크래치>/ck/files", "MAIL_CAPTURE_DIR": "<스크래치>/ck/mail" } }
+  ```
+  - `POST /api/setup {username, name, password, folders:['사진'], signupOpen:true}` (localhost 라 됨) → `POST /api/auth/login` 으로 관리자 만들기. 비밀번호는 그때 랜덤으로 만들고 채팅에 안 씀.
+  - 회원: `POST /api/auth/signup {username,name,password,agree:true,email}` → 메일 캡처 폴더의 json `text` 에 8자리 코드(가운데 공백) → `POST /api/auth/verify {username, code}` → 관리자로 `PATCH /api/admin/users/<id> {status:'active'}`, 폴더 권한은 `{folders:[{path:'사진',perms:['list','open']}]}`.
+  - 폴더 만들기 `POST /api/fs/mkdir {path, name}`. 활동 기록 `GET /api/admin/activity?limit=100`.
+  - 같은 사람·같은 폴더 '폴더 열기'는 1분에 한 번만 남아요(테스트할 때 60초 기다리기). 접속(visit)은 30분에 한 번.
+- **디스코드 알림을 가짜로 확인**: `globalThis.fetch` 를 가로채는 짧은 스크립트로 `server/settings.ts` 의 `loadSettings`/`updateSettings({discordWebhook:'https://discord.com/api/webhooks/1/abc', discordEvents:[...]})` 후 `notify()` 호출 → 보낸 embed 제목·시간 확인. `DATA_DIR`·`FILES_ROOT` 를 스크래치 폴더로 주고 실행, import 경로는 `file:///E:/claude/aurora/server/...`.
 
-## 7. 다른 계정에서 시작하는 법
-1. Claude Code(데스크톱 앱 Code 탭이나 터미널 `claude`)를 **`E:\claude\aurora` 폴더**에서 연다.
-2. 첫 메시지: **"HANDOFF.md 랑 PROGRESS.md 읽고 이어서 해줘"**
-3. 이어받은 쪽은 2번의 체크 안 된 항목부터 진행.
+## 6. NAS 쪽 (사용자가 직접 함 — 명령만 알려 주기)
+- Container Manager 프로젝트 `aurora`, 폴더 `/volume1/docker/aurora` (volumes `./db:/data/db`), 이미지 `ghcr.io/h4ru1012/aurora:latest`(`pull_policy: always`), 파일 `/volume2/ftp`, `network_mode: host`, `PORT: "3100"`, `PUBLIC_URL: https://ftp.h4ru.xyz`, `TRUST_PROXY: 192.168.219.199`, `UPLOAD_PARALLEL: 6`, SMTP 환경 변수(MailPlus, noreply@h4ru.xyz, 비밀번호는 NAS 에만).
+- 업데이트: main 에 push → 이미지 빌드가 끝나면 Container Manager → 프로젝트 `aurora` → 빌드. 다시 켜지면 디스코드에 '사이트 꺼짐'(옛 버전) → '사이트 켜짐'(새 버전).
+- Container Manager 가 꼬이면 SSH: `ssh -p 2020 haru@192.168.219.200` 후 `sudo docker ...`.
+- 라즈베리파이 nginx(`/etc/nginx/sites-available/ftp.h4ru.xyz`): `client_max_body_size 64m;` `client_body_buffer_size 8m;`. 집 PC 는 hosts 에 `192.168.219.199 ftp.h4ru.xyz` 필요(공유기가 바깥 주소로 되돌아오기를 안 해 줌).
+
+## 7. 예전 일 (참고)
+- alpha → aurora 이름 바꾸기, NAS 이전: 끝 (2026-11-14).
+- 메일(MailPlus) 연결: 끝. 메일 서버가 연결돼 있으면 이메일 인증(8자리 코드)은 항상 켜짐. 로컬은 `MAIL_CAPTURE_DIR` 일 때 파일로 저장.
+- 약관: 2026-11-16~17 에 우리 말로 새로 쓰고 보강함(계정 대여 금지, 덤프 금지, 돈 받는 이용 금지 등, '제N조' 형식·'~한다' 문체, 시행일 옵션). 운영 반영은 관리 → 설정에서 '다시 동의 받기'. 운영자 이름·연락처는 사용자가 관리 → 설정에서 넣기로 함.
+- 기능 전체 목록과 검토 기록은 `PROGRESS.md`.
+
+## 8. 다른 계정에서 시작하는 법
+1. Claude Code(데스크톱 앱 Code 탭이나 터미널 `claude`)를 **`E:\claude\aurora` 폴더**(또는 `E:\claude`)에서 연다.
+2. 첫 메시지: **"aurora HANDOFF.md 랑 PROGRESS.md 읽고 이어서 해줘"**
+3. 이어받은 쪽은 0번부터: 안 올린 커밋이 있으면 push 할지 사용자에게 먼저 묻기.
+4. 메모리 폴더(`C:\Users\haru\.claude\projects\E--claude\memory\`)에도 aurora 규칙이 있어요(`project_aurora.md`, `feedback_aurora_ask_before_build.md`, `feedback_aurora_version_bump.md`). 같은 PC 의 다른 계정이면 그대로 읽혀요.
