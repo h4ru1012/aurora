@@ -78,12 +78,15 @@ function shortUA(ua: string | null): string {
 
 const fmtBytes = (n: number) => (n < 1024 ** 2 ? `${(n / 1024).toFixed(0)} KB` : n < 1024 ** 3 ? `${(n / 1024 ** 2).toFixed(1)} MB` : `${(n / 1024 ** 3).toFixed(2)} GB`);
 
+/** Opening a place rather than a folder: 스토리지 itself, the 컨테이너 list, or someone's 컨테이너. */
+export const placeLabel = (path: string): string | null =>
+  path === '' ? '스토리지 열기' : /^컨테이너(\/[^/]+)?$/.test(path) ? '컨테이너 접속' : null;
+
 function embed(e: NotifyEvent) {
   const group = groupOf(e.action) ?? 'admin';
   const lines = [e.path ? `\`/${e.path}\`` : '', e.detail ?? '', e.bytes ? fmtBytes(e.bytes) : ''].filter(Boolean);
   return {
-    // The top level is 스토리지 itself, not a folder.
-    title: e.action === 'browse' && !e.path ? '스토리지 열기' : (LABEL[e.action] ?? e.action),
+    title: (e.action === 'browse' && placeLabel(e.path ?? '')) || (LABEL[e.action] ?? e.action),
     description: lines.join('\n').slice(0, 1000) || undefined,
     color: ACTION_COLOR[e.action] ?? COLOR[group],
     fields: [
