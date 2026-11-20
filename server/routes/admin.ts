@@ -380,7 +380,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     }
     const rows = db
       .prepare(
-        `SELECT a.id, a.action, a.path, a.bytes, a.at, a.ip, a.country, a.ua, a.detail, a.user_id AS userId, u.username,
+        `SELECT a.id, a.action, a.path, a.bytes, a.at, a.ip, a.country, a.ua, a.detail, a.user_id AS userId, u.username, u.role,
                 CASE WHEN u.id IS NULL AND a.user_id IS NOT NULL THEN '(삭제된 회원)' ELSE u.name END AS name
          FROM activity a LEFT JOIN users u ON u.id = a.user_id
          ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY a.id DESC LIMIT ?`,

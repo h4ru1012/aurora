@@ -986,6 +986,9 @@ test('review 2: error replies, links follow their maker, log wipe, a resent last
     assert.equal(await adminLines('browse'), b0);
     assert.equal((await admin.req('GET', '/api/fs/list?path=' + encodeURIComponent('사진'))).status, 200);
     assert.equal(await adminLines('browse'), b0 + 1);
+    // Each line carries the person's role (the screen names a 컨테이너 opened by an admin differently).
+    const rows = (await admin.req('GET', `/api/admin/activity?action=browse&limit=5`)).json.activity as { userId: number; role: string }[];
+    assert.equal(rows.find((r) => r.userId === adminId)?.role, 'admin');
   }
 
   // A resent last piece (its answer got lost) still hears "done", and so does asking afterwards.
