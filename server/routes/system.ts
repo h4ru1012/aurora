@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { currentUser, purgeExpiredSessions, requireAdmin, sessionToken } from '../auth.ts';
-import { appRoot, config } from '../config.ts';
+import { appVersion as version, config } from '../config.ts';
 import { db, topAdminId } from '../db.ts';
 import { internalPath } from '../files.ts';
 import { purgeOldTrash } from '../ops.ts';
@@ -19,7 +19,6 @@ import { DEFAULT_PRIVACY, DEFAULT_TERMS } from '../legal.ts';
 import { mailError, mailInfo, sendMail, testMail } from '../mail.ts';
 
 const startedAt = Date.now();
-const version = (JSON.parse(fs.readFileSync(path.join(appRoot, 'package.json'), 'utf8')) as { version: string }).version;
 
 /** ffmpeg/ffprobe present? Checked once (it doesn't change while running). */
 let tools: { ffmpeg: string | null; ffprobe: string | null } | null = null;

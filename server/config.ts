@@ -1,7 +1,11 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/** The version in package.json (shown in the sidebar, the 관리 page and the start/stop alerts). */
+export const appVersion = (JSON.parse(fs.readFileSync(path.join(appRoot, 'package.json'), 'utf8')) as { version: string }).version;
 
 const env = process.env;
 

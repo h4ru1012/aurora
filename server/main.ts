@@ -4,7 +4,7 @@ import Fastify, { LogController } from 'fastify';
 import fastifyCookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import { purgeExpiredSessions } from './auth.ts';
-import { appRoot, config } from './config.ts';
+import { appVersion, config } from './config.ts';
 import { db } from './db.ts';
 import { purgeOldTrash } from './ops.ts';
 import { pruneThumbs } from './thumbs.ts';
@@ -196,7 +196,7 @@ if (import.meta.main) {
   };
   touchAlive();
   setInterval(touchAlive, 60_000).unref();
-  const version = (JSON.parse(fs.readFileSync(path.join(appRoot, 'package.json'), 'utf8')) as { version: string }).version;
+  const version = appVersion;
   const startedAt = Date.now();
 
   let stopping = false;
