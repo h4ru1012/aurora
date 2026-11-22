@@ -82,12 +82,12 @@ const fmtBytes = (n: number) => (n < 1024 ** 2 ? `${(n / 1024).toFixed(0)} KB` :
 
 /**
  * Opening a place rather than a folder (same rule in web ActivityLog):
- *  - 스토리지 itself → 스토리지 열기
+ *  - 스토리지 itself → 스토리지 접속
  *  - the 컨테이너 tab → 컨테이너 접속 (an admin lands on everyone's list, a member on their own 컨테이너)
  *  - an admin opening one 컨테이너 from that list (their own or someone else's) → 컨테이너 열기
  */
 export const placeLabel = (path: string, admin: boolean): string | null =>
-  path === '' ? '스토리지 열기' : path === '컨테이너' ? '컨테이너 접속' : /^컨테이너\/[^/]+$/.test(path) ? (admin ? '컨테이너 열기' : '컨테이너 접속') : null;
+  path === '' ? '스토리지 접속' : path === '컨테이너' ? '컨테이너 접속' : /^컨테이너\/[^/]+$/.test(path) ? (admin ? '컨테이너 열기' : '컨테이너 접속') : null;
 
 function embed(e: NotifyEvent) {
   const group = groupOf(e.action) ?? 'admin';

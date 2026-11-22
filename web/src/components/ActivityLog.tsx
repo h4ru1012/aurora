@@ -161,7 +161,7 @@ function Row({ r }: { r: ActivityRow }) {
   // Opening a place rather than a folder: 스토리지 itself, the 컨테이너 list, or someone's 컨테이너 (same as server/notify.ts).
   const place =
     r.action !== 'browse' ? null
-    : r.path === '' ? '스토리지 열기'
+    : r.path === '' ? '스토리지 접속'
     : r.path === '컨테이너' ? '컨테이너 접속'
     : /^컨테이너\/[^/]+$/.test(r.path) ? (r.role === 'admin' ? '컨테이너 열기' : '컨테이너 접속')
     : null;

@@ -124,13 +124,16 @@ export function auditVisit(req: FastifyRequest): void {
   }
 }
 
-/** Folder browsing is logged at most once a minute per person and folder, so the log stays readable. */
+/**
+ * Every time someone opens a folder is logged (the page marks its own quiet reloads with refresh=1). Only the
+ * same request arriving twice within a moment (double click, two requests from one open) counts once.
+ */
 const recentBrowse = new Map<string, number>();
 export function auditBrowse(req: FastifyRequest, path: string): void {
   const u = currentUser(req);
   const key = `${u?.id ?? clientInfo(req).ip}|${path}`;
   const now = Date.now();
-  if ((recentBrowse.get(key) ?? 0) > now - 60_000) return;
+  if ((recentBrowse.get(key) ?? 0) > now - 1500) return;
   if (recentBrowse.size > 5000) recentBrowse.clear();
   recentBrowse.set(key, now);
   // The folder the visit's page opened (within a few seconds): already said by the visit line.

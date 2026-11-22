@@ -676,6 +676,9 @@ export function FilesPage({ box }: { box?: boolean }) {
     queryKey: ['list', rel],
     queryFn: () => api.get<{ entries: Entry[]; perms: string[] }>(`/api/fs/list?path=${encodeURIComponent(rel)}${isRefresh() ? '&refresh=1' : ''}`),
     enabled: !stray,
+    // Ask every time a folder is opened (even one seen a moment ago), so each open reaches the activity log.
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
   const boxList = rel === BOX;
   const boxTop = box && rel.split('/').length === 2; // one person's 컨테이너 itself

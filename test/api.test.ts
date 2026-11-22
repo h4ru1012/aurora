@@ -986,6 +986,12 @@ test('review 2: error replies, links follow their maker, log wipe, a resent last
     assert.equal(await adminLines('browse'), b0);
     assert.equal((await admin.req('GET', '/api/fs/list?path=' + encodeURIComponent('사진'))).status, 200);
     assert.equal(await adminLines('browse'), b0 + 1);
+    // Going back to the same folder a moment later is logged again (only a doubled request counts once).
+    assert.equal((await admin.req('GET', '/api/fs/list?path=' + encodeURIComponent('사진'))).status, 200);
+    assert.equal(await adminLines('browse'), b0 + 1);
+    await new Promise((r) => setTimeout(r, 1600));
+    assert.equal((await admin.req('GET', '/api/fs/list?path=' + encodeURIComponent('사진'))).status, 200);
+    assert.equal(await adminLines('browse'), b0 + 2);
     // Each line carries the person's role (the screen names a 컨테이너 opened by an admin differently).
     const rows = (await admin.req('GET', `/api/admin/activity?action=browse&limit=5`)).json.activity as { userId: number; role: string }[];
     assert.equal(rows.find((r) => r.userId === adminId)?.role, 'admin');
