@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { currentUser, requireUser, users } from '../auth.ts';
-import { config } from '../config.ts';
+import { appVersion, config } from '../config.ts';
 import { db, type User } from '../db.ts';
 import {
   absPath,
@@ -91,6 +91,7 @@ function serverStats() {
     cpu: Math.round(cpuPct),
     memTotal: os.totalmem(),
     memFree: os.freemem(),
+    version: appVersion,
   };
 }
 

@@ -6,7 +6,7 @@
 
 ## 0. 지금 바로 이어서 할 것 (2026-11-20 기준)
 
-1. **main 에 안 올린 커밋이 있어요** (0.1.5 ~ 0.1.7 과 이 인계 문서 정리). `git log --oneline origin/main..main` 으로 확인.
+1. **main 에 안 올린 커밋이 있어요** (0.1.5 ~ 0.1.8 과 인계 문서 정리). `git log --oneline origin/main..main` 으로 확인.
    - 사용자에게 **"main 에 올려서 이미지 빌드할까요?"** 라고 물어본 상태예요. 답("올려")을 받기 전에는 push 하지 않기.
    - 올리면: `git push origin main` → `gh run list --limit 1 --repo h4ru1012/aurora` 로 run id 확인 → `gh run watch <id> --exit-status --repo h4ru1012/aurora` (약 2분) → 성공하면 사용자에게 "NAS Container Manager → 프로젝트 → aurora → 빌드" 안내.
    - 운영(ftp.h4ru.xyz)은 0.1.4 이미지까지 빌드돼 있어요. NAS 에서 빌드를 눌렀는지는 디스코드 '사이트 켜짐' 알림의 버전으로 알 수 있어요(사용자가 스크린샷을 보내 줌).
@@ -19,7 +19,7 @@
 - GitHub: `h4ru1012/aurora` (비공개). main 에 push 하면 GitHub Actions 가 타입 검사·테스트·Docker 이미지(`ghcr.io/h4ru1012/aurora:latest`)를 만들어요.
 - 운영: https://ftp.h4ru.xyz (Cloudflare 는 DNS 전용(회색 구름), 집 IP → 라즈베리파이 nginx 192.168.219.199 → NAS 192.168.219.200:3100)
 - 스택: Node 24+(TypeScript 그대로 실행), Fastify 5, node:sqlite, sharp, ffmpeg, nodemailer / React 19, Vite, Tailwind 4, radix-ui, Lucide, react-query, react-router 7. **패키지는 항상 최신**으로.
-- 버전: `package.json` 의 `version` (지금 **0.1.7**). 서버가 켜질 때 읽어서 디스코드 '사이트 켜짐/꺼짐' 알림에 보여 줘요.
+- 버전: `package.json` 의 `version` (지금 **0.1.8**). `appVersion` in `server/config.ts` 가 읽어서 디스코드 '사이트 켜짐/꺼짐' 알림, 사이드바 서버 상태 아래(aurora 0.1.8), 관리 페이지에 보여 줘요.
 
 ## 2. 최근 작업 (2026-11-19 ~ 20): 디스코드 알림·활동 기록 문구
 
