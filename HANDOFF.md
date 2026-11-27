@@ -6,7 +6,7 @@
 
 ## 0. 지금 바로 이어서 할 것 (2026-11-20 기준)
 
-1. **0.1.8 까지 main 에 올렸고 이미지 빌드 성공 (2026-11-22). 0.1.9 는 아직 안 올림 (사용자가 '아직 푸시하지 말고'라고 함).** 사용자가 NAS 에서 빌드를 눌렀는지는 모름(디스코드 '사이트 켜짐' 버전이나 사이드바 'aurora 0.1.8' 로 확인). 새로 안 올린 커밋이 있는지는 `git log --oneline origin/main..main` 으로 확인. `git log --oneline origin/main..main` 으로 확인.
+1. **0.1.8 까지 main 에 올렸고 이미지 빌드 성공 (2026-11-22). 0.1.9·0.1.10 은 아직 안 올림 (사용자가 '아직 푸시하지 말고'라고 함).** 사용자가 NAS 에서 빌드를 눌렀는지는 모름(디스코드 '사이트 켜짐' 버전이나 사이드바 'aurora 0.1.8' 로 확인). 새로 안 올린 커밋이 있는지는 `git log --oneline origin/main..main` 으로 확인. `git log --oneline origin/main..main` 으로 확인.
    - 사용자에게 **"main 에 올려서 이미지 빌드할까요?"** 라고 물어본 상태예요. 답("올려")을 받기 전에는 push 하지 않기.
    - 올리면: `git push origin main` → `gh run list --limit 1 --repo h4ru1012/aurora` 로 run id 확인 → `gh run watch <id> --exit-status --repo h4ru1012/aurora` (약 2분) → 성공하면 사용자에게 "NAS Container Manager → 프로젝트 → aurora → 빌드" 안내.
    - 운영(ftp.h4ru.xyz)은 0.1.4 이미지까지 빌드돼 있어요. NAS 에서 빌드를 눌렀는지는 디스코드 '사이트 켜짐' 알림의 버전으로 알 수 있어요(사용자가 스크린샷을 보내 줌).
@@ -19,7 +19,7 @@
 - GitHub: `h4ru1012/aurora` (비공개). main 에 push 하면 GitHub Actions 가 타입 검사·테스트·Docker 이미지(`ghcr.io/h4ru1012/aurora:latest`)를 만들어요.
 - 운영: https://ftp.h4ru.xyz (Cloudflare 는 DNS 전용(회색 구름), 집 IP → 라즈베리파이 nginx 192.168.219.199 → NAS 192.168.219.200:3100)
 - 스택: Node 24+(TypeScript 그대로 실행), Fastify 5, node:sqlite, sharp, ffmpeg, nodemailer / React 19, Vite, Tailwind 4, radix-ui, Lucide, react-query, react-router 7. **패키지는 항상 최신**으로.
-- 버전: `package.json` 의 `version` (지금 **0.1.9**). `appVersion` in `server/config.ts` 가 읽어서 디스코드 '사이트 켜짐/꺼짐' 알림, 사이드바 서버 상태 아래(aurora 0.1.8), 관리 페이지에 보여 줘요.
+- 버전: `package.json` 의 `version` (지금 **0.1.10**). `appVersion` in `server/config.ts` 가 읽어서 디스코드 '사이트 켜짐/꺼짐' 알림, 사이드바 서버 상태 아래(aurora 0.1.8), 관리 페이지에 보여 줘요.
 
 ## 2. 최근 작업 (2026-11-19 ~ 20): 디스코드 알림·활동 기록 문구
 
@@ -34,9 +34,9 @@
 | 관리자가 목록에서 자기 것이나 남의 `컨테이너/<아이디>` 열기 | browse | **컨테이너 열기** |
 | 그 밖의 폴더 (스토리지 안, 컨테이너 안의 폴더) | browse | 폴더 열기 |
 | 페이지가 이미 보여 주는 폴더를 저절로 다시 불러옴 (창 포커스 등) | (남기지 않음) | — |
-| 같은 폴더로 다시 돌아옴 (몇 초 뒤라도) | browse | 매번 새 줄 (1.5초 안에 똑같은 요청 두 번만 하나로) |
+| 같은 폴더로 다시 돌아옴 (몇 초 뒤라도) | browse | 매번 새 줄 (1초 안에 똑같은 요청 두 번만 하나로) |
 
-- 폴더를 열 때마다 기록되는 방법(0.1.9): 화면은 폴더를 열 때마다 서버에 새로 물어봐요(`Files.tsx` 목록 `staleTime: 0`, `refetchOnMount: 'always'`). 연 뒤 첫 요청만 '열기'이고, 같은 폴더의 그다음 요청은 `refresh=1` 을 붙여 기록 안 함(`web/src/lib/refresh.ts`). 서버는 같은 사람·같은 폴더 1.5초 안 중복만 거름(`auditBrowse` in `server/audit.ts`).
+- 폴더를 열 때마다 기록되는 방법(0.1.9): 화면은 폴더를 열 때마다 서버에 새로 물어봐요(`Files.tsx` 목록 `staleTime: 0`, `refetchOnMount: 'always'`). 연 뒤 첫 요청만 '열기'이고, 같은 폴더의 그다음 요청은 `refresh=1` 을 붙여 기록 안 함(`web/src/lib/refresh.ts`). 서버는 같은 사람·같은 폴더 1초 안 중복만 거름(`auditBrowse` in `server/audit.ts`).
 
 - 이름 정하는 곳 두 군데(같은 규칙, 같이 고쳐야 함):
   - 디스코드: `placeLabel(path, admin)` in `server/notify.ts` (audit 때 `admin: u.role === 'admin'` 을 넘김, `server/audit.ts`)
@@ -81,7 +81,7 @@ npm run build          # 웹 화면 (web/dist). 테스트 일부는 web/dist/ind
   - `POST /api/setup {username, name, password, folders:['사진'], signupOpen:true}` (localhost 라 됨) → `POST /api/auth/login` 으로 관리자 만들기. 비밀번호는 그때 랜덤으로 만들고 채팅에 안 씀.
   - 회원: `POST /api/auth/signup {username,name,password,agree:true,email}` → 메일 캡처 폴더의 json `text` 에 8자리 코드(가운데 공백) → `POST /api/auth/verify {username, code}` → 관리자로 `PATCH /api/admin/users/<id> {status:'active'}`, 폴더 권한은 `{folders:[{path:'사진',perms:['list','open']}]}`.
   - 폴더 만들기 `POST /api/fs/mkdir {path, name}`. 활동 기록 `GET /api/admin/activity?limit=100`.
-  - 같은 사람·같은 폴더 '폴더 열기'는 1.5초 안 중복만 하나로 쳐요. 접속(visit)은 30분에 한 번.
+  - 같은 사람·같은 폴더 '폴더 열기'는 1초 안 중복만 하나로 쳐요. 접속(visit)은 30분에 한 번.
 - **디스코드 알림을 가짜로 확인**: `globalThis.fetch` 를 가로채는 짧은 스크립트로 `server/settings.ts` 의 `loadSettings`/`updateSettings({discordWebhook:'https://discord.com/api/webhooks/1/abc', discordEvents:[...]})` 후 `notify()` 호출 → 보낸 embed 제목·시간 확인. `DATA_DIR`·`FILES_ROOT` 를 스크래치 폴더로 주고 실행, import 경로는 `file:///E:/claude/aurora/server/...`.
 
 ## 6. NAS 쪽 (사용자가 직접 함 — 명령만 알려 주기)
