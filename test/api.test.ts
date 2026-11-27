@@ -989,7 +989,7 @@ test('review 2: error replies, links follow their maker, log wipe, a resent last
     // Going back to the same folder a moment later is logged again (only a doubled request counts once).
     assert.equal((await admin.req('GET', '/api/fs/list?path=' + encodeURIComponent('사진'))).status, 200);
     assert.equal(await adminLines('browse'), b0 + 1);
-    await new Promise((r) => setTimeout(r, 1600));
+    await new Promise((r) => setTimeout(r, 1100));
     assert.equal((await admin.req('GET', '/api/fs/list?path=' + encodeURIComponent('사진'))).status, 200);
     assert.equal(await adminLines('browse'), b0 + 2);
     // Each line carries the person's role (the screen names a 컨테이너 opened by an admin differently).
