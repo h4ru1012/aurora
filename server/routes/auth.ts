@@ -29,6 +29,7 @@ import { retireAccountFiles } from './fs.ts';
 import { legalDocs } from '../legal.ts';
 import { checkCode, cleanEmail, EMAIL_RE, emailRequired, emailTaken, MailRateError, pendingEmail, sendCode } from '../email.ts';
 import { mailError, mailInfo } from '../mail.ts';
+import { discordConfigured, fetchAccount, startUrl, takeState } from '../discord.ts';
 
 export const USERNAME_RE = /^[A-Za-z0-9]{4,20}$/;
 export const MIN_PASSWORD = 8;
@@ -159,6 +160,35 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     if (!r.ok) return fail(reply, 400, r.message);
     audit(req, r.purpose === 'signup' ? 'email-verified' : 'email-change', { detail: r.email });
     return { user: publicUser(users.byId(u.id)!) };
+  });
+
+  // ------------------------------------------------------------ 디스코드 연결
+  // The browser goes to /api/me/discord/start → Discord's login page → back to the callback,
+  // which saves the account and sends the member to 내 정보 (?discord=linked | cancelled | expired | taken | failed).
+  app.get('/api/me/discord/start', { preHandler: requireUser }, async (req, reply) => {
+    if (!discordConfigured()) return fail(reply, 404, '디스코드 연결이 아직 준비되지 않았어요. 관리자에게 알려 주세요.');
+    return reply.redirect(startUrl(currentUser(req)!.id));
+  });
+
+  app.get<{ Querystring: { code?: string; state?: string; error?: string } }>('/api/auth/discord/callback', async (req, reply) => {
+    const back = (result: string) => reply.redirect(`/me?discord=${result}`);
+    const u = currentUser(req);
+    if (!u) return reply.redirect('/login');
+    const owner = typeof req.query.state === 'string' ? takeState(req.query.state) : null;
+    if (req.query.error) return back('cancelled');
+    if (owner !== u.id || typeof req.query.code !== 'string') return back('expired');
+    let acc;
+    try {
+      acc = await fetchAccount(req.query.code);
+    } catch (err) {
+      req.log.warn({ err }, 'discord link failed');
+      return back('failed');
+    }
+    const other = db.prepare('SELECT id FROM users WHERE discord_id = ? AND id <> ?').get(acc.id, u.id);
+    if (other) return back('taken');
+    db.prepare('UPDATE users SET discord_id = ?, discord_name = ?, discord_display = ?, discord_linked_at = ? WHERE id = ?').run(acc.id, acc.username, acc.globalName, Date.now(), u.id);
+    audit(req, 'discord-link', { detail: `@${acc.username}${acc.globalName ? ` (${acc.globalName})` : ''}` });
+    return back('linked');
   });
 
   // Public: anyone can read the terms and privacy policy (login page links here).

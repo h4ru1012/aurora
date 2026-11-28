@@ -1,0 +1,62 @@
+// "디스코드 연결": every member links their Discord account (log in on Discord, OAuth2 'identify' only),
+// so the admin knows how to reach them. Needs a Discord app: DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET.
+import crypto from 'node:crypto';
+import { config } from './config.ts';
+import type { User } from './db.ts';
+import { getSettings } from './settings.ts';
+
+export const discordConfigured = () => !!(config.discordClientId && config.discordClientSecret);
+
+/** A member who must still link Discord before using the site (admins exempt, like the terms and e-mail). */
+export const needsDiscord = (u: User) => discordConfigured() && getSettings().discordLinkRequired && u.role !== 'admin' && u.status === 'active' && !u.discord_id;
+
+export const redirectUri = () => `${config.publicUrl}/api/auth/discord/callback`;
+
+/** Login attempts on their way to Discord and back: state → who started it. Good for 10 minutes. */
+const pending = new Map<string, { userId: number; at: number }>();
+const STATE_MS = 10 * 60_000;
+
+export function startUrl(userId: number): string {
+  const now = Date.now();
+  for (const [k, v] of pending) if (now - v.at > STATE_MS) pending.delete(k);
+  const state = crypto.randomBytes(24).toString('base64url');
+  pending.set(state, { userId, at: now });
+  const q = new URLSearchParams({ client_id: config.discordClientId, response_type: 'code', redirect_uri: redirectUri(), scope: 'identify', state, prompt: 'consent' });
+  return `https://discord.com/oauth2/authorize?${q}`;
+}
+
+/** The user the state was made for (used once), or null when it is unknown or too old. */
+export function takeState(state: string): number | null {
+  const p = pending.get(state);
+  pending.delete(state);
+  return p && Date.now() - p.at <= STATE_MS ? p.userId : null;
+}
+
+export interface DiscordAccount {
+  id: string;
+  username: string;
+  globalName: string | null;
+}
+
+/** Code from Discord → the account it belongs to. Throws on any failure. */
+export async function fetchAccount(code: string): Promise<DiscordAccount> {
+  const tokenRes = await fetch(`${config.discordApi}/oauth2/token`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirectUri(), client_id: config.discordClientId, client_secret: config.discordClientSecret }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!tokenRes.ok) throw new Error(`token ${tokenRes.status}`);
+  const token = (await tokenRes.json()) as { access_token?: string; token_type?: string };
+  if (!token.access_token) throw new Error('no token');
+  const meRes = await fetch(`${config.discordApi}/users/@me`, {
+    headers: { authorization: `${token.token_type ?? 'Bearer'} ${token.access_token}` },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!meRes.ok) throw new Error(`me ${meRes.status}`);
+  const me = (await meRes.json()) as { id?: string; username?: string; global_name?: string | null; discriminator?: string };
+  if (!me.id || !/^\d{5,25}$/.test(me.id) || !me.username) throw new Error('bad account');
+  // Older accounts still have a #1234 tag.
+  const username = me.discriminator && me.discriminator !== '0' ? `${me.username}#${me.discriminator}` : me.username;
+  return { id: me.id, username: username.slice(0, 60), globalName: me.global_name ? me.global_name.slice(0, 60) : null };
+}

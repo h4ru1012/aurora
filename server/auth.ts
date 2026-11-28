@@ -7,6 +7,7 @@ import { bumpGrants, effectiveGrants, groups } from './groups.ts';
 import { containerQuota, ensureContainer } from './containers.ts';
 import { getSettings } from './settings.ts';
 import { needsEmail, pendingEmail } from './email.ts';
+import { discordConfigured, needsDiscord } from './discord.ts';
 
 const SESSION_COOKIE = 'aurora_session';
 /** Name from before the rename: still read so nobody gets logged out (it simply expires). */
@@ -156,6 +157,10 @@ export async function requireUser(req: FastifyRequest, reply: FastifyReply): Pro
   if (needsEmail(u) && !/^\/api\/me\/(email|consent|withdraw)\b/.test(req.url)) {
     return reply.code(403).send({ error: '이메일을 등록하고 확인해야 이용할 수 있어요.', emailRequired: true });
   }
+  // Then their Discord account (so the admin can reach them).
+  if (needsDiscord(u) && !/^\/api\/me\/(discord|consent|withdraw)\b/.test(req.url)) {
+    return reply.code(403).send({ error: '디스코드 계정을 연결해야 이용할 수 있어요.', discordRequired: true });
+  }
   return undefined;
 }
 
@@ -267,5 +272,9 @@ export function publicUser(u: User) {
     needsEmail: needsEmail(u),
     termsAgreedAt: u.terms_agreed_at ?? null,
     termsVersion: u.terms_version ?? null,
+    /** Linked Discord account (null = not linked), and whether linking is on at all / still required. */
+    discord: u.discord_id ? { id: u.discord_id, username: u.discord_name ?? '', displayName: u.discord_display ?? null, linkedAt: u.discord_linked_at } : null,
+    discordOn: discordConfigured(),
+    needsDiscord: needsDiscord(u),
   };
 }

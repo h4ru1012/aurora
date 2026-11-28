@@ -227,6 +227,16 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true };
   });
 
+  // The member lost that Discord account (or linked a wrong one): they link again at their next visit.
+  app.delete<{ Params: { id: string } }>('/api/admin/users/:id/discord', async (req, reply) => {
+    const target = users.byId(Number(req.params.id));
+    if (!target) return fail(reply, 404, '회원을 찾을 수 없어요.');
+    if (!target.discord_id) return { user: publicUser(target) };
+    db.prepare('UPDATE users SET discord_id = NULL, discord_name = NULL, discord_display = NULL, discord_linked_at = NULL WHERE id = ?').run(target.id);
+    audit(req, 'member-discord', { detail: `${target.name} (@${target.username}) · 디스코드 @${target.discord_name ?? ''}` });
+    return { user: publicUser(users.byId(target.id)!) };
+  });
+
   // -------------------------------------------------------------- groups
 
   const publicGroup = (g: { id: number; name: string }) => ({
@@ -355,11 +365,11 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       args.push(Number(req.query.user));
     }
     const kinds: Record<string, string[]> = {
-      auth: ['visit', 'login', 'login-fail', 'logout', 'signup', 'password', 'profile', 'consent', 'withdraw', 'email-verified', 'email-change'],
+      auth: ['visit', 'login', 'login-fail', 'logout', 'signup', 'password', 'profile', 'consent', 'withdraw', 'email-verified', 'email-change', 'discord-link'],
       read: ['browse', 'view', 'download', 'zip', 'search'],
       write: ['upload', 'upload-cancel', 'mkdir', 'rename', 'move', 'delete', 'restore', 'purge'],
       share: ['share', 'share-edit', 'share-delete', 'share-view', 'share-download', 'share-zip', 'share-unlock', 'share-unlock-fail', 'browse-share'],
-      admin: ['member-approve', 'member-reject', 'member-role', 'member-status', 'member-edit', 'member-folders', 'member-password', 'member-delete', 'member-groups', 'member-limits', 'group-create', 'group-edit', 'group-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'setup', 'ip-unblock', 'clear-log'],
+      admin: ['member-approve', 'member-reject', 'member-role', 'member-status', 'member-edit', 'member-folders', 'member-password', 'member-discord', 'member-delete', 'member-groups', 'member-limits', 'group-create', 'group-edit', 'group-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'setup', 'ip-unblock', 'clear-log'],
       fail: ['login-fail', 'share-unlock-fail', 'ip-blocked'],
     };
     // One exact action ("올리기") narrows further than a kind.

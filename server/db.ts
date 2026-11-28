@@ -60,6 +60,11 @@ export interface User {
   terms_agreed_at: number | null;
   email: string | null;
   email_verified_at: number | null;
+  /** Linked Discord account: its id, @handle, display name, and when it was linked. */
+  discord_id: string | null;
+  discord_name: string | null;
+  discord_display: string | null;
+  discord_linked_at: number | null;
 }
 
 export interface Invite {
@@ -235,6 +240,12 @@ addColumn('users', 'terms_agreed_at', 'INTEGER');
 addColumn('users', 'email', 'TEXT');
 addColumn('users', 'email_verified_at', 'INTEGER');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email COLLATE NOCASE) WHERE email IS NOT NULL');
+// Linked Discord account (one Discord account per member), so the admin can reach them.
+addColumn('users', 'discord_id', 'TEXT');
+addColumn('users', 'discord_name', 'TEXT');
+addColumn('users', 'discord_display', 'TEXT');
+addColumn('users', 'discord_linked_at', 'INTEGER');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_discord ON users(discord_id) WHERE discord_id IS NOT NULL');
 // Per-folder permissions (older rows get the old behaviour: look + download).
 addColumn('user_folders', 'perms', `TEXT NOT NULL DEFAULT '${JSON.stringify(['list', 'open', 'download', 'zip'])}'`);
 addColumn('user_folders', 'own_only', 'INTEGER NOT NULL DEFAULT 0');

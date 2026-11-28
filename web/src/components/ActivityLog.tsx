@@ -30,6 +30,7 @@ import {
   X,
   FileArchive,
   Laptop,
+  MessageCircle,
 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Avatar } from './AppShell';
@@ -53,6 +54,7 @@ const ACTIONS: Record<string, { label: string; icon: ReactNode; tone: Tone }> = 
   withdraw: { label: '회원 탈퇴', icon: <UserX />, tone: 'auth' },
   'email-verified': { label: '메일 인증 완료', icon: <Mail />, tone: 'auth' },
   'email-change': { label: '이메일 변경', icon: <Mail />, tone: 'auth' },
+  'discord-link': { label: '디스코드 연결', icon: <MessageCircle />, tone: 'auth' },
   browse: { label: '폴더 열기', icon: <FolderOpen />, tone: 'read' },
   view: { label: '열어 보기', icon: <Eye />, tone: 'read' },
   download: { label: '내려받기', icon: <Download />, tone: 'read' },
@@ -81,6 +83,7 @@ const ACTIONS: Record<string, { label: string; icon: ReactNode; tone: Tone }> = 
   'member-edit': { label: '회원 정보 변경', icon: <Pencil />, tone: 'admin' },
   'member-folders': { label: '볼 수 있는 폴더 변경', icon: <FolderOpen />, tone: 'admin' },
   'member-password': { label: '비밀번호 새로 정함', icon: <KeyRound />, tone: 'admin' },
+  'member-discord': { label: '디스코드 연결 끊음', icon: <MessageCircle />, tone: 'admin' },
   'member-delete': { label: '계정 삭제', icon: <UserX />, tone: 'admin' },
   'member-groups': { label: '회원의 그룹 변경', icon: <Users />, tone: 'admin' },
   'member-limits': { label: '용량·속도 제한 변경', icon: <Gauge />, tone: 'admin' },
