@@ -145,7 +145,7 @@ async function member(username: string): Promise<{ c: Client; id: number }> {
 const photos = '/api/fs/list?path=' + encodeURIComponent('사진');
 
 test('members link Discord before using the site; one account per member; admin can unlink', async () => {
-  // Admins are never asked.
+  // The 최고관리자 is never asked.
   const boss = (await admin.req('GET', '/api/me')).json.user;
   assert.equal(boss.discordOn, true);
   assert.equal(boss.needsDiscord, false);
@@ -191,6 +191,12 @@ test('members link Discord before using the site; one account per member; admin 
   assert.equal((await b.c.req('GET', photos)).status, 200);
   // Members can't unlink anyone.
   assert.equal((await b.c.req('DELETE', `/api/admin/users/${a.id}/discord`)).status, 403);
+
+  // Other admins link too: only the 최고관리자 is exempt.
+  const c = await member('carol01');
+  assert.equal((await admin.req('PATCH', `/api/admin/users/${c.id}`, { role: 'admin' })).status, 200);
+  assert.equal((await c.c.req('GET', '/api/me')).json.user.needsDiscord, true);
+  assert.equal((await c.c.req('GET', '/api/admin/users')).status, 403);
 
   // The admin can turn the rule off: then nobody is stopped (linking still works from 내 정보).
   assert.equal((await admin.req('PATCH', '/api/admin/settings', { discordLinkRequired: false })).status, 200);

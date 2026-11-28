@@ -478,7 +478,7 @@ export function MembersPanel() {
                             <MessageCircle className="size-3 shrink-0" /> {discordName(u.discord)}
                           </a>
                         ) : (
-                          u.role !== 'admin' && u.status === 'active' && me.discordOn && <div className="text-xs text-muted-foreground">디스코드 연결 전</div>
+                          !u.top && u.status === 'active' && me.discordOn && <div className="text-xs text-muted-foreground">디스코드 연결 전</div>
                         )}
                       </div>
                     </div>

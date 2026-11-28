@@ -2,13 +2,13 @@
 // so the admin knows how to reach them. Needs a Discord app: DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET.
 import crypto from 'node:crypto';
 import { config } from './config.ts';
-import type { User } from './db.ts';
+import { topAdminId, type User } from './db.ts';
 import { getSettings } from './settings.ts';
 
 export const discordConfigured = () => !!(config.discordClientId && config.discordClientSecret);
 
-/** A member who must still link Discord before using the site (admins exempt, like the terms and e-mail). */
-export const needsDiscord = (u: User) => discordConfigured() && getSettings().discordLinkRequired && u.role !== 'admin' && u.status === 'active' && !u.discord_id;
+/** Someone who must still link Discord before using the site: everyone but the one 최고관리자 (other admins too). */
+export const needsDiscord = (u: User) => discordConfigured() && getSettings().discordLinkRequired && u.status === 'active' && !u.discord_id && u.id !== topAdminId();
 
 export const redirectUri = () => `${config.publicUrl}/api/auth/discord/callback`;
 
