@@ -6,7 +6,7 @@
 
 ## 0. 지금 바로 이어서 할 것 (2026-11-28 기준)
 
-0. **0.2.0 '디스코드 연결'(아래 2-1)을 만들어 로컬에만 커밋, 아직 안 올림.** 사용자가 "올려"라고 하면 push. 올린 뒤 사용자가 할 일: 디스코드 개발자 페이지에서 앱 만들기 + NAS `.env` 에 `DISCORD_CLIENT_ID`/`DISCORD_CLIENT_SECRET` 넣고 빌드(6번 참고). 이 둘이 없으면 기능이 꺼져 있어서 아무도 막히지 않아요.
+0. **0.2.0·0.2.1 '디스코드 연결'(아래 2-1)을 만들어 로컬에만 커밋, 아직 안 올림.** 사용자가 "올려"라고 하면 push. 올린 뒤 사용자가 할 일: 디스코드 개발자 페이지에서 앱 만들기 + NAS `.env` 에 `DISCORD_CLIENT_ID`/`DISCORD_CLIENT_SECRET` 넣고 빌드(6번 참고). 이 둘이 없으면 기능이 꺼져 있어서 아무도 막히지 않아요.
 1. **0.1.10 까지 main 에 올렸고 이미지 빌드 성공 (2026-11-27, 3분 8초).** 사용자가 NAS 에서 빌드를 눌렀는지는 모름(디스코드 '사이트 켜짐' 버전이나 사이드바 'aurora 0.1.10' 으로 확인). 새로 안 올린 커밋이 있는지는 `git log --oneline origin/main..main` 으로 확인. `git log --oneline origin/main..main` 으로 확인.
    - 사용자에게 **"main 에 올려서 이미지 빌드할까요?"** 라고 물어본 상태예요. 답("올려")을 받기 전에는 push 하지 않기.
    - 올리면: `git push origin main` → `gh run list --limit 1 --repo h4ru1012/aurora` 로 run id 확인 → `gh run watch <id> --exit-status --repo h4ru1012/aurora` (약 2분) → 성공하면 사용자에게 "NAS Container Manager → 프로젝트 → aurora → 빌드" 안내.
@@ -20,12 +20,12 @@
 - GitHub: `h4ru1012/aurora` (비공개). main 에 push 하면 GitHub Actions 가 타입 검사·테스트·Docker 이미지(`ghcr.io/h4ru1012/aurora:latest`)를 만들어요.
 - 운영: https://ftp.h4ru.xyz (Cloudflare 는 DNS 전용(회색 구름), 집 IP → 라즈베리파이 nginx 192.168.219.199 → NAS 192.168.219.200:3100)
 - 스택: Node 24+(TypeScript 그대로 실행), Fastify 5, node:sqlite, sharp, ffmpeg, nodemailer / React 19, Vite, Tailwind 4, radix-ui, Lucide, react-query, react-router 7. **패키지는 항상 최신**으로.
-- 버전: `package.json` 의 `version` (지금 **0.2.0**). `appVersion` in `server/config.ts` 가 읽어서 디스코드 '사이트 켜짐/꺼짐' 알림, 사이드바 서버 상태 아래(aurora 0.1.8), 관리 페이지에 보여 줘요.
+- 버전: `package.json` 의 `version` (지금 **0.2.1**). `appVersion` in `server/config.ts` 가 읽어서 디스코드 '사이트 켜짐/꺼짐' 알림, 사이드바 서버 상태 아래(aurora 0.1.8), 관리 페이지에 보여 줘요.
 
 ## 2-1. 디스코드 연결 (0.2.0, 2026-11-28)
-사용자 요청: "모든 사용자가 디스코드 계정을 연동하게 하고 싶어 그래야 무슨 일 있을때 연락하니까". 고른 것: 디스코드로 로그인해서 연결(OAuth2), 지금 회원 포함 꼭 해야 함(관리자 제외).
+사용자 요청: "모든 사용자가 디스코드 계정을 연동하게 하고 싶어 그래야 무슨 일 있을때 연락하니까". 고른 것: 디스코드로 로그인해서 연결(OAuth2), 지금 회원 포함 꼭 해야 함. 처음엔 관리자 전부 제외였다가 0.2.1 에서 **최고관리자만 제외**(다른 관리자도 연결)로 바꿈(사용자: "최고관리자만 빼고 다 연결하게 해줘").
 - 서버: `server/discord.ts` (설정 여부 `discordConfigured`, 막을지 `needsDiscord`, state 10분 1회용, 코드→계정 `fetchAccount`, scope 는 `identify` 만). 라우트는 `server/routes/auth.ts` 의 `GET /api/me/discord/start`(디스코드 로그인으로 302) 와 `GET /api/auth/discord/callback`(저장 후 `/me?discord=linked|cancelled|expired|taken|failed` 로 302).
-- 막기: `requireUser` in `server/auth.ts` 에서 약관 → 이메일 → 디스코드 순서. 연결 전엔 `/api/me/discord`·`consent`·`withdraw` 만 됨(403 `discordRequired`).
+- 막기: `requireUser` in `server/auth.ts` 에서 약관 → 이메일 → 디스코드 순서. 연결 전엔 `/api/me/discord`·`consent`·`withdraw` 만 됨(403 `discordRequired`). 관리 API(`requireAdmin`)도 같은 검사를 함(최고관리자가 아닌 관리자용).
 - 저장: users 에 `discord_id`(겹치면 안 됨, unique), `discord_name`(@아이디), `discord_display`(표시 이름), `discord_linked_at`.
 - 설정: 관리 → 설정 → 디스코드 → '회원 디스코드 연결 받기'(`discordLinkRequired`, 기본 켜짐). 환경 변수가 없으면 꺼진 것과 같음.
 - 화면: `web/src/components/Discord.tsx` (`DiscordGate` 막는 화면, `DiscordRow` 내 정보 줄), 관리 → 회원 목록에 디스코드 계정(누르면 discord.com/users/<id> 프로필), 회원 메뉴 '디스코드 연결 끊기'(`DELETE /api/admin/users/:id/discord`, 다음에 들어올 때 다시 연결).

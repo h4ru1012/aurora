@@ -168,6 +168,8 @@ export async function requireAdmin(req: FastifyRequest, reply: FastifyReply): Pr
   const u = currentUser(req);
   if (!u) return reply.code(401).send({ error: '로그인이 필요해요.' });
   if (u.role !== 'admin') return reply.code(403).send({ error: '관리자만 할 수 있어요.' });
+  // Admins other than the 최고관리자 link Discord too before managing anything.
+  if (needsDiscord(u)) return reply.code(403).send({ error: '디스코드 계정을 연결해야 이용할 수 있어요.', discordRequired: true });
   return undefined;
 }
 
