@@ -18,6 +18,7 @@ import {
   UserX,
   Users,
   Hourglass,
+  MessageCircle,
   X,
 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -37,6 +38,7 @@ import { cn, formatBytes, formatDate, relativeTime, roleLabel } from '@/lib/util
 import { Tooltip } from '@/components/ui/tooltip';
 import { GrantEditor } from '@/components/GrantEditor';
 import { permSummary } from '@/lib/perms';
+import { discordName } from '@/components/Discord';
 import { GroupPicker, GroupsPanel, LimitsDialog, limitSummary, MemberGroupsDialog } from '@/components/AdminGroups';
 
 interface Stats {
@@ -465,6 +467,19 @@ export function MembersPanel() {
                           @{u.username}
                           {u.email && ` · ${u.email}`}
                         </div>
+                        {u.discord ? (
+                          <a
+                            href={`https://discord.com/users/${u.discord.id}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex items-center gap-1 truncate text-xs text-link hover:underline"
+                            title="디스코드에서 이 사람 프로필 열기"
+                          >
+                            <MessageCircle className="size-3 shrink-0" /> {discordName(u.discord)}
+                          </a>
+                        ) : (
+                          u.role !== 'admin' && u.status === 'active' && me.discordOn && <div className="text-xs text-muted-foreground">디스코드 연결 전</div>
+                        )}
                       </div>
                     </div>
                     <div className="col-start-2 row-start-1 lg:hidden">
@@ -604,6 +619,20 @@ function MemberMenu({
         <DropdownMenuItem onSelect={() => onPassword(u)}>
           <KeyRound /> 비밀번호 새로 정하기
         </DropdownMenuItem>
+        {u.discord && (
+          <DropdownMenuItem
+            onSelect={() =>
+              onConfirm({
+                title: `${u.name} 님의 디스코드 연결을 끊을까요?`,
+                description: `지금 연결: ${discordName(u.discord!)}. 끊으면 다음에 들어올 때 디스코드 계정을 다시 연결해야 해요.`,
+                label: '연결 끊기',
+                run: () => api.del(`/api/admin/users/${u.id}/discord`).then(() => queryClient.invalidateQueries({ queryKey: ['admin-users'] })),
+              })
+            }
+          >
+            <MessageCircle /> 디스코드 연결 끊기
+          </DropdownMenuItem>
+        )}
         {!self && (
           <>
             {me.top && u.role === 'admin' && u.status === 'active' && (

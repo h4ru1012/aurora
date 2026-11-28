@@ -48,6 +48,12 @@ export interface User {
   needsEmail?: boolean;
   termsAgreedAt?: number | null;
   termsVersion?: number | null;
+  /** Linked Discord account (null = not linked). */
+  discord?: { id: string; username: string; displayName: string | null; linkedAt: number | null } | null;
+  /** The site has a Discord app set up (DISCORD_CLIENT_ID/SECRET), so members can link. */
+  discordOn?: boolean;
+  /** Must link Discord before using the site. */
+  needsDiscord?: boolean;
 }
 
 export interface Entry {

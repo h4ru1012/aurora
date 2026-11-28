@@ -1,11 +1,12 @@
 # aurora 인계 문서 (다른 계정/세션에서 이어서 하기)
 
-> 마지막 정리: **2026-11-20 오전**. 이 파일 → `PROGRESS.md`(기능 목록, 아래쪽이 최신) 순서로 읽으세요.
+> 마지막 정리: **2026-11-28**. 이 파일 → `PROGRESS.md`(기능 목록, 아래쪽이 최신) 순서로 읽으세요.
 > 사용자는 "하루"(GitHub h4ru1012). **한국어, 쉬운 말, "~해요" 말투, 이모지 없음.**
 > 사용자는 Remote Control(폰)로 볼 때가 많아요. 마지막 답장만 읽어도 알 수 있게 써요(무엇을 했고, 무엇을 확인 못 했고, 사용자가 뭘 해야 하는지).
 
-## 0. 지금 바로 이어서 할 것 (2026-11-20 기준)
+## 0. 지금 바로 이어서 할 것 (2026-11-28 기준)
 
+0. **0.2.0 '디스코드 연결'(아래 2-1)을 만들어 로컬에만 커밋, 아직 안 올림.** 사용자가 "올려"라고 하면 push. 올린 뒤 사용자가 할 일: 디스코드 개발자 페이지에서 앱 만들기 + NAS `.env` 에 `DISCORD_CLIENT_ID`/`DISCORD_CLIENT_SECRET` 넣고 빌드(6번 참고). 이 둘이 없으면 기능이 꺼져 있어서 아무도 막히지 않아요.
 1. **0.1.10 까지 main 에 올렸고 이미지 빌드 성공 (2026-11-27, 3분 8초).** 사용자가 NAS 에서 빌드를 눌렀는지는 모름(디스코드 '사이트 켜짐' 버전이나 사이드바 'aurora 0.1.10' 으로 확인). 새로 안 올린 커밋이 있는지는 `git log --oneline origin/main..main` 으로 확인. `git log --oneline origin/main..main` 으로 확인.
    - 사용자에게 **"main 에 올려서 이미지 빌드할까요?"** 라고 물어본 상태예요. 답("올려")을 받기 전에는 push 하지 않기.
    - 올리면: `git push origin main` → `gh run list --limit 1 --repo h4ru1012/aurora` 로 run id 확인 → `gh run watch <id> --exit-status --repo h4ru1012/aurora` (약 2분) → 성공하면 사용자에게 "NAS Container Manager → 프로젝트 → aurora → 빌드" 안내.
@@ -19,7 +20,18 @@
 - GitHub: `h4ru1012/aurora` (비공개). main 에 push 하면 GitHub Actions 가 타입 검사·테스트·Docker 이미지(`ghcr.io/h4ru1012/aurora:latest`)를 만들어요.
 - 운영: https://ftp.h4ru.xyz (Cloudflare 는 DNS 전용(회색 구름), 집 IP → 라즈베리파이 nginx 192.168.219.199 → NAS 192.168.219.200:3100)
 - 스택: Node 24+(TypeScript 그대로 실행), Fastify 5, node:sqlite, sharp, ffmpeg, nodemailer / React 19, Vite, Tailwind 4, radix-ui, Lucide, react-query, react-router 7. **패키지는 항상 최신**으로.
-- 버전: `package.json` 의 `version` (지금 **0.1.10**). `appVersion` in `server/config.ts` 가 읽어서 디스코드 '사이트 켜짐/꺼짐' 알림, 사이드바 서버 상태 아래(aurora 0.1.8), 관리 페이지에 보여 줘요.
+- 버전: `package.json` 의 `version` (지금 **0.2.0**). `appVersion` in `server/config.ts` 가 읽어서 디스코드 '사이트 켜짐/꺼짐' 알림, 사이드바 서버 상태 아래(aurora 0.1.8), 관리 페이지에 보여 줘요.
+
+## 2-1. 디스코드 연결 (0.2.0, 2026-11-28)
+사용자 요청: "모든 사용자가 디스코드 계정을 연동하게 하고 싶어 그래야 무슨 일 있을때 연락하니까". 고른 것: 디스코드로 로그인해서 연결(OAuth2), 지금 회원 포함 꼭 해야 함(관리자 제외).
+- 서버: `server/discord.ts` (설정 여부 `discordConfigured`, 막을지 `needsDiscord`, state 10분 1회용, 코드→계정 `fetchAccount`, scope 는 `identify` 만). 라우트는 `server/routes/auth.ts` 의 `GET /api/me/discord/start`(디스코드 로그인으로 302) 와 `GET /api/auth/discord/callback`(저장 후 `/me?discord=linked|cancelled|expired|taken|failed` 로 302).
+- 막기: `requireUser` in `server/auth.ts` 에서 약관 → 이메일 → 디스코드 순서. 연결 전엔 `/api/me/discord`·`consent`·`withdraw` 만 됨(403 `discordRequired`).
+- 저장: users 에 `discord_id`(겹치면 안 됨, unique), `discord_name`(@아이디), `discord_display`(표시 이름), `discord_linked_at`.
+- 설정: 관리 → 설정 → 디스코드 → '회원 디스코드 연결 받기'(`discordLinkRequired`, 기본 켜짐). 환경 변수가 없으면 꺼진 것과 같음.
+- 화면: `web/src/components/Discord.tsx` (`DiscordGate` 막는 화면, `DiscordRow` 내 정보 줄), 관리 → 회원 목록에 디스코드 계정(누르면 discord.com/users/<id> 프로필), 회원 메뉴 '디스코드 연결 끊기'(`DELETE /api/admin/users/:id/discord`, 다음에 들어올 때 다시 연결).
+- 기록·알림: `discord-link`(디스코드 연결, 로그인 그룹), `member-discord`(디스코드 연결 끊음, 관리 그룹).
+- 테스트: `test/discord.test.ts` 가 가짜 디스코드 서버(`DISCORD_API_URL`)로 전체 흐름 확인. 시험용 사이트에서도 막는 화면 → 실제 discord.com 로그인 화면까지 가는 것 → 가짜 디스코드로 돌아와 내 정보에 '연결됨' → 관리자 회원 목록·설정 스위치 확인(2026-11-28).
+- 진짜 디스코드 앱으로는 아직 안 해 봄(사용자가 앱을 만들어야 함).
 
 ## 2. 최근 작업 (2026-11-19 ~ 20): 디스코드 알림·활동 기록 문구
 
@@ -86,6 +98,11 @@ npm run build          # 웹 화면 (web/dist). 테스트 일부는 web/dist/ind
 
 ## 6. NAS 쪽 (사용자가 직접 함 — 명령만 알려 주기)
 - Container Manager 프로젝트 `aurora`, 폴더 `/volume1/docker/aurora` (volumes `./db:/data/db`), 이미지 `ghcr.io/h4ru1012/aurora:latest`(`pull_policy: always`), 파일 `/volume2/ftp`, `network_mode: host`, `PORT: "3100"`, `PUBLIC_URL: https://ftp.h4ru.xyz`, `TRUST_PROXY: 192.168.219.199`, `UPLOAD_PARALLEL: 6`, SMTP 환경 변수(MailPlus, noreply@h4ru.xyz, 비밀번호는 NAS 에만).
+- 디스코드 연결 켜기(0.2.0 부터, 사용자가 직접):
+  1. https://discord.com/developers/applications → New Application (이름은 사이트 이름 등).
+  2. 왼쪽 OAuth2 → Client ID 복사, Client Secret 은 Reset Secret 눌러 복사(비밀값, 채팅에 쓰지 않기).
+  3. 같은 화면 Redirects 에 `https://ftp.h4ru.xyz/api/auth/discord/callback` 추가 → Save Changes.
+  4. NAS `/volume1/docker/aurora/.env` 에 `DISCORD_CLIENT_ID=…`, `DISCORD_CLIENT_SECRET=…` 두 줄 → 프로젝트 빌드.
 - 업데이트: main 에 push → 이미지 빌드가 끝나면 Container Manager → 프로젝트 `aurora` → 빌드. 다시 켜지면 디스코드에 '사이트 꺼짐'(옛 버전) → '사이트 켜짐'(새 버전).
 - Container Manager 가 꼬이면 SSH: `ssh -p 2020 haru@192.168.219.200` 후 `sudo docker ...`.
 - 라즈베리파이 nginx(`/etc/nginx/sites-available/ftp.h4ru.xyz`): `client_max_body_size 64m;` `client_body_buffer_size 8m;`. 집 PC 는 hosts 에 `192.168.219.199 ftp.h4ru.xyz` 필요(공유기가 바깥 주소로 되돌아오기를 안 해 줌).

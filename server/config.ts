@@ -59,6 +59,13 @@ export const config = {
   cdnFolder: 'CDN',
   /** Optional separate host for CDN links (e.g. https://cdn.h4ru.xyz, DNS-only so big files skip Cloudflare). */
   cdnUrl: (env.CDN_URL || publicUrl).replace(/\/+$/, ''),
+  /**
+   * Discord app for "디스코드 연결" (discord.com/developers → OAuth2). Both empty = the feature is off.
+   * Its redirect must be <PUBLIC_URL>/api/auth/discord/callback. DISCORD_API_URL is only for tests.
+   */
+  discordClientId: (env.DISCORD_CLIENT_ID || '').trim(),
+  discordClientSecret: (env.DISCORD_CLIENT_SECRET || '').trim(),
+  discordApi: (env.DISCORD_API_URL || 'https://discord.com/api').replace(/\/+$/, ''),
   /** Built web app (Vite output). */
   webDist: path.join(appRoot, 'web', 'dist'),
 };

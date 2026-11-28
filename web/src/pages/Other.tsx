@@ -16,6 +16,7 @@ import { permSummary } from '@/lib/perms';
 import { ActivityLog } from '@/components/ActivityLog';
 import { WithdrawDialog } from '@/components/Legal';
 import { CodeStep } from '@/components/EmailCode';
+import { DiscordRow } from '@/components/Discord';
 
 function PageHead({ title, sub, children }: { title: string; sub: string; children?: React.ReactNode }) {
   usePageTitle(title);
@@ -309,6 +310,7 @@ export function MePage() {
             </div>
           </form>
           <EmailRow />
+          <DiscordRow />
           {!!user.groups?.length && (
             <div className="grid gap-2">
               <span className="text-[13px] font-medium text-text-2">내 그룹</span>

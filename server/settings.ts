@@ -54,6 +54,8 @@ const defaults = {
    * Always on with a real mail server; this value only counts in mail capture mode (see emailRequired).
    */
   emailVerification: true,
+  /** Members must link their Discord account before using the site (only once DISCORD_CLIENT_ID/SECRET are set). */
+  discordLinkRequired: true,
 };
 
 export const WEBHOOK_RE = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
@@ -129,6 +131,7 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
       case 'speedLimitViewing':
       case 'legalRequired':
       case 'emailVerification':
+      case 'discordLinkRequired':
         if (typeof v !== 'boolean') throw new Error('설정 값이 올바르지 않아요.');
         next[k] = v;
         break;

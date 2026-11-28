@@ -1,0 +1,204 @@
+// 디스코드 연결: members link their Discord account before using the site (against a fake Discord).
+import assert from 'node:assert/strict';
+import { spawn, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const tmp = path.join(root, 'data', `discord-${process.pid}`);
+const PORT = 3700 + (process.pid % 90);
+const FAKE = PORT + 100;
+const base = `http://localhost:${PORT}`;
+let server: ChildProcess;
+let fake: http.Server;
+
+// The fake Discord: a code gives a token, a token gives an account.
+const accounts: Record<string, { id: string; username: string; global_name: string | null }> = {
+  tokA: { id: '111111111111', username: 'alice_dc', global_name: '앨리스' },
+  tokB: { id: '222222222222', username: 'bob_dc', global_name: null },
+};
+const codes: Record<string, string> = { codeA: 'tokA', codeA2: 'tokA', codeB: 'tokB' };
+let lastTokenBody = '';
+
+class Client {
+  cookie = '';
+  async req(method: string, url: string, body?: unknown) {
+    const headers: Record<string, string> = { origin: base };
+    if (this.cookie) headers.cookie = this.cookie;
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    const res = await fetch(base + url, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, redirect: 'manual' });
+    for (const c of res.headers.getSetCookie()) {
+      const [kv] = c.split(';');
+      const [k] = kv.split('=');
+      this.cookie = [...this.cookie.split('; ').filter((x) => x && !x.startsWith(k + '=')), kv].join('; ');
+    }
+    const text = await res.text();
+    let json: any = null;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      json = text;
+    }
+    return { status: res.status, json, location: res.headers.get('location') ?? '' };
+  }
+  /** Start linking, then come back from Discord with this code (or an error). */
+  async link(code: string | null, opts: { error?: string; state?: string } = {}) {
+    const start = await this.req('GET', '/api/me/discord/start');
+    assert.equal(start.status, 302);
+    const url = new URL(start.location);
+    assert.equal(url.origin + url.pathname, 'https://discord.com/oauth2/authorize');
+    assert.equal(url.searchParams.get('client_id'), 'test-client');
+    assert.equal(url.searchParams.get('scope'), 'identify');
+    assert.equal(url.searchParams.get('redirect_uri'), `${base}/api/auth/discord/callback`);
+    const q = new URLSearchParams({ state: opts.state ?? url.searchParams.get('state')! });
+    if (code) q.set('code', code);
+    if (opts.error) q.set('error', opts.error);
+    const back = await this.req('GET', `/api/auth/discord/callback?${q}`);
+    assert.equal(back.status, 302);
+    return back.location;
+  }
+}
+
+const admin = new Client();
+
+before(async () => {
+  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.mkdirSync(path.join(tmp, 'files', '사진'), { recursive: true });
+  fake = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => (body += c));
+    req.on('end', () => {
+      const send = (status: number, j: unknown) => {
+        res.writeHead(status, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(j));
+      };
+      if (req.method === 'POST' && req.url === '/oauth2/token') {
+        lastTokenBody = body;
+        const tok = codes[new URLSearchParams(body).get('code') ?? ''];
+        return tok ? send(200, { access_token: tok, token_type: 'Bearer' }) : send(400, { error: 'invalid_grant' });
+      }
+      if (req.method === 'GET' && req.url === '/users/@me') {
+        const acc = accounts[(req.headers.authorization ?? '').replace(/^Bearer /, '')];
+        return acc ? send(200, { ...acc, discriminator: '0' }) : send(401, { message: '401: Unauthorized' });
+      }
+      send(404, {});
+    });
+  });
+  await new Promise<void>((r) => fake.listen(FAKE, r));
+  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/main.ts'], {
+    cwd: root,
+    env: {
+      ...process.env,
+      PORT: String(PORT),
+      PUBLIC_URL: base,
+      DATA_DIR: path.join(tmp, 'db'),
+      FILES_ROOT: path.join(tmp, 'files'),
+      LOG_LEVEL: 'error',
+      DISCORD_CLIENT_ID: 'test-client',
+      DISCORD_CLIENT_SECRET: 'test-secret',
+      DISCORD_API_URL: `http://localhost:${FAKE}`,
+    },
+    stdio: ['ignore', 'ignore', 'inherit'],
+  });
+  for (let i = 0; i < 50; i++) {
+    try {
+      if ((await fetch(base + '/healthz')).ok) break;
+    } catch {
+      // not yet
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  assert.equal((await admin.req('POST', '/api/setup', { siteName: 't', username: 'boss', name: 'boss', password: 'boss-password', folders: ['사진'], signupOpen: true })).status, 200);
+  assert.equal((await admin.req('POST', '/api/auth/login', { username: 'boss', password: 'boss-password' })).status, 200);
+});
+
+after(async () => {
+  fake?.close();
+  if (server && server.exitCode === null) {
+    const exited = new Promise((r) => server.once('exit', r));
+    server.kill();
+    await exited;
+  }
+  for (let i = 0; i < 10; i++) {
+    try {
+      fs.rmSync(tmp, { recursive: true, force: true });
+      return;
+    } catch {
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  }
+});
+
+async function member(username: string): Promise<{ c: Client; id: number }> {
+  const c = new Client();
+  const s = await c.req('POST', '/api/auth/signup', { username, name: username, password: 'member-pass', agree: true });
+  assert.ok(s.status < 300, JSON.stringify(s.json));
+  const id = (await admin.req('GET', '/api/admin/users')).json.users.find((u: { username: string }) => u.username === username).id as number;
+  assert.equal((await admin.req('PATCH', `/api/admin/users/${id}`, { status: 'active', folders: [{ path: '사진', perms: ['list', 'open'] }] })).status, 200);
+  assert.equal((await c.req('POST', '/api/auth/login', { username, password: 'member-pass' })).status, 200);
+  return { c, id };
+}
+
+const photos = '/api/fs/list?path=' + encodeURIComponent('사진');
+
+test('members link Discord before using the site; one account per member; admin can unlink', async () => {
+  // Admins are never asked.
+  const boss = (await admin.req('GET', '/api/me')).json.user;
+  assert.equal(boss.discordOn, true);
+  assert.equal(boss.needsDiscord, false);
+  assert.equal((await admin.req('GET', '/api/fs/list?path=')).status, 200);
+
+  const a = await member('alice01');
+  assert.equal((await a.c.req('GET', '/api/me')).json.user.needsDiscord, true);
+  const blocked = await a.c.req('GET', photos);
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.json.discordRequired, true);
+
+  // Pressed cancel on Discord, a made-up state, a code Discord doesn't know: nothing saved.
+  assert.equal(await a.c.link(null, { error: 'access_denied' }), '/me?discord=cancelled');
+  assert.equal(await a.c.link('codeA', { state: 'made-up' }), '/me?discord=expired');
+  assert.equal(await a.c.link('nope'), '/me?discord=failed');
+  assert.equal((await a.c.req('GET', '/api/me')).json.user.discord, null);
+
+  // Linked: the site opens, and the secret went only to Discord's token endpoint.
+  assert.equal(await a.c.link('codeA'), '/me?discord=linked');
+  assert.match(lastTokenBody, /client_secret=test-secret/);
+  const me = (await a.c.req('GET', '/api/me')).json.user;
+  assert.deepEqual([me.needsDiscord, me.discord.id, me.discord.username, me.discord.displayName], [false, '111111111111', 'alice_dc', '앨리스']);
+  assert.equal((await a.c.req('GET', photos)).status, 200);
+  // A state works once only.
+  const state = new URL((await a.c.req('GET', '/api/me/discord/start')).location).searchParams.get('state')!;
+  assert.equal((await a.c.req('GET', `/api/auth/discord/callback?code=codeA&state=${state}`)).location, '/me?discord=linked');
+  assert.equal((await a.c.req('GET', `/api/auth/discord/callback?code=codeA&state=${state}`)).location, '/me?discord=expired');
+
+  // Someone else can't use another member's state, nor link the same Discord account.
+  const b = await member('bobby01');
+  const aliceState = new URL((await a.c.req('GET', '/api/me/discord/start')).location).searchParams.get('state')!;
+  assert.equal((await b.c.req('GET', `/api/auth/discord/callback?code=codeB&state=${aliceState}`)).location, '/me?discord=expired');
+  assert.equal(await b.c.link('codeA2'), '/me?discord=taken');
+  assert.equal((await b.c.req('GET', '/api/me')).json.user.needsDiscord, true);
+  assert.equal(await b.c.link('codeB'), '/me?discord=linked');
+  assert.equal((await b.c.req('GET', '/api/me')).json.user.discord.displayName, null);
+
+  // The admin sees who is who, can unlink, and then the member has to link again.
+  const list = (await admin.req('GET', '/api/admin/users')).json.users as { id: number; discord: { username: string } | null }[];
+  assert.equal(list.find((u) => u.id === a.id)?.discord?.username, 'alice_dc');
+  assert.equal((await admin.req('DELETE', `/api/admin/users/${a.id}/discord`)).status, 200);
+  assert.equal((await a.c.req('GET', photos)).status, 403);
+  assert.equal((await b.c.req('GET', photos)).status, 200);
+  // Members can't unlink anyone.
+  assert.equal((await b.c.req('DELETE', `/api/admin/users/${a.id}/discord`)).status, 403);
+
+  // The admin can turn the rule off: then nobody is stopped (linking still works from 내 정보).
+  assert.equal((await admin.req('PATCH', '/api/admin/settings', { discordLinkRequired: false })).status, 200);
+  assert.equal((await a.c.req('GET', photos)).status, 200);
+  assert.equal((await a.c.req('GET', '/api/me')).json.user.needsDiscord, false);
+
+  // The activity log has the link and unlink lines.
+  const acts = (await admin.req('GET', '/api/admin/activity?limit=100')).json.activity as { action: string }[];
+  assert.ok(acts.some((r) => r.action === 'discord-link'));
+  assert.ok(acts.some((r) => r.action === 'member-discord'));
+});

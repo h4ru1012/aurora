@@ -11,6 +11,7 @@ import { ManagePage } from '@/pages/Manage';
 import { SetupPage } from '@/pages/Setup';
 import { ConsentGate, LegalPage } from '@/components/Legal';
 import { EmailGate } from '@/components/EmailCode';
+import { DiscordGate } from '@/components/Discord';
 
 function Loading() {
   return (
@@ -36,6 +37,7 @@ function RequireUser({ admin, children }: { admin?: boolean; children: ReactNode
   if (admin && data.user.role !== 'admin') return <Navigate to="/files" replace />;
   if (data.user.needsConsent) return <ConsentGate user={data.user} />;
   if (data.user.needsEmail) return <EmailGate user={data.user} />;
+  if (data.user.needsDiscord) return <DiscordGate user={data.user} />;
   return <AppShell>{children}</AppShell>;
 }
 

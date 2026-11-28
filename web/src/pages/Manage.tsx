@@ -100,6 +100,7 @@ interface Settings {
   legalVersion: number;
   legalRequired: boolean;
   emailVerification: boolean;
+  discordLinkRequired: boolean;
 }
 
 interface SessionRow {
@@ -485,6 +486,7 @@ function SectionTitle({ icon, title }: { icon: ReactNode; title: string }) {
 }
 
 function SettingsForm() {
+  const discordOn = !!useUser().discordOn;
   const { data } = useQuery({
     queryKey: ['admin-settings'],
     queryFn: () => api.get<{ settings: Settings; defaults: { legalTerms: string; legalPrivacy: string } }>('/api/admin/settings'),
@@ -681,7 +683,17 @@ function SettingsForm() {
           <Switch checked={f.blockWholeSite} onCheckedChange={(v) => set('blockWholeSite', v)} />
         </Field>
 
-        <SectionTitle icon={<Bell />} title="디스코드 알림" />
+        <SectionTitle icon={<Bell />} title="디스코드" />
+        <Field
+          label="회원 디스코드 연결 받기"
+          hint={
+            discordOn
+              ? '켜면 회원은 디스코드 계정을 연결해야 사이트를 쓸 수 있어요(지금 회원은 다음에 들어올 때). 관리자는 제외. 회원 목록에서 누가 어떤 계정인지 보여요.'
+              : '아직 디스코드 앱이 설정되지 않아서 꺼져 있는 것과 같아요. NAS 컨테이너 환경 변수에 DISCORD_CLIENT_ID 와 DISCORD_CLIENT_SECRET 을 넣으면 켜져요.'
+          }
+        >
+          <Switch checked={f.discordLinkRequired} onCheckedChange={(v) => set('discordLinkRequired', v)} />
+        </Field>
         <Field label="웹훅 주소" hint="디스코드 채널 설정 → 연동 → 웹후크 → 새 웹후크 → 'Webhook URL 복사'. 비우면 알림을 보내지 않아요.">
           <div className="flex max-w-xl flex-wrap gap-2">
             <Input
