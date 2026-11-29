@@ -120,6 +120,13 @@ test('folders: mkdir, rename, move, trash and restore', async () => {
   assert.equal(fs.statSync(path.join(files, '사진', '새 폴더', '빈 메모.txt')).size, 0);
   assert.notEqual((await admin.req('POST', '/api/fs/newfile', { path: '사진/새 폴더', name: '빈 메모.txt' })).status, 201);
   assert.equal((await admin.req('POST', '/api/fs/rename', { path: '사진/새 폴더', name: '모음' })).status, 200);
+  // A name taken by another item: refused, nothing overwritten. Only the case of its own name: fine.
+  assert.equal((await admin.req('POST', '/api/fs/newfile', { path: '사진/모음', name: '다른 메모.txt' })).status, 201);
+  assert.equal((await admin.req('POST', '/api/fs/rename', { path: '사진/모음/빈 메모.txt', name: '다른 메모.txt' })).status, 409);
+  assert.ok(fs.existsSync(path.join(files, '사진', '모음', '빈 메모.txt')));
+  assert.equal((await admin.req('POST', '/api/fs/newfile', { path: '사진/모음', name: 'case.txt' })).status, 201);
+  assert.equal((await admin.req('POST', '/api/fs/rename', { path: '사진/모음/case.txt', name: 'CASE.txt' })).status, 200);
+  assert.ok(fs.readdirSync(path.join(files, '사진', '모음')).includes('CASE.txt'));
   assert.equal((await admin.req('POST', '/api/fs/move', { paths: ['사진/여행/메모.txt'], to: '사진/모음' })).status, 200);
   assert.ok(fs.existsSync(path.join(files, '사진', '모음', '메모.txt')));
   assert.equal((await admin.req('POST', '/api/fs/move', { paths: ['사진'], to: '사진/모음' })).status, 400);

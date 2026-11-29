@@ -55,13 +55,21 @@ export function absPath(rel: string): string {
   const root = path.resolve(config.filesRoot);
   const abs = path.resolve(root, rel);
   if (abs !== root && !abs.startsWith(root + path.sep)) throw new PathError(400, '경로가 올바르지 않아요.');
-  try {
-    const real = fs.realpathSync(abs);
-    const r = rootReal();
-    if (real !== r && !real.startsWith(r + path.sep)) throw new PathError(403, '접근할 수 없는 위치예요.');
-  } catch (err) {
-    if (err instanceof PathError) throw err;
-    // Doesn't exist (yet): the lexical check above is enough.
+  // Follow links: the real place must be inside too. For something not made yet (a new folder, an upload),
+  // the nearest folder that exists is checked, so a linked folder can't lead a new file outside.
+  let probe = abs;
+  for (;;) {
+    try {
+      const real = fs.realpathSync(probe);
+      const r = rootReal();
+      if (real !== r && !real.startsWith(r + path.sep)) throw new PathError(403, '접근할 수 없는 위치예요.');
+      break;
+    } catch (err) {
+      if (err instanceof PathError) throw err;
+      const up = path.dirname(probe);
+      if (up === probe || probe === root) break; // reached the top: the lexical check above is enough
+      probe = up;
+    }
   }
   return abs;
 }

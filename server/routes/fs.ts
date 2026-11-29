@@ -313,7 +313,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
         total += st.isDirectory() ? dirSize(absPath(r)) : st.size;
       }
       assertDownloadAllowed(u, total);
-      const base = rels.length === 1 ? rels[0].split('/').pop()! : typeof req.body?.name === 'string' && req.body.name.trim() ? req.body.name.trim() : `${config.siteName}-${localDate()}`;
+      const base = rels.length === 1 ? rels[0].split('/').pop()! : typeof req.body?.name === 'string' && req.body.name.trim() ? req.body.name.trim().slice(0, 120) : `${config.siteName}-${localDate()}`;
       const token = randomId(24);
       const now = Date.now();
       for (const [k, v] of zipTokens) if (v.expires < now) zipTokens.delete(k);
@@ -386,8 +386,13 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       if (nextRel === rel) return { entry: statEntry(rel, name) };
       const from = absPath(rel);
       const to = absPath(nextRel);
-      // Case-only rename ("a.jpg" → "A.jpg") is fine on case-insensitive disks.
-      if (fs.existsSync(to) && nextRel.toLowerCase() !== rel.toLowerCase()) throw new PathError(409, '같은 이름이 이미 있어요.');
+      // Something with that name already there: only OK when it is this very item (a case-only rename,
+      // "a.jpg" → "A.jpg", on a disk that ignores case). On the NAS both names can be different files.
+      if (fs.existsSync(to)) {
+        const a = fs.statSync(from);
+        const b = fs.statSync(to);
+        if (a.ino !== b.ino || a.dev !== b.dev) throw new PathError(409, '같은 이름이 이미 있어요.');
+      }
       moveFs(from, to);
       rewriteRefs(rel, nextRel);
       forgetFolderSizes();
