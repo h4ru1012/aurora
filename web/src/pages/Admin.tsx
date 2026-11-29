@@ -392,6 +392,17 @@ export function MembersPanel() {
                       {u.emailVerified ? <Badge tone="ok">메일 인증됨</Badge> : <Badge tone="warn">메일 인증 전</Badge>}
                     </div>
                   )}
+                  {u.discord ? (
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-text-2">
+                      {discordName(u.discord)} <Badge tone="ok">디스코드 연결됨</Badge>
+                    </div>
+                  ) : (
+                    u.needsDiscord && (
+                      <div className="mt-1">
+                        <Badge tone="warn">디스코드 연결 전</Badge>
+                      </div>
+                    )
+                  )}
                   {!!u.pastAccounts?.length && <PastAccounts list={u.pastAccounts} />}
                   {u.inviteCode && (
                     <div className="mt-1">
@@ -416,7 +427,13 @@ export function MembersPanel() {
                   >
                     거절
                   </Button>
-                  <Button variant="ok" size="sm" disabled={mustConfirm && !!u.email && !u.emailVerified} title={mustConfirm && u.email && !u.emailVerified ? '메일 인증을 해야 승인할 수 있어요' : undefined} onClick={() => setApprove(u)}>
+                  <Button
+                    variant="ok"
+                    size="sm"
+                    disabled={(mustConfirm && !!u.email && !u.emailVerified) || !!u.needsDiscord}
+                    title={mustConfirm && u.email && !u.emailVerified ? '메일 인증을 해야 승인할 수 있어요' : u.needsDiscord ? '디스코드 계정을 연결해야 승인할 수 있어요' : undefined}
+                    onClick={() => setApprove(u)}
+                  >
                     <Check /> 승인
                   </Button>
                 </div>

@@ -29,7 +29,7 @@ import { retireAccountFiles } from './fs.ts';
 import { legalDocs } from '../legal.ts';
 import { checkCode, cleanEmail, EMAIL_RE, emailRequired, emailTaken, MailRateError, pendingEmail, sendCode } from '../email.ts';
 import { mailError, mailInfo } from '../mail.ts';
-import { discordConfigured, fetchAccount, startUrl, takeState } from '../discord.ts';
+import { discordConfigured, fetchAccount, passOwner, signupNeedsDiscord, signupPass, startUrl, takeState } from '../discord.ts';
 
 export const USERNAME_RE = /^[A-Za-z0-9]{4,20}$/;
 export const MIN_PASSWORD = 8;
@@ -85,6 +85,10 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         if (unconfirmed) {
           return reply.code(403).send({ error: '이메일 인증을 아직 안 했어요. 메일로 받은 코드를 넣어 주세요.', emailUnverified: true, email: pendingEmail(u.id) });
         }
+        // Came back to finish signing up: the Discord step is still open.
+        if (signupNeedsDiscord(u)) {
+          return reply.code(403).send({ error: '디스코드 계정을 연결해야 가입 신청이 끝나요.', discordUnlinked: true, discordPass: signupPass(u.id) });
+        }
         return fail(reply, 403, u.status === 'pending' ? '아직 관리자 승인을 기다리고 있어요.' : '정지된 계정이에요. 관리자에게 문의해 주세요.');
       }
       createSession(reply, u.id, remember === true);
@@ -108,7 +112,8 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const r = checkCode(u.id, req.body?.code);
     if (!r.ok) return fail(reply, 400, r.message);
     audit(req, r.purpose === 'signup' ? 'email-verified' : 'email-change', { userId: u.id, detail: r.email });
-    return { ok: true, email: r.email, pending: u.status === 'pending' };
+    // Next step of signing up: link Discord (the application counts only after that).
+    return { ok: true, email: r.email, pending: u.status === 'pending', discordPass: signupNeedsDiscord(u) ? signupPass(u.id) : null };
   });
 
   // "코드 다시 보내기" for someone who signed up but can't log in yet (needs their password).
@@ -170,13 +175,23 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     return reply.redirect(startUrl(currentUser(req)!.id));
   });
 
+  // Signing up (not logged in yet): the pass from the e-mail step (or from logging in to finish) starts the same login.
+  app.get<{ Querystring: { pass?: string } }>('/api/auth/signup/discord', async (req, reply) => {
+    const id = typeof req.query.pass === 'string' ? passOwner(req.query.pass) : null;
+    const u = id ? users.byId(id) : undefined;
+    if (!u || !signupNeedsDiscord(u)) return reply.redirect('/login?signup-discord=expired');
+    return reply.redirect(startUrl(u.id, true));
+  });
+
   app.get<{ Querystring: { code?: string; state?: string; error?: string } }>('/api/auth/discord/callback', async (req, reply) => {
-    const back = (result: string) => reply.redirect(`/me?discord=${result}`);
-    const u = currentUser(req);
-    if (!u) return reply.redirect('/login');
     const owner = typeof req.query.state === 'string' ? takeState(req.query.state) : null;
+    // Signing up goes back to the login screen (they can't log in until approved); linking later goes to 내 정보.
+    const back = (result: string) => reply.redirect(owner?.signup ? `/login?signup-discord=${result}` : `/me?discord=${result}`);
+    const u = owner?.signup ? users.byId(owner.userId) : currentUser(req);
+    if (!u) return reply.redirect(owner?.signup ? '/login?signup-discord=expired' : '/login');
     if (req.query.error) return back('cancelled');
-    if (owner !== u.id || typeof req.query.code !== 'string') return back('expired');
+    if (!owner || owner.userId !== u.id || typeof req.query.code !== 'string') return back('expired');
+    if (owner.signup && u.status !== 'pending') return back('expired');
     let acc;
     try {
       acc = await fetchAccount(req.query.code);
@@ -187,7 +202,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const other = db.prepare('SELECT id FROM users WHERE discord_id = ? AND id <> ?').get(acc.id, u.id);
     if (other) return back('taken');
     db.prepare('UPDATE users SET discord_id = ?, discord_name = ?, discord_display = ?, discord_linked_at = ? WHERE id = ?').run(acc.id, acc.username, acc.globalName, Date.now(), u.id);
-    audit(req, 'discord-link', { detail: `@${acc.username}${acc.globalName ? ` (${acc.globalName})` : ''}` });
+    audit(req, 'discord-link', { userId: u.id, detail: `@${acc.username}${acc.globalName ? ` (${acc.globalName})` : ''}${owner.signup ? ' · 가입 신청' : ''}` });
     return back('linked');
   });
 
@@ -295,7 +310,9 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       });
       // Counts towards the limit so nobody can flood the approval list.
       if (!invite) signupLimiter.recordFailure(clientInfo(req).ip);
-      return reply.code(201).send({ user: null, pending: true, emailSent: mustConfirm, email: mustConfirm ? email : null });
+      // Without a mail server there is no e-mail step: straight on to Discord.
+      const needDiscord = !mustConfirm && signupNeedsDiscord(users.byId(id)!);
+      return reply.code(201).send({ user: null, pending: true, emailSent: mustConfirm, email: mustConfirm ? email : null, discordPass: needDiscord ? signupPass(id) : null });
     },
   );
 

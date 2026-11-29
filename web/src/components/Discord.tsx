@@ -92,3 +92,43 @@ export function DiscordRow() {
 }
 
 export { accountName as discordName };
+
+/** Coming back to the login screen from Discord while signing up (?signup-discord=…). */
+export const SIGNUP_RESULT: Record<string, string> = {
+  linked: '디스코드까지 연결해서 가입 신청을 마쳤어요. 관리자가 승인하면 로그인할 수 있어요.',
+  cancelled: '디스코드에서 취소했어요. 아이디와 비밀번호로 로그인하면 이어서 연결할 수 있어요.',
+  expired: '연결 시간이 지났어요. 아이디와 비밀번호로 로그인하면 이어서 연결할 수 있어요.',
+  taken: '그 디스코드 계정은 이미 다른 회원이 연결했어요. 로그인해서 내 디스코드 계정으로 다시 연결해 주세요.',
+  failed: '디스코드와 연결하지 못했어요. 잠시 후 로그인해서 다시 연결해 주세요.',
+};
+
+/** The last step of signing up: link Discord (the application reaches the admin only after this). */
+export function SignupDiscordStep({ pass, onBack }: { pass: string; onBack?: () => void }) {
+  return (
+    <div className="grid h-full content-center justify-items-center gap-4 text-center">
+      <span className="grid size-12 place-items-center rounded-2xl bg-primary/15 text-link">
+        <MessageCircle className="size-6" />
+      </span>
+      <div className="text-lg font-bold">디스코드 계정을 연결해 주세요</div>
+      <p className="max-w-[320px] text-sm leading-relaxed text-muted-foreground">
+        마지막 단계예요. 무슨 일이 생겼을 때 관리자가 연락할 수 있도록 디스코드 계정을 연결해야 가입 신청이 끝나요. 버튼을 누르면 디스코드 로그인 화면으로 가요.
+      </p>
+      <p className="max-w-[320px] text-xs text-muted-foreground">디스코드에서 받는 건 아이디와 이름뿐이에요. 메시지나 서버 목록은 보지 않아요.</p>
+      <Button
+        variant="primary"
+        size="lg"
+        className="w-full"
+        onClick={() => {
+          window.location.href = `/api/auth/signup/discord?pass=${encodeURIComponent(pass)}`;
+        }}
+      >
+        디스코드로 연결하기
+      </Button>
+      {onBack && (
+        <button type="button" className="text-xs text-muted-foreground hover:underline" onClick={onBack}>
+          돌아가기
+        </button>
+      )}
+    </div>
+  );
+}

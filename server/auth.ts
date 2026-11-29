@@ -7,7 +7,7 @@ import { bumpGrants, effectiveGrants, groups } from './groups.ts';
 import { containerQuota, ensureContainer } from './containers.ts';
 import { getSettings } from './settings.ts';
 import { needsEmail, pendingEmail } from './email.ts';
-import { discordConfigured, needsDiscord } from './discord.ts';
+import { discordConfigured, needsDiscord, signupNeedsDiscord } from './discord.ts';
 
 const SESSION_COOKIE = 'aurora_session';
 /** Name from before the rename: still read so nobody gets logged out (it simply expires). */
@@ -277,6 +277,7 @@ export function publicUser(u: User) {
     /** Linked Discord account (null = not linked), and whether linking is on at all / still required. */
     discord: u.discord_id ? { id: u.discord_id, username: u.discord_name ?? '', displayName: u.discord_display ?? null, linkedAt: u.discord_linked_at } : null,
     discordOn: discordConfigured(),
-    needsDiscord: needsDiscord(u),
+    /** Must still link Discord: before using the site, or (applicants) before the admin can approve them. */
+    needsDiscord: needsDiscord(u) || signupNeedsDiscord(u),
   };
 }

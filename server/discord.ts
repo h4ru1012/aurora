@@ -10,26 +10,50 @@ export const discordConfigured = () => !!(config.discordClientId && config.disco
 /** Someone who must still link Discord before using the site: everyone but the one 최고관리자 (other admins too). */
 export const needsDiscord = (u: User) => discordConfigured() && getSettings().discordLinkRequired && u.status === 'active' && !u.discord_id && u.id !== topAdminId();
 
+/**
+ * Someone applying to join who still has to link Discord: the application counts (the admin can approve it)
+ * only once the e-mail is confirmed and Discord is linked.
+ */
+export const signupNeedsDiscord = (u: User) => discordConfigured() && getSettings().discordLinkRequired && u.status === 'pending' && !u.discord_id;
+
 export const redirectUri = () => `${config.publicUrl}/api/auth/discord/callback`;
 
-/** Login attempts on their way to Discord and back: state → who started it. Good for 10 minutes. */
-const pending = new Map<string, { userId: number; at: number }>();
+/**
+ * An applicant isn't logged in, so after the e-mail step (or the password, when they come back later)
+ * they get a short-lived pass for the Discord step: token → their account. Good for 30 minutes.
+ */
+const signupPasses = new Map<string, { userId: number; at: number }>();
+const PASS_MS = 30 * 60_000;
+export function signupPass(userId: number): string {
+  const now = Date.now();
+  for (const [k, v] of signupPasses) if (now - v.at > PASS_MS) signupPasses.delete(k);
+  const token = crypto.randomBytes(24).toString('base64url');
+  signupPasses.set(token, { userId, at: now });
+  return token;
+}
+export function passOwner(token: string): number | null {
+  const p = signupPasses.get(token);
+  return p && Date.now() - p.at <= PASS_MS ? p.userId : null;
+}
+
+/** Login attempts on their way to Discord and back: state → who started it, and from where. Good for 10 minutes. */
+const pending = new Map<string, { userId: number; at: number; signup: boolean }>();
 const STATE_MS = 10 * 60_000;
 
-export function startUrl(userId: number): string {
+export function startUrl(userId: number, signup = false): string {
   const now = Date.now();
   for (const [k, v] of pending) if (now - v.at > STATE_MS) pending.delete(k);
   const state = crypto.randomBytes(24).toString('base64url');
-  pending.set(state, { userId, at: now });
+  pending.set(state, { userId, at: now, signup });
   const q = new URLSearchParams({ client_id: config.discordClientId, response_type: 'code', redirect_uri: redirectUri(), scope: 'identify', state, prompt: 'consent' });
   return `https://discord.com/oauth2/authorize?${q}`;
 }
 
-/** The user the state was made for (used once), or null when it is unknown or too old. */
-export function takeState(state: string): number | null {
+/** Who the state was made for and whether it came from signing up (used once), or null when unknown or too old. */
+export function takeState(state: string): { userId: number; signup: boolean } | null {
   const p = pending.get(state);
   pending.delete(state);
-  return p && Date.now() - p.at <= STATE_MS ? p.userId : null;
+  return p && Date.now() - p.at <= STATE_MS ? { userId: p.userId, signup: p.signup } : null;
 }
 
 export interface DiscordAccount {

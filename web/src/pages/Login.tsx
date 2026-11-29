@@ -12,6 +12,7 @@ import { api, ApiError, type User } from '@/lib/api';
 import { queryClient, useMe, usePageTitle, type MeResponse } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import { CodeStep } from '@/components/EmailCode';
+import { SIGNUP_RESULT, SignupDiscordStep } from '@/components/Discord';
 
 function PasswordInput(props: React.ComponentProps<typeof Input>) {
   const [show, setShow] = useState(false);
@@ -55,14 +56,20 @@ function LoginForm({ onSwitch }: { onSwitch: () => void }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [codeFor, setCodeFor] = useState<string | null | undefined>(undefined);
+  const [discordPass, setDiscordPass] = useState<string | null>(null);
   const [remember, setRemember] = useState(true);
   const navigate = useNavigate();
   const [params] = useSearchParams();
+  // Back from Discord while signing up.
+  const signupResult = params.get('signup-discord');
+  const resultText = signupResult ? SIGNUP_RESULT[signupResult] : undefined;
   const login = useMutation({
     mutationFn: () => api.post<{ user: User }>('/api/auth/login', { username, password, remember }),
     onError: (err) => {
       // Signed up but never typed the code: show the code step right here.
       if (err instanceof ApiError && err.data.emailUnverified) setCodeFor((err.data.email as string | null) ?? null);
+      // Signed up and confirmed the e-mail, but Discord isn't linked yet: that step, right here.
+      else if (err instanceof ApiError && err.data.discordUnlinked && typeof err.data.discordPass === 'string') setDiscordPass(err.data.discordPass);
     },
     onSuccess: ({ user }) => {
       queryClient.setQueryData<MeResponse>(['me'], (old) => ({ ...old, siteName: old?.siteName ?? 'aurora', user }));
@@ -70,6 +77,7 @@ function LoginForm({ onSwitch }: { onSwitch: () => void }) {
       navigate(next && next.startsWith('/') && !next.startsWith('//') ? next : '/files', { replace: true });
     },
   });
+  if (discordPass) return <SignupDiscordStep pass={discordPass} onBack={() => (setDiscordPass(null), login.reset())} />;
   if (codeFor !== undefined) {
     return (
       <div className="grid h-full content-center gap-3">
@@ -97,6 +105,11 @@ function LoginForm({ onSwitch }: { onSwitch: () => void }) {
         login.mutate();
       }}
     >
+      {resultText && (
+        <p role="status" className={cn('rounded-xl border px-3.5 py-2.5 text-[13px]', signupResult === 'linked' ? 'border-ok/25 bg-ok/10 text-ok-soft' : 'border-warn/25 bg-warn/10 text-warn-soft')}>
+          {resultText}
+        </p>
+      )}
       <div className="grid gap-2">
         <Label htmlFor="login-id">아이디</Label>
         <Input id="login-id" autoComplete="username" autoCapitalize="none" value={username} onChange={(e) => setUsername(e.target.value)} required autoFocus />
@@ -125,12 +138,14 @@ function SignupForm({ onDone, inviteOnly, emailRequired, legalRequired = true }:
   const [agree, setAgree] = useState(false);
   const [localError, setLocalError] = useState<string>();
   const [pending, setPending] = useState(false);
+  const [discordPass, setDiscordPass] = useState<string | null>(null);
   const navigate = useNavigate();
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   const signup = useMutation({
-    mutationFn: () => api.post<{ user: User | null; pending: boolean; emailSent?: boolean; email?: string | null }>('/api/auth/signup', { ...f, agree }),
+    mutationFn: () => api.post<{ user: User | null; pending: boolean; emailSent?: boolean; email?: string | null; discordPass?: string | null }>('/api/auth/signup', { ...f, agree }),
     onSuccess: (r) => {
       if (r.emailSent) setCodeFor(r.email ?? f.email);
+      else if (r.discordPass) setDiscordPass(r.discordPass);
       else if (r.user) {
         queryClient.setQueryData<MeResponse>(['me'], (old) => ({ ...old, siteName: old?.siteName ?? 'aurora', user: r.user }));
         navigate('/files', { replace: true });
@@ -140,14 +155,18 @@ function SignupForm({ onDone, inviteOnly, emailRequired, legalRequired = true }:
 
   const err = localError ?? (signup.error ? errorMessage(signup.error) : undefined);
 
+  // E-mail first, then Discord; only then is the application in.
+  if (discordPass && !pending) return <SignupDiscordStep pass={discordPass} />;
+
   if (codeFor && !pending) {
     return (
       <div className="grid h-full content-center">
         <CodeStep
           email={codeFor}
           onVerify={async (code) => {
-            await api.post('/api/auth/verify', { username: f.username, code });
-            setPending(true);
+            const r = await api.post<{ discordPass?: string | null }>('/api/auth/verify', { username: f.username, code });
+            if (r.discordPass) setDiscordPass(r.discordPass);
+            else setPending(true);
           }}
           onResend={() => api.post('/api/auth/resend', { username: f.username, password: f.password })}
         />
