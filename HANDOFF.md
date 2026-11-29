@@ -6,7 +6,7 @@
 
 ## 0. 지금 바로 이어서 할 것 (2026-11-28 기준)
 
-0. **0.2.2 까지 main 에 올렸고 이미지 빌드 성공 (2026-11-28, 1분 35초).** NAS 빌드·디스코드 앱 설정은 사용자 몫(6번). 올리고 빌드한 뒤 사용자가 관리 → 설정 → 약관에서 직접 고친 문구가 없는지 보고, '회원에게 다시 동의 받기'를 켜고 저장해야 회원에게 새 문구 동의를 받음. 사용자가 "올려"라고 하면 push. 올린 뒤 사용자가 할 일: 디스코드 개발자 페이지에서 앱 만들기 + NAS `.env` 에 `DISCORD_CLIENT_ID`/`DISCORD_CLIENT_SECRET` 넣고 빌드(6번 참고). 이 둘이 없으면 기능이 꺼져 있어서 아무도 막히지 않아요.
+0. **0.3.0 '가입할 때 디스코드 연결'(아래 2-1 끝)을 로컬에만 커밋, 아직 안 올림.** 0.2.2 까지는 main 에 올렸고 이미지 빌드 성공(2026-11-28). NAS 빌드·디스코드 앱 설정은 사용자 몫(6번). 올리고 빌드한 뒤 사용자가 관리 → 설정 → 약관에서 직접 고친 문구가 없는지 보고, '회원에게 다시 동의 받기'를 켜고 저장해야 회원에게 새 문구 동의를 받음. 사용자가 "올려"라고 하면 push. 올린 뒤 사용자가 할 일: 디스코드 개발자 페이지에서 앱 만들기 + NAS `.env` 에 `DISCORD_CLIENT_ID`/`DISCORD_CLIENT_SECRET` 넣고 빌드(6번 참고). 이 둘이 없으면 기능이 꺼져 있어서 아무도 막히지 않아요.
 1. **0.1.10 까지 main 에 올렸고 이미지 빌드 성공 (2026-11-27, 3분 8초).** 사용자가 NAS 에서 빌드를 눌렀는지는 모름(디스코드 '사이트 켜짐' 버전이나 사이드바 'aurora 0.1.10' 으로 확인). 새로 안 올린 커밋이 있는지는 `git log --oneline origin/main..main` 으로 확인. `git log --oneline origin/main..main` 으로 확인.
    - 사용자에게 **"main 에 올려서 이미지 빌드할까요?"** 라고 물어본 상태예요. 답("올려")을 받기 전에는 push 하지 않기.
    - 올리면: `git push origin main` → `gh run list --limit 1 --repo h4ru1012/aurora` 로 run id 확인 → `gh run watch <id> --exit-status --repo h4ru1012/aurora` (약 2분) → 성공하면 사용자에게 "NAS Container Manager → 프로젝트 → aurora → 빌드" 안내.
@@ -20,7 +20,7 @@
 - GitHub: `h4ru1012/aurora` (비공개). main 에 push 하면 GitHub Actions 가 타입 검사·테스트·Docker 이미지(`ghcr.io/h4ru1012/aurora:latest`)를 만들어요.
 - 운영: https://ftp.h4ru.xyz (Cloudflare 는 DNS 전용(회색 구름), 집 IP → 라즈베리파이 nginx 192.168.219.199 → NAS 192.168.219.200:3100)
 - 스택: Node 24+(TypeScript 그대로 실행), Fastify 5, node:sqlite, sharp, ffmpeg, nodemailer / React 19, Vite, Tailwind 4, radix-ui, Lucide, react-query, react-router 7. **패키지는 항상 최신**으로.
-- 버전: `package.json` 의 `version` (지금 **0.2.2**). `appVersion` in `server/config.ts` 가 읽어서 디스코드 '사이트 켜짐/꺼짐' 알림, 사이드바 서버 상태 아래(aurora 0.1.8), 관리 페이지에 보여 줘요.
+- 버전: `package.json` 의 `version` (지금 **0.3.0**). `appVersion` in `server/config.ts` 가 읽어서 디스코드 '사이트 켜짐/꺼짐' 알림, 사이드바 서버 상태 아래(aurora 0.1.8), 관리 페이지에 보여 줘요.
 
 ## 2-1. 디스코드 연결 (0.2.0, 2026-11-28)
 사용자 요청: "모든 사용자가 디스코드 계정을 연동하게 하고 싶어 그래야 무슨 일 있을때 연락하니까". 고른 것: 디스코드로 로그인해서 연결(OAuth2), 지금 회원 포함 꼭 해야 함. 처음엔 관리자 전부 제외였다가 0.2.1 에서 **최고관리자만 제외**(다른 관리자도 연결)로 바꿈(사용자: "최고관리자만 빼고 다 연결하게 해줘").
@@ -32,6 +32,12 @@
 - 기록·알림: `discord-link`(디스코드 연결, 로그인 그룹), `member-discord`(디스코드 연결 끊음, 관리 그룹).
 - 테스트: `test/discord.test.ts` 가 가짜 디스코드 서버(`DISCORD_API_URL`)로 전체 흐름 확인. 시험용 사이트에서도 막는 화면 → 실제 discord.com 로그인 화면까지 가는 것 → 가짜 디스코드로 돌아와 내 정보에 '연결됨' → 관리자 회원 목록·설정 스위치 확인(2026-11-28).
 - 진짜 디스코드 앱으로는 아직 안 해 봄(사용자가 앱을 만들어야 함).
+- **가입할 때 연결 (0.3.0, 2026-11-29)**. 사용자: "가입할때 이메일 연동하고 바로 디스코드 연결도 해야 신청 되게". 순서: 가입 양식 → 메일 코드 → 디스코드 연결 → 그제야 관리자가 승인 가능.
+  - 가입 중엔 로그인 안 된 상태라, 메일 코드 확인(`/api/auth/verify`) 답에 `discordPass`(30분짜리 1회 통행권, 메모리) 를 줌. 메일 서버가 없으면 `/api/auth/signup` 답에 바로 줌. 중간에 닫고 나중에 오면 로그인 시 403 `discordUnlinked` + 새 `discordPass`.
+  - `GET /api/auth/signup/discord?pass=…` → 같은 디스코드 로그인(state 에 signup 표시) → 콜백은 그 대기 계정에 저장하고 `/login?signup-discord=linked|cancelled|expired|taken|failed` 로 돌려보냄(로그인 화면 위에 안내 문구).
+  - 승인(`PATCH status:'active'`)은 `signupNeedsDiscord` 면 400. 관리 → 승인 대기 목록에 '디스코드 연결됨/연결 전' 배지, 연결 전이면 승인 버튼 꺼짐. `publicUser.needsDiscord` 는 대기 계정이면 이 뜻.
+  - 이미 있는 회원·다른 관리자는 그대로 다음 접속 때 막는 화면에서 연결.
+  - 테스트: `test/discord.test.ts` 'signing up: e-mail, then Discord…'(메일 있는/없는 경우 둘 다). 시험용 사이트에서 가입 → 메일 코드 → 디스코드 단계 → discord.com → 가짜로 돌아와 초록 안내 → 승인 대기 목록 배지 확인.
 - 약관·개인정보 처리방침 기본 문구(`server/legal.ts`, 0.2.2): 약관 제2조·제3조·제10조, 처리방침 제1조·제2조·제4조·제6조에 디스코드 계정 정보 추가. 김에 Cloudflare 문구도 지금 상태(DNS 전용)에 맞게 '경유를 켠 경우에 한하여'로 고침.
 
 ## 2. 최근 작업 (2026-11-19 ~ 20): 디스코드 알림·활동 기록 문구

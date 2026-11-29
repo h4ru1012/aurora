@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import type { FastifyInstance } from 'fastify';
+import { signupNeedsDiscord } from '../discord.ts';
 import { currentUser, destroyUserSessions, goneWithEmail, hashPassword, markGone, publicUser, requireAdmin, users } from '../auth.ts';
 import { config } from '../config.ts';
 import { db, DEFAULT_PERMS, normalizePerms, setTopAdmin, topAdminId, type Grant, type Perm, type Invite, type Role, type UserStatus } from '../db.ts';
@@ -131,6 +132,9 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
           if (isSelf && status !== 'active') throw new Refused('내 계정은 정지할 수 없어요.');
           if (status === 'active' && target.status === 'pending' && emailRequired() && !target.email_verified_at) {
             throw new Refused('이 사람은 아직 메일 인증을 안 했어요. 인증하면 승인할 수 있어요.');
+          }
+          if (status === 'active' && signupNeedsDiscord(target)) {
+            throw new Refused('이 사람은 아직 디스코드 계정을 연결하지 않았어요. 연결하면 승인할 수 있어요.');
           }
           db.prepare('UPDATE users SET status = ? WHERE id = ?').run(status as string, target.id);
           if (status !== 'active') destroyUserSessions(target.id);

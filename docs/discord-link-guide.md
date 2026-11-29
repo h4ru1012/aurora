@@ -83,6 +83,21 @@ const needsDiscord = (u) => configured() && settings.discordLinkRequired && u.st
   버튼은 `window.location.href = '/api/me/discord/start'` (fetch 가 아니라 페이지 이동).
   이 화면은 주소의 `?discord=` 값을 읽어 실패 이유를 보여 줘요.
 
+## 5-1. 가입할 때 바로 연결하기 (aurora 0.3.0)
+
+이미 있는 회원은 5번처럼 다음 접속 때 막는 화면에서 연결하고, **새로 가입하는 사람은 가입 단계 안에서** 연결해요.
+순서: 가입 양식 → (메일 인증 코드) → 디스코드 연결 → 그제야 관리자가 승인할 수 있음.
+
+- 가입 중인 사람은 아직 로그인이 안 돼 있어요(승인 전). 그래서 세션 대신 **짧은 통행권**을 써요.
+  - 메일 코드가 맞으면 그 답에 `discordPass`(랜덤, 30분, 서버가 기억: 통행권 → 그 대기 계정)를 줘요.
+    메일 인증이 없는 사이트면 가입 답에 바로 줘요.
+  - 화면은 `GET /api/auth/signup/discord?pass=…` 로 페이지 이동 → 서버가 state 에 "가입 중" 표시를 달아 디스코드로 보냄.
+  - 콜백은 state 가 "가입 중"이면 로그인 쿠키 대신 state 에 적힌 대기 계정에 저장하고(그 계정이 아직 대기 상태인지 확인),
+    `/login?signup-discord=linked|cancelled|expired|taken|failed` 로 돌려보내요. 로그인 화면 위에 결과 안내를 띄워요.
+- 중간에 창을 닫았으면: 아이디·비밀번호로 로그인할 때 서버가 403 `{ discordUnlinked: true, discordPass }` 를 주고, 화면이 그 자리에서 디스코드 단계를 보여 줘요(메일 코드 단계와 같은 방식).
+- 관리자 승인 API 는 디스코드가 아직이면 거절("연결하면 승인할 수 있어요"). 승인 대기 목록에 '디스코드 연결됨/연결 전' 배지, 연결 전엔 승인 버튼 끄기.
+- 테스트: 통행권 없이/지어낸 통행권 → expired, 취소 → cancelled, 남이 쓴 계정 → taken, 나중에 로그인 → 새 통행권, 연결 전 승인 → 400, 연결 후 승인 → 200, 승인된 뒤엔 옛 통행권이 안 먹힘. 가입 시도 횟수 제한이 있으면 테스트 방문자마다 다른 IP(`x-forwarded-for` + TRUST_PROXY)를 줘야 해요.
+
 ## 6. 화면에 넣을 것
 
 - 막는 화면(aurora: `web/src/components/Discord.tsx` 의 `DiscordGate`). "디스코드에서 받는 건 아이디와 이름뿐" 안내 한 줄.
