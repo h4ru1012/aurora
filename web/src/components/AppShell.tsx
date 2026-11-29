@@ -413,7 +413,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         ref={folderInput}
         type="file"
         hidden
-        // @ts-expect-error non-standard but supported everywhere
         webkitdirectory=""
         onChange={(e) => (onPicked(e.target.files), (e.target.value = ''))}
       />

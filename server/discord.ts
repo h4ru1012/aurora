@@ -36,24 +36,33 @@ export function passOwner(token: string): number | null {
   return p && Date.now() - p.at <= PASS_MS ? p.userId : null;
 }
 
-/** Login attempts on their way to Discord and back: state → who started it, and from where. Good for 10 minutes. */
-const pending = new Map<string, { userId: number; at: number; signup: boolean }>();
+/**
+ * Login attempts on their way to Discord and back: state → who started it, from where, and a secret kept
+ * in a cookie of the browser that started it. Good for 10 minutes.
+ * The cookie stops someone from sending their own half-finished link to another person, who would then
+ * attach *their* Discord account to the sender's account.
+ */
+const pending = new Map<string, { userId: number; at: number; signup: boolean; browser: string }>();
 const STATE_MS = 10 * 60_000;
+export const BROWSER_COOKIE = 'aurora_discord';
+export const browserCookieOptions = (secure: boolean) => ({ path: '/api/auth/discord', httpOnly: true, sameSite: 'lax' as const, secure, maxAge: STATE_MS / 1000 });
 
-export function startUrl(userId: number, signup = false): string {
+/** Where to send the browser, and the secret to put in its cookie. */
+export function startLogin(userId: number, signup = false): { url: string; browser: string } {
   const now = Date.now();
   for (const [k, v] of pending) if (now - v.at > STATE_MS) pending.delete(k);
   const state = crypto.randomBytes(24).toString('base64url');
-  pending.set(state, { userId, at: now, signup });
+  const browser = crypto.randomBytes(24).toString('base64url');
+  pending.set(state, { userId, at: now, signup, browser });
   const q = new URLSearchParams({ client_id: config.discordClientId, response_type: 'code', redirect_uri: redirectUri(), scope: 'identify', state, prompt: 'consent' });
-  return `https://discord.com/oauth2/authorize?${q}`;
+  return { url: `https://discord.com/oauth2/authorize?${q}`, browser };
 }
 
-/** Who the state was made for and whether it came from signing up (used once), or null when unknown or too old. */
-export function takeState(state: string): { userId: number; signup: boolean } | null {
+/** Who the state was made for, whether it came from signing up, and its browser secret (used once); null when unknown or too old. */
+export function takeState(state: string): { userId: number; signup: boolean; browser: string } | null {
   const p = pending.get(state);
   pending.delete(state);
-  return p && Date.now() - p.at <= STATE_MS ? { userId: p.userId, signup: p.signup } : null;
+  return p && Date.now() - p.at <= STATE_MS ? { userId: p.userId, signup: p.signup, browser: p.browser } : null;
 }
 
 export interface DiscordAccount {
