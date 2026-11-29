@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import {
   FailureLimiter,
   burnPasswordCheck,
@@ -29,7 +29,7 @@ import { retireAccountFiles } from './fs.ts';
 import { legalDocs } from '../legal.ts';
 import { checkCode, cleanEmail, EMAIL_RE, emailRequired, emailTaken, MailRateError, pendingEmail, sendCode } from '../email.ts';
 import { mailError, mailInfo } from '../mail.ts';
-import { discordConfigured, fetchAccount, passOwner, signupNeedsDiscord, signupPass, startUrl, takeState } from '../discord.ts';
+import { BROWSER_COOKIE, browserCookieOptions, discordConfigured, fetchAccount, passOwner, signupNeedsDiscord, signupPass, startLogin, takeState } from '../discord.ts';
 
 export const USERNAME_RE = /^[A-Za-z0-9]{4,20}$/;
 export const MIN_PASSWORD = 8;
@@ -170,9 +170,16 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   // ------------------------------------------------------------ 디스코드 연결
   // The browser goes to /api/me/discord/start → Discord's login page → back to the callback,
   // which saves the account and sends the member to 내 정보 (?discord=linked | cancelled | expired | taken | failed).
+  /** Off to Discord, remembering in this browser's cookie that it was this browser that went. */
+  const toDiscord = (reply: FastifyReply, userId: number, signup: boolean) => {
+    const { url, browser } = startLogin(userId, signup);
+    reply.setCookie(BROWSER_COOKIE, browser, browserCookieOptions(reply.request.protocol === 'https'));
+    return reply.redirect(url);
+  };
+
   app.get('/api/me/discord/start', { preHandler: requireUser }, async (req, reply) => {
     if (!discordConfigured()) return fail(reply, 404, '디스코드 연결이 아직 준비되지 않았어요. 관리자에게 알려 주세요.');
-    return reply.redirect(startUrl(currentUser(req)!.id));
+    return toDiscord(reply, currentUser(req)!.id, false);
   });
 
   // Signing up (not logged in yet): the pass from the e-mail step (or from logging in to finish) starts the same login.
@@ -180,17 +187,19 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const id = typeof req.query.pass === 'string' ? passOwner(req.query.pass) : null;
     const u = id ? users.byId(id) : undefined;
     if (!u || !signupNeedsDiscord(u)) return reply.redirect('/login?signup-discord=expired');
-    return reply.redirect(startUrl(u.id, true));
+    return toDiscord(reply, u.id, true);
   });
 
   app.get<{ Querystring: { code?: string; state?: string; error?: string } }>('/api/auth/discord/callback', async (req, reply) => {
     const owner = typeof req.query.state === 'string' ? takeState(req.query.state) : null;
+    const sameBrowser = !!owner && req.cookies[BROWSER_COOKIE] === owner.browser;
+    reply.clearCookie(BROWSER_COOKIE, { path: '/api/auth/discord' });
     // Signing up goes back to the login screen (they can't log in until approved); linking later goes to 내 정보.
     const back = (result: string) => reply.redirect(owner?.signup ? `/login?signup-discord=${result}` : `/me?discord=${result}`);
     const u = owner?.signup ? users.byId(owner.userId) : currentUser(req);
     if (!u) return reply.redirect(owner?.signup ? '/login?signup-discord=expired' : '/login');
     if (req.query.error) return back('cancelled');
-    if (!owner || owner.userId !== u.id || typeof req.query.code !== 'string') return back('expired');
+    if (!owner || !sameBrowser || owner.userId !== u.id || typeof req.query.code !== 'string') return back('expired');
     if (owner.signup && u.status !== 'pending') return back('expired');
     let acc;
     try {
@@ -201,7 +210,11 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     }
     const other = db.prepare('SELECT id FROM users WHERE discord_id = ? AND id <> ?').get(acc.id, u.id);
     if (other) return back('taken');
-    db.prepare('UPDATE users SET discord_id = ?, discord_name = ?, discord_display = ?, discord_linked_at = ? WHERE id = ?').run(acc.id, acc.username, acc.globalName, Date.now(), u.id);
+    try {
+      db.prepare('UPDATE users SET discord_id = ?, discord_name = ?, discord_display = ?, discord_linked_at = ? WHERE id = ?').run(acc.id, acc.username, acc.globalName, Date.now(), u.id);
+    } catch {
+      return back('taken'); // someone else linked the same account a moment ago (unique index)
+    }
     audit(req, 'discord-link', { userId: u.id, detail: `@${acc.username}${acc.globalName ? ` (${acc.globalName})` : ''}${owner.signup ? ' · 가입 신청' : ''}` });
     return back('linked');
   });

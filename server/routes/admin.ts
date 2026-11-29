@@ -235,6 +235,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
   app.delete<{ Params: { id: string } }>('/api/admin/users/:id/discord', async (req, reply) => {
     const target = users.byId(Number(req.params.id));
     if (!target) return fail(reply, 404, '회원을 찾을 수 없어요.');
+    const me = currentUser(req)!;
+    if (target.role === 'admin' && target.id !== me.id && me.id !== topAdminId()) return fail(reply, 403, '다른 관리자 계정은 최고관리자만 바꿀 수 있어요.');
     if (!target.discord_id) return { user: publicUser(target) };
     db.prepare('UPDATE users SET discord_id = NULL, discord_name = NULL, discord_display = NULL, discord_linked_at = NULL WHERE id = ?').run(target.id);
     audit(req, 'member-discord', { detail: `${target.name} (@${target.username}) · 디스코드 @${target.discord_name ?? ''}` });

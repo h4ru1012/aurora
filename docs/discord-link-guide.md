@@ -145,6 +145,8 @@ const needsDiscord = (u) => configured() && settings.discordLinkRequired && u.st
 - redirect_uri 가 디스코드 앱의 Redirects 와 한 글자라도 다르면 디스코드가 "Invalid redirect_uri" 로 거절.
 - 로그인 쿠키가 `SameSite=Strict` 면 디스코드에서 돌아올 때 쿠키가 안 실려서 "로그인 안 됨"이 돼요. `Lax` 여야 해요(aurora 는 Lax).
 - state 는 꼭 쓰기(다른 사람이 자기 디스코드를 내 계정에 붙이는 공격 방지). 한 번 쓰면 지우고, 만든 사용자와 돌아온 사용자가 같은지 확인.
+- state 를 **시작한 브라우저에 묶기**: 디스코드로 보낼 때 1회용 비밀값을 httpOnly 쿠키(path 는 콜백 주소, SameSite=Lax, 10분)로 주고, 콜백에서 state 에 적어 둔 값과 같은지 봐요. 가입 흐름은 로그인 쿠키가 없어서, 이게 없으면 가입 중인 사람이 반쯤 진행된 디스코드 링크를 남에게 보내 그 사람 디스코드를 자기 계정에 붙일 수 있어요(aurora 0.3.1 에서 고침).
+- 두 사람이 같은 디스코드 계정을 동시에 연결하면 UNIQUE 제약 오류가 나요. 저장을 try/catch 로 감싸 'taken' 으로.
 - client_secret 은 서버에서만. 로그·화면·저장소에 남기지 않기.
 - 관리자 전용 검사 경로에도 막기를 넣었는지(5번).
 - 환경 변수가 없을 때는 기능 전체가 꺼지게 → 먼저 배포하고 나중에 앱을 만들어도 아무도 갇히지 않음.

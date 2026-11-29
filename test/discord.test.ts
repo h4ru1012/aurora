@@ -181,6 +181,12 @@ test('signing up: e-mail, then Discord, and only then can the admin approve', as
   const early = await admin.req('PATCH', `/api/admin/users/${dave.id}`, { status: 'active' });
   assert.equal(early.status, 400);
   assert.match(early.json.error, /디스코드/);
+  // A half-finished link sent to someone else's browser doesn't work there (the cookie of the starting browser is missing).
+  const started = await c.req('GET', `/api/auth/signup/discord?pass=${encodeURIComponent(s.json.discordPass)}`);
+  const sentState = new URL(started.location).searchParams.get('state')!;
+  const victim = new Client();
+  assert.equal((await victim.req('GET', `/api/auth/discord/callback?code=codeB&state=${sentState}`)).location, '/login?signup-discord=expired');
+  assert.equal((await idOf('dave0001')).discord, null);
   // A made-up pass, a cancel: back to the login screen with the reason, nothing saved.
   assert.equal((await c.req('GET', '/api/auth/signup/discord?pass=made-up')).location, '/login?signup-discord=expired');
   assert.equal(await signupLink(c, s.json.discordPass, null, 'access_denied'), '/login?signup-discord=cancelled');
