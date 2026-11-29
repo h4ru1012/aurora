@@ -345,6 +345,39 @@ function Overview() {
   );
 }
 
+/** Which of the two Discord app values the site actually received from the container, and the redirect to register. */
+function DiscordSetup({ d }: { d: { clientId: boolean; clientSecret: boolean; redirectUri: string; publicUrlSet: boolean } }) {
+  const row = (ok: boolean, name: string) => (
+    <li className="flex items-center gap-2">
+      {ok ? <CheckCircle2 className="size-4 shrink-0 text-ok" /> : <XCircle className="size-4 shrink-0 text-danger-soft" />}
+      <code className="text-[12px]">{name}</code>
+      <span className={ok ? 'text-ok-soft' : 'text-danger-soft'}>{ok ? '받음' : '못 받음'}</span>
+    </li>
+  );
+  return (
+    <div className="grid max-w-xl gap-2 rounded-xl border border-border p-3 text-xs text-text-2">
+      <span className="font-medium">사이트가 컨테이너에서 받은 값</span>
+      <ul className="grid gap-1">
+        {row(d.clientId, 'DISCORD_CLIENT_ID')}
+        {row(d.clientSecret, 'DISCORD_CLIENT_SECRET')}
+        {row(d.publicUrlSet, 'PUBLIC_URL')}
+      </ul>
+      {(!d.clientId || !d.clientSecret) && (
+        <p className="text-muted-foreground">
+          '못 받음'이면 사이트가 그 값을 모르는 거예요. 이름 철자, = 앞뒤 띄어쓰기를 확인하고, 저장한 뒤 Container Manager 에서 프로젝트를 다시 빌드해 주세요.
+        </p>
+      )}
+      <span className="mt-1 font-medium">디스코드 앱 OAuth2 → Redirects 에 넣을 주소</span>
+      <div className="flex flex-wrap items-center gap-2">
+        <code className="break-all rounded-md bg-muted/40 px-2 py-1 text-[12px]">{d.redirectUri}</code>
+        <Button type="button" variant="ghost" size="sm" onClick={() => void navigator.clipboard.writeText(d.redirectUri).then(() => toast.success('복사했어요.'))}>
+          복사
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
     <div className="grid gap-2 py-4 sm:grid-cols-[220px_1fr] sm:gap-6">
@@ -489,7 +522,12 @@ function SettingsForm() {
   const discordOn = !!useUser().discordOn;
   const { data } = useQuery({
     queryKey: ['admin-settings'],
-    queryFn: () => api.get<{ settings: Settings; defaults: { legalTerms: string; legalPrivacy: string } }>('/api/admin/settings'),
+    queryFn: () =>
+      api.get<{
+        settings: Settings;
+        defaults: { legalTerms: string; legalPrivacy: string };
+        discord?: { clientId: boolean; clientSecret: boolean; redirectUri: string; publicUrlSet: boolean };
+      }>('/api/admin/settings'),
   });
   const [f, setF] = useState<Settings | null>(null);
   const [bump, setBump] = useState(false);
@@ -692,7 +730,10 @@ function SettingsForm() {
               : '아직 디스코드 앱이 설정되지 않아서 꺼져 있는 것과 같아요. NAS 컨테이너 환경 변수에 DISCORD_CLIENT_ID 와 DISCORD_CLIENT_SECRET 을 넣으면 켜져요.'
           }
         >
-          <Switch checked={f.discordLinkRequired} onCheckedChange={(v) => set('discordLinkRequired', v)} />
+          <div className="grid gap-3">
+            <Switch checked={f.discordLinkRequired} onCheckedChange={(v) => set('discordLinkRequired', v)} />
+            {data?.discord && <DiscordSetup d={data.discord} />}
+          </div>
         </Field>
         <Field label="웹훅 주소" hint="디스코드 채널 설정 → 연동 → 웹후크 → 새 웹후크 → 'Webhook URL 복사'. 비우면 알림을 보내지 않아요.">
           <div className="flex max-w-xl flex-wrap gap-2">

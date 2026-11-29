@@ -234,6 +234,10 @@ test('members link Discord before using the site; one account per member; admin 
   const boss = (await admin.req('GET', '/api/me')).json.user;
   assert.equal(boss.discordOn, true);
   assert.equal(boss.needsDiscord, false);
+  // The settings page tells the admin which values arrived (never the values) and the redirect to register.
+  const setup = (await admin.req('GET', '/api/admin/settings')).json.discord;
+  assert.deepEqual(setup, { clientId: true, clientSecret: true, redirectUri: `${base}/api/auth/discord/callback`, publicUrlSet: true });
+  assert.ok(!JSON.stringify((await admin.req('GET', '/api/admin/settings')).json).includes('test-secret'));
   assert.equal((await admin.req('GET', '/api/fs/list?path=')).status, 200);
 
   const a = await member('alice01');

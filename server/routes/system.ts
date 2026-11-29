@@ -17,6 +17,7 @@ import { listBlocks, unblock } from '../blocks.ts';
 import { sendTest } from '../notify.ts';
 import { DEFAULT_PRIVACY, DEFAULT_TERMS } from '../legal.ts';
 import { mailError, mailInfo, sendMail, testMail } from '../mail.ts';
+import { redirectUri } from '../discord.ts';
 
 const startedAt = Date.now();
 
@@ -120,7 +121,13 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.get('/api/admin/settings', async () => ({ settings: getSettings(), defaults: { legalTerms: DEFAULT_TERMS, legalPrivacy: DEFAULT_PRIVACY } }));
+  app.get('/api/admin/settings', async () => ({
+    settings: getSettings(),
+    defaults: { legalTerms: DEFAULT_TERMS, legalPrivacy: DEFAULT_PRIVACY },
+    // What the site got from the container for 디스코드 연결 (whether each value arrived, never the values),
+    // and the exact address to register as the Discord app's redirect.
+    discord: { clientId: !!config.discordClientId, clientSecret: !!config.discordClientSecret, redirectUri: redirectUri(), publicUrlSet: !!process.env.PUBLIC_URL },
+  }));
 
   app.get('/api/admin/mail', async () => mailInfo());
 
