@@ -19,7 +19,8 @@ COPY --from=web /app/web/dist ./web/dist
 COPY docker-entrypoint.sh /usr/local/bin/aurora-entrypoint
 RUN chmod 755 /usr/local/bin/aurora-entrypoint
 EXPOSE 3000
-HEALTHCHECK --interval=30s --timeout=5s CMD node -e "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+# Asks the port the site really listens on (PORT can be changed in compose, e.g. 3100 on the NAS).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 # PUID/PGID (optional): run as that NAS user instead of root.
 ENTRYPOINT ["/usr/local/bin/aurora-entrypoint"]
 CMD ["node", "--disable-warning=ExperimentalWarning", "server/main.ts"]
