@@ -19,7 +19,7 @@ import { api } from '@/lib/api';
 import { queryClient, refreshFiles, useMe, useUser } from '@/lib/query';
 import { useMoveDrop } from '@/lib/dragmove';
 import { filesFromInput, uploads } from '@/lib/upload';
-import { cn, formatBytes, hrefOf, roleLabel } from '@/lib/utils';
+import { cn, formatBytes, hrefOf, roleLabel, versionLabel } from '@/lib/utils';
 import { Logo } from './FileIcon';
 import { UploadPanel } from './UploadPanel';
 import { Button } from './ui/button';
@@ -103,7 +103,7 @@ function ServerStats() {
       <Meter label="CPU" pct={data.cpu} />
       <Meter label="메모리" pct={mem} />
       <div className="text-[11px] text-muted-foreground">사이트를 다시 켠 지 {span(data.uptime)}</div>
-      <div className="tabular border-t border-border pt-2 text-[11px] text-muted-foreground">aurora {data.version}</div>
+      <div className="tabular border-t border-border pt-2 text-[11px] text-muted-foreground" title={data.version}>{versionLabel(data.version)}</div>
     </div>
   );
 }

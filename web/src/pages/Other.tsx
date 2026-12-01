@@ -264,7 +264,7 @@ export function MePage() {
   const saveName = useMutation({
     mutationFn: () => api.post<{ user: User }>('/api/me/profile', { name }),
     onSuccess: (r) => {
-      queryClient.setQueryData<MeResponse>(['me'], (old) => ({ ...old, siteName: old?.siteName ?? 'aurora', user: r.user }));
+      queryClient.setQueryData<MeResponse>(['me'], (old) => ({ ...old, siteName: old?.siteName ?? 'Aurora', user: r.user }));
       toast.success('이름을 바꿨어요.');
     },
     onError: (e) => toast.error(errorMessage(e)),

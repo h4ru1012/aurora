@@ -88,7 +88,7 @@ export function FileIcon({
   );
 }
 
-export function Logo({ className, name = 'aurora' }: { className?: string; name?: string }) {
+export function Logo({ className, name = 'Aurora' }: { className?: string; name?: string }) {
   return (
     <span className={cn('flex items-center gap-2.5', className)}>
       <span className="bg-logo-gradient grid size-9 place-items-center rounded-[11px] text-white shadow-[0_6px_20px_rgba(90,79,207,0.45)]">

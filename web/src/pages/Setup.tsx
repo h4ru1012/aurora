@@ -66,7 +66,7 @@ export function SetupPage() {
   const finish = useMutation({
     mutationFn: () =>
       api.post<{ user: User }>('/api/setup', {
-        siteName: f.siteName.trim() || info?.siteName || 'aurora',
+        siteName: f.siteName.trim() || info?.siteName || 'Aurora',
         username: f.username,
         name: f.name,
         password: f.password,
@@ -124,7 +124,7 @@ export function SetupPage() {
             style={{ background: 'radial-gradient(380px 300px at 0% 0%, rgba(90,79,207,0.38), transparent 70%), radial-gradient(300px 260px at 100% 100%, rgba(91,127,230,0.16), transparent 70%)' }}
           />
           <div className="relative">
-            <Logo name={f.siteName.trim() || info?.siteName || 'aurora'} />
+            <Logo name={f.siteName.trim() || info?.siteName || 'Aurora'} />
             <h1 className="mt-6 text-2xl font-bold tracking-tight">설치 마법사</h1>
             <p className="mt-1.5 text-sm text-muted-foreground">몇 가지만 정하면 바로 쓸 수 있어요.</p>
             <ol className="mt-7 hidden gap-1 md:grid">
@@ -183,7 +183,7 @@ export function SetupPage() {
                 <p className="text-sm text-muted-foreground">로고 옆과 브라우저 탭에 보이는 이름이에요. 나중에 관리 → 설정에서 바꿀 수 있어요.</p>
                 <div className="grid gap-2">
                   <Label htmlFor="setup-site">사이트 이름</Label>
-                  <Input id="setup-site" value={f.siteName} onChange={(e) => set('siteName', e.target.value)} placeholder={info?.siteName ?? 'aurora'} maxLength={40} autoFocus />
+                  <Input id="setup-site" value={f.siteName} onChange={(e) => set('siteName', e.target.value)} placeholder={info?.siteName ?? 'Aurora'} maxLength={40} autoFocus />
                 </div>
               </>
             )}

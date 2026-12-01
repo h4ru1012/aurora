@@ -1,0 +1,15 @@
+# Aurora 예시. 이 파일을 docker-compose.yml 로, example.env 를 .env 로 같은 폴더에 복사해서 써요.
+services:
+  aurora:
+    image: ghcr.io/h4ru1012/aurora:latest
+    # "빌드"하거나 up 할 때마다 최신 이미지를 받아요.
+    pull_policy: always
+    container_name: aurora
+    restart: unless-stopped
+    env_file: .env
+    # 서버 네트워크에 바로 붙여요. 시놀로지에서 브리지(ports:)로 켜면 방문자 IP 가 전부
+    # 172.x.0.1 로 보여서 활동 기록과 로그인 차단이 제대로 안 돼요.
+    network_mode: host
+    volumes:
+      - ./db:/data/db                     # 데이터베이스, 썸네일 (백업은 이 폴더만)
+      - /volume1/내폴더:/data/files       # ← Aurora 로 보여 줄 실제 폴더로 바꾸세요
