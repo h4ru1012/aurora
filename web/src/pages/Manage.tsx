@@ -39,7 +39,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api } from '@/lib/api';
 import { queryClient, useMe, usePageTitle, useUser } from '@/lib/query';
 import { MembersPanel } from '@/pages/Admin';
-import { cn, formatBytes, formatDate, relativeTime } from '@/lib/utils';
+import { cn, formatBytes, formatDate, relativeTime, versionLabel } from '@/lib/utils';
 import { ActivityLog } from '@/components/ActivityLog';
 import { countryName, describeUA, isLanIp } from '@/lib/ua';
 
@@ -277,7 +277,9 @@ function Overview() {
           }
         >
           <div className="divide-y divide-border">
-            <Row label="버전">aurora {s.version}</Row>
+            <Row label="버전">
+              {versionLabel(s.version)} <span className="text-muted-foreground">({s.version})</span>
+            </Row>
             <Row label="켜진 지">
               {duration(s.uptime)} <span className="text-muted-foreground">({formatDate(s.startedAt, true)})</span>
             </Row>

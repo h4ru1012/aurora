@@ -116,7 +116,7 @@ export async function setupRoutes(app: FastifyInstance): Promise<void> {
     }
     setTopAdmin(id); // whoever sets the site up is its 최고관리자
     setupDone = true;
-    req.log.info(`[aurora] 초기 설정 완료, 관리자: ${username}`);
+    req.log.info(`[Aurora] 초기 설정 완료, 관리자: ${username}`);
     createSession(reply, id, true);
     audit(req, 'setup', { userId: id, detail: `관리자 @${username}` });
     return { user: publicUser(users.byId(id)!) };

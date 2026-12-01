@@ -1,5 +1,5 @@
 // Discord webhook alerts for activity-log events (chosen by group in 관리 → 설정).
-import { config } from './config.ts';
+import { config, versionLabel } from './config.ts';
 import { getSettings, WEBHOOK_RE } from './settings.ts';
 
 export const NOTIFY_GROUPS: Record<string, string[]> = {
@@ -201,7 +201,7 @@ export async function serverAlert(
     const s = getSettings();
     if (!s.discordWebhook || !s.discordEvents.includes('server')) return;
     const action = kind === 'stop' ? 'server-stop' : info.lastAlive ? 'server-crash' : 'server-start';
-    const fields = [{ name: '버전', value: info.version, inline: true }];
+    const fields = [{ name: '버전', value: `${versionLabel(info.version)} (${info.version})`, inline: true }];
     let description: string | undefined;
     if (kind === 'stop') {
       fields.push({ name: '켜져 있던 시간', value: ago(info.uptimeMs ?? 0), inline: true });

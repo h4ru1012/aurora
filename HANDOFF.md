@@ -8,6 +8,13 @@
 
 **운영 상태**: 운영(ftp.h4ru.xyz)은 **0.3.3**. 사용자가 NAS 빌드까지 했고, 관리 → 설정 → 디스코드에서 세 값 모두 '받음', 메일 테스트도 됨, 디스코드 앱 Redirects(`https://ftp.h4ru.xyz/api/auth/discord/callback`) 등록, 약관을 기본 문구로 초기화하고 '다시 동의 받기' 적용까지 사용자가 함.
 
+**1.0.0 = Aurora V1 (2026-12-01, 로컬 커밋, push 안 함)**: 사용자가 "다른 사람한테 써 보라고 주고 싶다"며 요청.
+- 화면 표기 `aurora` → `Aurora`(로고 기본값, 탭 제목, 설치 마법사 기본 이름, 로그 `[Aurora]`). 내부 이름(쿠키 `aurora_session`, `aurora.db`, `.aurora` 폴더, localStorage `aurora:*`, npm 이름, 이미지 이름)은 **소문자 그대로** — 바꾸면 기존 로그인·데이터가 끊김.
+- 버전 표기: `versionLabel()`(server/config.ts, web/src/lib/utils.ts 같은 규칙) "1.0.0"→"Aurora V1", "1.2.0"→"V1.2", "1.2.3"→"V1.2.3". 사이드바 = `Aurora V1`(마우스 올리면 1.0.0), 관리 → 개요 = `Aurora V1 (1.0.0)`, 디스코드 켜짐/꺼짐 알림 '버전' 칸도 같은 모양. 3101 시험 사이트에서 화면 확인함.
+- 릴리즈 준비: 루트 `README.md`(소개·최소/권장 사양·설치·설정 값·업데이트·백업), `deploy/docker-compose.example.yml`, `deploy/example.env`, `docs/RELEASE-1.0.md`(GitHub Release 글). CI 에 **linux/arm64** 추가(QEMU) — 이 PC Docker Desktop 이 꺼져 있어 arm64 빌드는 아직 못 봄, 첫 push 때 Actions 로 확인. arm64 빌드가 실패하면 amd64 이미지도 안 올라가니 그때는 platforms 에서 빼고 다시.
+- 사양 근거: 3101 시험 사이트에서 쉬는 메모리 약 90MB, 24MP 사진 12장 썸네일 동시에 만들 때 최고 94MB(Windows). 영상 썸네일(ffmpeg) 메모리·이미지 크기는 안 잼(이미지 약 1GB 는 추정).
+- **다른 사람이 받으려면 사용자가 정할 것**: 저장소·이미지가 **비공개**라 지금은 남이 `docker pull` 못 함. ① GHCR 패키지(aurora)만 공개로(GitHub → Packages → aurora → Package settings → Change visibility) — 코드는 비공개 유지, ② 상대를 저장소 협업자로 + 상대가 `docker login ghcr.io`. 라이선스 파일도 없음(공개하면 정할 것). 그다음 `git tag v1.0.0 && git push origin v1.0.0` → Actions 가 `:1.0.0` 이미지 → `gh release create v1.0.0 -F docs/RELEASE-1.0.md --repo h4ru1012/aurora`. **전부 push 라 사용자 허락 먼저.**
+
 **0.3.4 올림 (2026-12-01)**: 사용자 허락 받고 push, 이미지 빌드 성공(adb743a). 사용자가 Container Manager → aurora → 빌드 후 '경고'가 사라지는지 보기로 함 — 결과 아직 모름.
 
 **(옛 메모) 로컬에만 있던 것**:
@@ -25,12 +32,12 @@
 **그 밖에 남은 큰 일**: `PROGRESS.md` 아래쪽 "남은 것"·"정할 것"(vidhost 영상 기능 합치기, CDN 별도 도메인 등) — 사용자가 말할 때.
 
 ## 1. 프로젝트 한 줄
-웹 NAS + CDN. 이름은 **aurora (전부 소문자)**. 예전 이름 alpha.
+웹 NAS + CDN. 화면 표기는 **Aurora**(1.0.0 부터), 내부 이름(폴더·저장소·쿠키·DB)은 소문자 aurora. 예전 이름 alpha.
 - 코드: `E:\claude\aurora` (git 저장소, 브랜치 main)
 - GitHub: `h4ru1012/aurora` (비공개). main 에 push 하면 GitHub Actions 가 타입 검사·테스트·Docker 이미지(`ghcr.io/h4ru1012/aurora:latest`)를 만들어요.
 - 운영: https://ftp.h4ru.xyz (Cloudflare 는 DNS 전용(회색 구름), 집 IP → 라즈베리파이 nginx 192.168.219.199 → NAS 192.168.219.200:3100)
 - 스택: Node 24+(TypeScript 그대로 실행), Fastify 5, node:sqlite, sharp, ffmpeg, nodemailer / React 19, Vite, Tailwind 4, radix-ui, Lucide, react-query, react-router 7. **패키지는 항상 최신**으로.
-- 버전: `package.json` 의 `version` (지금 **0.3.4**). `appVersion` in `server/config.ts` 가 읽어서 디스코드 '사이트 켜짐/꺼짐' 알림, 사이드바 서버 상태 아래(aurora 0.3.4 처럼), 관리 페이지에 보여 줘요.
+- 버전: `package.json` 의 `version` (지금 **1.0.0**). `appVersion` in `server/config.ts` 가 읽고, `versionLabel()` 로 `Aurora V1` 처럼 바꿔서 디스코드 '사이트 켜짐/꺼짐' 알림, 사이드바 서버 상태 아래, 관리 페이지에 보여 줘요.
 
 ## 2-1. 디스코드 연결 (0.2.0, 2026-11-28)
 사용자 요청: "모든 사용자가 디스코드 계정을 연동하게 하고 싶어 그래야 무슨 일 있을때 연락하니까". 고른 것: 디스코드로 로그인해서 연결(OAuth2), 지금 회원 포함 꼭 해야 함. 처음엔 관리자 전부 제외였다가 0.2.1 에서 **최고관리자만 제외**(다른 관리자도 연결)로 바꿈(사용자: "최고관리자만 빼고 다 연결하게 해줘").

@@ -7,6 +7,11 @@ export const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url))
 /** The version in package.json (shown in the sidebar, the 관리 page and the start/stop alerts). */
 export const appVersion = (JSON.parse(fs.readFileSync(path.join(appRoot, 'package.json'), 'utf8')) as { version: string }).version;
 
+/** What people see: "1.0.0" → "Aurora V1", "1.2.0" → "Aurora V1.2", "1.2.3" → "Aurora V1.2.3". */
+export function versionLabel(version: string): string {
+  return `Aurora V${version.replace(/(\.0)+$/, '')}`;
+}
+
 const env = process.env;
 
 function int(value: string | undefined, fallback: number): number {
@@ -43,7 +48,7 @@ export const config = {
   publicUrl,
   secureCookies: publicUrl.startsWith('https://'),
   // The next four are only first-run defaults: 관리 → 설정 keeps the real values in the database (see settings.ts).
-  siteName: 'aurora',
+  siteName: 'Aurora',
   /** App data: database, thumbnails. */
   dataDir: path.resolve(env.DATA_DIR || path.join(appRoot, 'data')),
   /** The NAS folders the app shows (each top-level folder is a "shared folder"). */

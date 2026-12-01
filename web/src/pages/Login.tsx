@@ -72,7 +72,7 @@ function LoginForm({ onSwitch }: { onSwitch: () => void }) {
       else if (err instanceof ApiError && err.data.discordUnlinked && typeof err.data.discordPass === 'string') setDiscordPass(err.data.discordPass);
     },
     onSuccess: ({ user }) => {
-      queryClient.setQueryData<MeResponse>(['me'], (old) => ({ ...old, siteName: old?.siteName ?? 'aurora', user }));
+      queryClient.setQueryData<MeResponse>(['me'], (old) => ({ ...old, siteName: old?.siteName ?? 'Aurora', user }));
       const next = params.get('next');
       navigate(next && next.startsWith('/') && !next.startsWith('//') ? next : '/files', { replace: true });
     },
@@ -147,7 +147,7 @@ function SignupForm({ onDone, inviteOnly, emailRequired, legalRequired = true }:
       if (r.emailSent) setCodeFor(r.email ?? f.email);
       else if (r.discordPass) setDiscordPass(r.discordPass);
       else if (r.user) {
-        queryClient.setQueryData<MeResponse>(['me'], (old) => ({ ...old, siteName: old?.siteName ?? 'aurora', user: r.user }));
+        queryClient.setQueryData<MeResponse>(['me'], (old) => ({ ...old, siteName: old?.siteName ?? 'Aurora', user: r.user }));
         navigate('/files', { replace: true });
       } else setPending(true);
     },

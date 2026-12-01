@@ -5,6 +5,11 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+/** "1.0.0" → "Aurora V1", "1.2.0" → "Aurora V1.2", "1.2.3" → "Aurora V1.2.3" (same rule as the server). */
+export function versionLabel(version: string): string {
+  return `Aurora V${version.replace(/(\.0)+$/, '')}`;
+}
+
 export function formatBytes(n: number | null | undefined, digits = 1): string {
   if (n === null || n === undefined || !Number.isFinite(n)) return '—';
   if (n < 1024) return `${n} B`;
