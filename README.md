@@ -29,6 +29,13 @@ Aurora는 Docker 컨테이너로 돌아요. 아래 숫자에서 메모리는 Win
 
 ## 설치
 
+이미지는 두 곳에 똑같이 있어요. 아무 쪽이나 써요.
+
+- Docker Hub: `<Docker Hub 이름>/aurora` (시놀로지 Container Manager → 레지스트리에서 `aurora` 로 검색)
+- GitHub: `ghcr.io/h4ru1012/aurora`
+
+태그는 `latest`(항상 최신), `1`(V1 중 최신), `1.0.0`(그 버전 고정)이 있어요.
+
 ### 1. 폴더와 설정 파일 만들기
 
 컨테이너 설정을 둘 폴더를 하나 만들어요(예: 시놀로지는 `/volume1/docker/aurora`).
