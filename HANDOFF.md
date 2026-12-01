@@ -15,7 +15,7 @@
 - 사양 근거: 3101 시험 사이트에서 쉬는 메모리 약 90MB, 24MP 사진 12장 썸네일 동시에 만들 때 최고 94MB(Windows). 영상 썸네일(ffmpeg) 메모리·이미지 크기는 안 잼(이미지 약 1GB 는 추정).
 - **배포 방식 결정 (2026-12-01)**: 사용자가 **GHCR + Docker Hub 둘 다**, 이미지는 공개로 하기로 함(저장소 코드는 비공개 유지). 사용자에게 알린 것: 이미지 안에 서버 코드가 그대로 들어 있어 받은 사람은 코드를 볼 수 있음(비밀값·DB 는 안 들어감, .dockerignore 확인).
   - CI: `vars.DOCKERHUB_USERNAME`(저장소 **변수**) + `secrets.DOCKERHUB_TOKEN`(Read & Write 토큰)이 있으면 `docker.io/<이름>/aurora` 에도 올림. 없으면 GHCR 만(빌드 안 깨짐). 태그에 `{{major}}`(= `:1`) 추가.
-  - 사용자 할 일: Docker Hub 토큰 만들기 → GitHub 저장소 Settings → Secrets and variables → Actions 에 변수·시크릿 넣기, GHCR 패키지 Public 으로. **Docker Hub 이름을 받으면** README·RELEASE-1.0·compose 예시의 `<Docker Hub 이름>` 자리를 채우기.
+  - 사용자 할 일: Docker Hub 토큰 만들기 → GitHub 저장소 Settings → Secrets and variables → Actions 에 변수·시크릿 넣기, GHCR 패키지 Public 으로. Docker Hub 이름은 사용자 말로 `h4ru1012`(아마도) — README·RELEASE-1.0·compose 예시에 채움. 다르면 고치기.
 - (옛 메모) 다른 사람이 받으려면 사용자가 정할 것: 저장소·이미지가 **비공개**라 지금은 남이 `docker pull` 못 함. ① GHCR 패키지(aurora)만 공개로(GitHub → Packages → aurora → Package settings → Change visibility) — 코드는 비공개 유지, ② 상대를 저장소 협업자로 + 상대가 `docker login ghcr.io`. 라이선스 파일도 없음(공개하면 정할 것). 그다음 `git tag v1.0.0 && git push origin v1.0.0` → Actions 가 `:1.0.0` 이미지 → `gh release create v1.0.0 -F docs/RELEASE-1.0.md --repo h4ru1012/aurora`. **전부 push 라 사용자 허락 먼저.**
 
 **0.3.4 올림 (2026-12-01)**: 사용자 허락 받고 push, 이미지 빌드 성공(adb743a). 사용자가 Container Manager → aurora → 빌드 후 '경고'가 사라지는지 보기로 함 — 결과 아직 모름.

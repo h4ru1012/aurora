@@ -8,7 +8,7 @@ Aurora 첫 정식판이에요. 집 NAS·서버의 폴더를 웹에서 쓰는 웹
 설치법과 필요한 사양은 [README](../README.md) 에 있어요.
 
 **이미지** (x86-64 / ARM64, 태그 `1.0.0`·`1`·`latest`):
-- Docker Hub: `<Docker Hub 이름>/aurora:1.0.0`
+- Docker Hub: `h4ru1012/aurora:1.0.0`
 - GitHub: `ghcr.io/h4ru1012/aurora:1.0.0`
 
 ### 들어 있는 것
