@@ -8,7 +8,11 @@
 
 **운영 상태**: 운영(ftp.h4ru.xyz)은 **0.3.3**. 사용자가 NAS 빌드까지 했고, 관리 → 설정 → 디스코드에서 세 값 모두 '받음', 메일 테스트도 됨, 디스코드 앱 Redirects(`https://ftp.h4ru.xyz/api/auth/discord/callback`) 등록, 약관을 기본 문구로 초기화하고 '다시 동의 받기' 적용까지 사용자가 함.
 
-**1.0.0 = Aurora V1 (2026-12-01, 로컬 커밋, push 안 함)**: 사용자가 "다른 사람한테 써 보라고 주고 싶다"며 요청.
+**1.0.0 올림·릴리즈 끝 (2026-12-01 밤)**: 사용자 허락("일단 올려줘")으로 main(fe04635) + 태그 `v1.0.0` push. Actions 두 개 모두 성공(main 10분, 태그 7분 — arm64 때문에 길어짐). **GHCR·Docker Hub(`h4ru1012/aurora`) 둘 다 `latest`·`1`·`1.0.0` 에 amd64+arm64 있음을 로그인 없이 확인.** GHCR 패키지 공개는 사용자가 함(로그인 없이 받아짐 확인). GitHub Release v1.0.0 만듦. 저장소는 비공개라 README·릴리즈 페이지는 남이 못 봄 → 테스터에겐 README 를 따로 주거나 Docker Hub Overview 에 붙이기(사용자에게 안내).
+- 사용자 NAS: 아직 0.3.4 상태일 수 있음. Docker Hub 로 바꾸려면 compose `image:` 를 `h4ru1012/aurora:latest` 로(안내함). 바꿨는지·빌드했는지 모름.
+- 아직 확인 못 한 것: 실제 ARM 기기에서 실행, 진짜 디스코드 연결 시험, 0.3.4 '경고' 사라졌는지.
+
+**1.0.0 = Aurora V1 (2026-12-01)**: 사용자가 "다른 사람한테 써 보라고 주고 싶다"며 요청.
 - 화면 표기 `aurora` → `Aurora`(로고 기본값, 탭 제목, 설치 마법사 기본 이름, 로그 `[Aurora]`). 내부 이름(쿠키 `aurora_session`, `aurora.db`, `.aurora` 폴더, localStorage `aurora:*`, npm 이름, 이미지 이름)은 **소문자 그대로** — 바꾸면 기존 로그인·데이터가 끊김.
 - 버전 표기: `versionLabel()`(server/config.ts, web/src/lib/utils.ts 같은 규칙) "1.0.0"→"Aurora V1", "1.2.0"→"V1.2", "1.2.3"→"V1.2.3". 사이드바 = `Aurora V1`(마우스 올리면 1.0.0), 관리 → 개요 = `Aurora V1 (1.0.0)`, 디스코드 켜짐/꺼짐 알림 '버전' 칸도 같은 모양. 3101 시험 사이트에서 화면 확인함.
 - 릴리즈 준비: 루트 `README.md`(소개·최소/권장 사양·설치·설정 값·업데이트·백업), `deploy/docker-compose.example.yml`, `deploy/example.env`, `docs/RELEASE-1.0.md`(GitHub Release 글). CI 에 **linux/arm64** 추가(QEMU) — 이 PC Docker Desktop 이 꺼져 있어 arm64 빌드는 아직 못 봄, 첫 push 때 Actions 로 확인. arm64 빌드가 실패하면 amd64 이미지도 안 올라가니 그때는 platforms 에서 빼고 다시.
