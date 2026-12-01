@@ -1,19 +1,26 @@
 # aurora 인계 문서 (다른 계정/세션에서 이어서 하기)
 
-> 마지막 정리: **2026-11-28**. 이 파일 → `PROGRESS.md`(기능 목록, 아래쪽이 최신) 순서로 읽으세요.
+> 마지막 정리: **2026-12-01** (계정 한도 때문에 다른 계정으로 넘김). 이 파일 → `PROGRESS.md`(기능 목록, 아래쪽이 최신) 순서로 읽으세요.
 > 사용자는 "하루"(GitHub h4ru1012). **한국어, 쉬운 말, "~해요" 말투, 이모지 없음.**
 > 사용자는 Remote Control(폰)로 볼 때가 많아요. 마지막 답장만 읽어도 알 수 있게 써요(무엇을 했고, 무엇을 확인 못 했고, 사용자가 뭘 해야 하는지).
 
-## 0. 지금 바로 이어서 할 것 (2026-11-28 기준)
+## 0. 지금 바로 이어서 할 것 (2026-12-01 기준)
 
-0. **0.3.3 까지 main 에 올렸고 이미지 빌드 성공, 사용자가 NAS 빌드까지 함 (2026-11-29). 설정 화면에서 디스코드 값 셋 다 '받음', 메일 테스트도 됨(사용자 확인).** Redirects 등록·약관 초기화+다시 동의 받기도 사용자가 함. 남은 것: 진짜 디스코드로 다른 계정 연결 시험.
-   - **0.3.4 (로컬만, 안 올림)**: Container Manager 에 '경고'(주황)가 뜨던 원인 = Dockerfile HEALTHCHECK 가 3000 번 고정인데 운영은 PORT 3100(3000 은 vidhost). `process.env.PORT` 를 쓰게 고침, start-period 20s. 옛 명령은 3100 서버에 exit 1, 새 명령은 exit 0 확인(이 PC Docker Desktop 이 꺼져 있어 이미지로는 못 봄). NAS compose 는 `environment:` 에 `DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID}`, `DISCORD_CLIENT_SECRET: ${...}`, `SMTP_PASS: ${SMTP_PASS}` 로 바꾸고 값은 `.env`(같은 폴더, 비밀번호는 작은따옴표)로 옮김. NAS compose 에는 `env_file` 이 없어서 `.env` 는 `${}` 채우기에만 쓰임(그래서 처음에 안 됐음). 사용자가 채팅에 메일 비밀번호를 한 번 붙여 넣었음 → 바꾸라고 권함. 사용자: NAS `.env` 에 디스코드 값을 넣었는데 안 돼서 compose `environment:` 로 옮김(결과 모름). 0.3.3 의 설정 화면 패널로 어느 값이 들어왔는지 보게 할 것. 0.3.0 '가입할 때 디스코드 연결'(아래 2-1 끝) 포함. 0.2.2 까지는 main 에 올렸고 이미지 빌드 성공(2026-11-28). NAS 빌드·디스코드 앱 설정은 사용자 몫(6번). 올리고 빌드한 뒤 사용자가 관리 → 설정 → 약관에서 직접 고친 문구가 없는지 보고, '회원에게 다시 동의 받기'를 켜고 저장해야 회원에게 새 문구 동의를 받음. 사용자가 "올려"라고 하면 push. 올린 뒤 사용자가 할 일: 디스코드 개발자 페이지에서 앱 만들기 + NAS `.env` 에 `DISCORD_CLIENT_ID`/`DISCORD_CLIENT_SECRET` 넣고 빌드(6번 참고). 이 둘이 없으면 기능이 꺼져 있어서 아무도 막히지 않아요.
-1. **0.1.10 까지 main 에 올렸고 이미지 빌드 성공 (2026-11-27, 3분 8초).** 사용자가 NAS 에서 빌드를 눌렀는지는 모름(디스코드 '사이트 켜짐' 버전이나 사이드바 'aurora 0.1.10' 으로 확인). 새로 안 올린 커밋이 있는지는 `git log --oneline origin/main..main` 으로 확인. `git log --oneline origin/main..main` 으로 확인.
-   - 사용자에게 **"main 에 올려서 이미지 빌드할까요?"** 라고 물어본 상태예요. 답("올려")을 받기 전에는 push 하지 않기.
-   - 올리면: `git push origin main` → `gh run list --limit 1 --repo h4ru1012/aurora` 로 run id 확인 → `gh run watch <id> --exit-status --repo h4ru1012/aurora` (약 2분) → 성공하면 사용자에게 "NAS Container Manager → 프로젝트 → aurora → 빌드" 안내.
-   - 운영(ftp.h4ru.xyz)은 0.1.4 이미지까지 빌드돼 있어요. NAS 에서 빌드를 눌렀는지는 디스코드 '사이트 켜짐' 알림의 버전으로 알 수 있어요(사용자가 스크린샷을 보내 줌).
-2. 운영에서 **실제 디스코드 알림은 아직 확인 못 했어요.** 사용자가 스크린샷을 보내면 아래 2번 규칙대로 나오는지 봐요.
-3. 그 밖에 남은 큰 일: `PROGRESS.md` 아래쪽 "남은 것"·"정할 것" (vidhost 영상 기능 합치기, CDN 별도 도메인 등) — 사용자가 말할 때.
+**운영 상태**: 운영(ftp.h4ru.xyz)은 **0.3.3**. 사용자가 NAS 빌드까지 했고, 관리 → 설정 → 디스코드에서 세 값 모두 '받음', 메일 테스트도 됨, 디스코드 앱 Redirects(`https://ftp.h4ru.xyz/api/auth/discord/callback`) 등록, 약관을 기본 문구로 초기화하고 '다시 동의 받기' 적용까지 사용자가 함.
+
+**로컬에만 있는 것 (main 보다 앞섬, push 안 함)**: `git log --oneline origin/main..main` 으로 확인.
+- **0.3.4**: Container Manager 에 aurora 가 주황 '경고'로 뜨던 것 고침. Dockerfile HEALTHCHECK 가 3000 번 고정이었는데 운영은 PORT 3100(3000 은 vidhost) → `process.env.PORT` 사용 + `--start-period=20s`. 3100 서버에 옛 명령 exit 1, 새 명령 exit 0 확인. 이미지로는 아직 못 봄(이 PC Docker Desktop 꺼져 있었음).
+- 인계 문서 커밋 몇 개(문서만).
+- **사용자에게 "0.3.4 올리고 이미지 빌드할까요?" 라고 물어본 상태.** "올려/빌드해" 답을 받기 전엔 push 하지 않기.
+  - 올리면: `git push origin main` → `gh run list --limit 1 --repo h4ru1012/aurora` 로 run id → `gh run watch <id> --exit-status --repo h4ru1012/aurora`(약 2분, 길면 백그라운드) → 성공하면 "Container Manager → 프로젝트 → aurora → 빌드, 1분쯤 뒤 '경고'가 사라지는지 봐 주세요" 안내.
+
+**아직 확인 못 한 것**
+1. **진짜 디스코드로 연결 시험**: 지금까지는 가짜 디스코드 서버로만 시험. 사용자에게 다른 계정(기존 회원)으로 로그인 → 약관 동의 → 디스코드 연결 → 내 정보 '연결됨', 새 가입(양식 → 메일 코드 → 디스코드 → 승인 대기 목록에 두 배지)을 해 보라고 안내해 둠. 안 되면 화면을 보내 달라고 함.
+2. 0.3.4 의 상태 검사가 NAS 에서 '정상'이 되는지(올린 뒤).
+
+**NAS 설정 (사용자가 한 것, 참고)**: NAS compose 에는 `env_file` 이 **없음**. 그래서 `.env` 는 compose 안의 `${이름}` 채우기에만 쓰여요. 지금 compose `environment:` 에 `SMTP_PASS: ${SMTP_PASS}`, `DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID}`, `DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET}`, 값은 같은 폴더 `.env`(비밀번호는 작은따옴표). 나머지(PORT 3100, PUBLIC_URL, TRUST_PROXY, UPLOAD_PARALLEL "16", SMTP_HOST/PORT/USER, MAIL_FROM, SMTP_TLS_NAME)는 compose 에 직접. 사용자가 한 번 채팅에 메일 비밀번호를 붙여 넣은 적이 있어 바꾸라고 권함 — **비밀값은 절대 채팅에 다시 쓰지 않기.**
+
+**그 밖에 남은 큰 일**: `PROGRESS.md` 아래쪽 "남은 것"·"정할 것"(vidhost 영상 기능 합치기, CDN 별도 도메인 등) — 사용자가 말할 때.
 
 ## 1. 프로젝트 한 줄
 웹 NAS + CDN. 이름은 **aurora (전부 소문자)**. 예전 이름 alpha.
@@ -21,7 +28,7 @@
 - GitHub: `h4ru1012/aurora` (비공개). main 에 push 하면 GitHub Actions 가 타입 검사·테스트·Docker 이미지(`ghcr.io/h4ru1012/aurora:latest`)를 만들어요.
 - 운영: https://ftp.h4ru.xyz (Cloudflare 는 DNS 전용(회색 구름), 집 IP → 라즈베리파이 nginx 192.168.219.199 → NAS 192.168.219.200:3100)
 - 스택: Node 24+(TypeScript 그대로 실행), Fastify 5, node:sqlite, sharp, ffmpeg, nodemailer / React 19, Vite, Tailwind 4, radix-ui, Lucide, react-query, react-router 7. **패키지는 항상 최신**으로.
-- 버전: `package.json` 의 `version` (지금 **0.3.4**). `appVersion` in `server/config.ts` 가 읽어서 디스코드 '사이트 켜짐/꺼짐' 알림, 사이드바 서버 상태 아래(aurora 0.1.8), 관리 페이지에 보여 줘요.
+- 버전: `package.json` 의 `version` (지금 **0.3.4**). `appVersion` in `server/config.ts` 가 읽어서 디스코드 '사이트 켜짐/꺼짐' 알림, 사이드바 서버 상태 아래(aurora 0.3.4 처럼), 관리 페이지에 보여 줘요.
 
 ## 2-1. 디스코드 연결 (0.2.0, 2026-11-28)
 사용자 요청: "모든 사용자가 디스코드 계정을 연동하게 하고 싶어 그래야 무슨 일 있을때 연락하니까". 고른 것: 디스코드로 로그인해서 연결(OAuth2), 지금 회원 포함 꼭 해야 함. 처음엔 관리자 전부 제외였다가 0.2.1 에서 **최고관리자만 제외**(다른 관리자도 연결)로 바꿈(사용자: "최고관리자만 빼고 다 연결하게 해줘").
