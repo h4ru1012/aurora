@@ -8,10 +8,12 @@
 
 **운영 상태**: 운영(ftp.h4ru.xyz)은 **0.3.3**. 사용자가 NAS 빌드까지 했고, 관리 → 설정 → 디스코드에서 세 값 모두 '받음', 메일 테스트도 됨, 디스코드 앱 Redirects(`https://ftp.h4ru.xyz/api/auth/discord/callback`) 등록, 약관을 기본 문구로 초기화하고 '다시 동의 받기' 적용까지 사용자가 함.
 
-**로컬에만 있는 것 (main 보다 앞섬, push 안 함)**: `git log --oneline origin/main..main` 으로 확인.
+**0.3.4 올림 (2026-12-01)**: 사용자 허락 받고 push, 이미지 빌드 성공(adb743a). 사용자가 Container Manager → aurora → 빌드 후 '경고'가 사라지는지 보기로 함 — 결과 아직 모름.
+
+**(옛 메모) 로컬에만 있던 것**:
 - **0.3.4**: Container Manager 에 aurora 가 주황 '경고'로 뜨던 것 고침. Dockerfile HEALTHCHECK 가 3000 번 고정이었는데 운영은 PORT 3100(3000 은 vidhost) → `process.env.PORT` 사용 + `--start-period=20s`. 3100 서버에 옛 명령 exit 1, 새 명령 exit 0 확인. 이미지로는 아직 못 봄(이 PC Docker Desktop 꺼져 있었음).
 - 인계 문서 커밋 몇 개(문서만).
-- **사용자에게 "0.3.4 올리고 이미지 빌드할까요?" 라고 물어본 상태.** "올려/빌드해" 답을 받기 전엔 push 하지 않기.
+- (끝남) 0.3.4 올리기.
   - 올리면: `git push origin main` → `gh run list --limit 1 --repo h4ru1012/aurora` 로 run id → `gh run watch <id> --exit-status --repo h4ru1012/aurora`(약 2분, 길면 백그라운드) → 성공하면 "Container Manager → 프로젝트 → aurora → 빌드, 1분쯤 뒤 '경고'가 사라지는지 봐 주세요" 안내.
 
 **아직 확인 못 한 것**
