@@ -1,6 +1,7 @@
 # Aurora 예시. 이 파일을 docker-compose.yml 로, example.env 를 .env 로 같은 폴더에 복사해서 써요.
 services:
   aurora:
+    # Docker Hub 의 <Docker Hub 이름>/aurora:latest 를 써도 똑같아요.
     image: ghcr.io/h4ru1012/aurora:latest
     # "빌드"하거나 up 할 때마다 최신 이미지를 받아요.
     pull_policy: always

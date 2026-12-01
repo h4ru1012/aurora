@@ -7,7 +7,9 @@ GitHub Release 에 붙여 쓸 글이에요.
 Aurora 첫 정식판이에요. 집 NAS·서버의 폴더를 웹에서 쓰는 웹 NAS + CDN 이에요.
 설치법과 필요한 사양은 [README](../README.md) 에 있어요.
 
-**이미지**: `ghcr.io/h4ru1012/aurora:1.0.0` (또는 `:latest`), x86-64 / ARM64
+**이미지** (x86-64 / ARM64, 태그 `1.0.0`·`1`·`latest`):
+- Docker Hub: `<Docker Hub 이름>/aurora:1.0.0`
+- GitHub: `ghcr.io/h4ru1012/aurora:1.0.0`
 
 ### 들어 있는 것
 - 파일 올리기(이어 올리기·폴더째)·내려받기·zip·미리보기·썸네일·검색·휴지통
@@ -20,6 +22,7 @@ Aurora 첫 정식판이에요. 집 NAS·서버의 폴더를 웹에서 쓰는 웹
 ### 0.3.x 에서 바뀐 것
 - 이름 표기를 `Aurora` 로, 버전 표기를 `Aurora V1` 로
 - ARM64 이미지도 만듦 (라즈베리파이 4/5, ARM NAS)
+- Docker Hub 에도 올림
 - 설치 안내서(README), 예시 `docker-compose` 와 `.env`
 - 패키지 최신으로
 
