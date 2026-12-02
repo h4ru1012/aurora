@@ -53,10 +53,8 @@ export async function cdnHostOnly(req: FastifyRequest, reply: FastifyReply): Pro
   } catch {
     return sendStatus(reply, 404);
   }
-  const dl = new URLSearchParams(rawQuery).get('dl') === '1';
-  // Site-style links (/cdn/…, or the older /c/…) pasted onto the CDN address work too.
-  for (const prefix of ['cdn/', 'c/']) if (rel.startsWith(prefix) && !cdnFile(rel)) rel = rel.slice(prefix.length);
-  return serveCdn(req, reply, rel, dl);
+  // Only <cdnDomain>/<path>: site-style /cdn/… or /c/… paths are not taken here (unless a real folder has that name).
+  return serveCdn(req, reply, rel, new URLSearchParams(rawQuery).get('dl') === '1');
 }
 
 /** The absolute path of a file inside the CDN folder, or null (missing, a folder, outside, CDN off). */
