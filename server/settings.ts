@@ -9,6 +9,35 @@ import { localDate } from './util.ts';
 
 db.exec(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
 
+/**
+ * "cdn.example.com" / "https://cdn.example.com/" → "https://cdn.example.com"; '' stays ''.
+ * Throws a Korean message for anything that isn't a bare http(s) address or that is the site's own host.
+ */
+export function cleanCdnDomain(value: string): string {
+  const s = value.trim();
+  if (!s) return '';
+  let u: URL;
+  try {
+    u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `https://${s}`);
+  } catch {
+    throw new Error('CDN 주소가 올바르지 않아요. 예: https://cdn.example.com');
+  }
+  if (!/^https?:$/.test(u.protocol) || u.pathname !== '/' || u.search || u.hash || u.username || u.password) {
+    throw new Error('CDN 주소는 https://cdn.example.com 처럼 주소만 넣어 주세요(뒤에 경로 없이).');
+  }
+  if (u.hostname === new URL(config.publicUrl).hostname) throw new Error('CDN 주소는 사이트 주소와 다른 도메인이어야 해요.');
+  return u.origin;
+}
+
+/** Old installs set CDN_URL in the container; it becomes the starting value of the setting. */
+function initialCdnDomain(): string {
+  try {
+    return process.env.CDN_URL ? cleanCdnDomain(process.env.CDN_URL) : '';
+  } catch {
+    return '';
+  }
+}
+
 const defaults = {
   siteName: config.siteName,
   signupOpen: true,
@@ -19,6 +48,8 @@ const defaults = {
   trashDays: config.trashDays,
   cdnEnabled: config.cdnFolder !== '',
   cdnFolder: config.cdnFolder || 'CDN',
+  /** Separate CDN address like https://cdn.example.com ('' = links use <PUBLIC_URL>/c/). */
+  cdnDomain: initialCdnDomain(),
   maxUploadGB: Math.round(config.maxUploadSize / 1024 ** 3),
   /** Default expiry (days) preselected for new share links; 0 = no expiry. */
   shareDefaultDays: 7,
@@ -69,6 +100,8 @@ function apply(s: Settings): void {
   config.siteName = s.siteName;
   config.trashDays = s.trashDays;
   config.cdnFolder = s.cdnEnabled ? s.cdnFolder : '';
+  config.cdnDomain = s.cdnDomain;
+  config.cdnHost = s.cdnDomain ? new URL(s.cdnDomain).hostname : '';
   // A newly picked CDN folder that isn't there yet is made, so its links work right away.
   if (config.cdnFolder) {
     try {
@@ -221,6 +254,10 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
         next.shareDefaultDays = n;
         break;
       }
+      case 'cdnDomain':
+        if (typeof v !== 'string') throw new Error('설정 값이 올바르지 않아요.');
+        next.cdnDomain = cleanCdnDomain(v.slice(0, 200));
+        break;
       case 'cdnFolder': {
         const s = str(v, 100);
         if (!s || /[/\\]|^\.|\.\./.test(s)) throw new Error('CDN 폴더는 최상위 폴더 이름 하나여야 해요.');

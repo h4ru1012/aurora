@@ -18,6 +18,7 @@ import { sendTest } from '../notify.ts';
 import { DEFAULT_PRIVACY, DEFAULT_TERMS } from '../legal.ts';
 import { mailError, mailInfo, sendMail, testMail } from '../mail.ts';
 import { redirectUri } from '../discord.ts';
+import { cdnBase } from './cdn.ts';
 
 const startedAt = Date.now();
 
@@ -93,7 +94,7 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
       memory: mem.rss,
       tools: toolVersions(),
       publicUrl: config.publicUrl,
-      cdnUrl: `${config.cdnUrl}/c/`,
+      cdnUrl: cdnBase(),
       paths: { files: config.filesRoot, data: config.dataDir },
       disk: { total: disk.blocks * disk.bsize, free: disk.bavail * disk.bsize },
       db: { bytes: fileSize(dbFile) + fileSize(`${dbFile}-wal`) },
@@ -126,6 +127,7 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
     defaults: { legalTerms: DEFAULT_TERMS, legalPrivacy: DEFAULT_PRIVACY },
     // What the site got from the container for 디스코드 연결 (whether each value arrived, never the values),
     // and the exact address to register as the Discord app's redirect.
+    publicUrl: config.publicUrl,
     discord: { clientId: !!config.discordClientId, clientSecret: !!config.discordClientSecret, redirectUri: redirectUri(), publicUrlSet: !!process.env.PUBLIC_URL },
   }));
 

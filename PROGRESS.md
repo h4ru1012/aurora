@@ -123,3 +123,4 @@ npm run typecheck
 
 - **1.0.0 = Aurora V1** (2026-12-01, 로컬 커밋): 화면 표기 Aurora, 버전 표기 `Aurora V1`(사이드바·관리·디스코드 알림, 1.2.0→V1.2, 1.2.3→V1.2.3), 루트 README(최소/권장 사양·설치·설정 값), 예시 compose·.env, 릴리즈 노트 `docs/RELEASE-1.0.md`, 이미지 arm64 추가(아직 빌드 못 봄), lucide-react·nodemailer·tailwind-merge 최신. 테스트 25개 통과. 남은 것: push·태그·릴리즈, 이미지 공개 여부(사용자 결정).
 - 1.0.0 올림 (2026-12-01): GHCR + Docker Hub(h4ru1012/aurora) 둘 다 latest·1·1.0.0, amd64+arm64 확인, GitHub Release v1.0.0. 이미지 공개, 저장소는 비공개.
+- **1.1.0 = Aurora V1.1** (2026-12-02, 로컬 커밋): CDN 을 다른 도메인에서(관리 → 설정 → CDN 주소, 그 도메인은 CDN 파일만, 옛 /c/ 링크 유지), CDN_URL 은 처음 값만. 테스트 26개.

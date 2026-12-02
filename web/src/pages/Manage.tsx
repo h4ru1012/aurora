@@ -79,6 +79,7 @@ interface Settings {
   trashDays: number;
   cdnEnabled: boolean;
   cdnFolder: string;
+  cdnDomain: string;
   maxUploadGB: number;
   shareDefaultDays: number;
   loginMaxFailures: number;
@@ -529,6 +530,7 @@ function SettingsForm() {
         settings: Settings;
         defaults: { legalTerms: string; legalPrivacy: string };
         discord?: { clientId: boolean; clientSecret: boolean; redirectUri: string; publicUrlSet: boolean };
+        publicUrl: string;
       }>('/api/admin/settings'),
   });
   const [f, setF] = useState<Settings | null>(null);
@@ -593,12 +595,33 @@ function SettingsForm() {
         <Field label="누구나 가입 신청" hint="끄면 초대 코드가 있는 사람만 가입 신청할 수 있어요. 어느 쪽이든 관리자가 승인해야 들어와요.">
           <Switch checked={f.signupOpen} onCheckedChange={(v) => set('signupOpen', v)} />
         </Field>
-        <Field label="CDN 공개 폴더" hint="이 최상위 폴더의 파일(사진·영상·문서 무엇이든)은 로그인 없이 /c/경로 로 열려요. 이 폴더는 파일 화면에서 이름을 바꾸거나 옮기거나 지울 수 없고, 여기서만 바꿀 수 있어요. 없는 이름을 넣으면 새로 만들어요.">
+        <Field label="CDN 공개 폴더" hint="이 최상위 폴더의 파일(사진·영상·문서 무엇이든)은 로그인 없이 링크로 열려요. 끄면 모든 CDN 링크가 바로 막혀요. 이 폴더는 파일 화면에서 이름을 바꾸거나 옮기거나 지울 수 없고, 여기서만 바꿀 수 있어요. 없는 이름을 넣으면 새로 만들어요.">
           <div className="flex flex-wrap items-center gap-3">
             <Switch checked={f.cdnEnabled} onCheckedChange={(v) => set('cdnEnabled', v)} />
             <Input value={f.cdnFolder} onChange={(e) => set('cdnFolder', e.target.value)} disabled={!f.cdnEnabled} className="h-11 max-w-[220px]" />
             <Globe className="size-4 text-muted-foreground" />
           </div>
+        </Field>
+        <Field
+          label="CDN 주소"
+          hint="비워 두면 이 사이트 주소 뒤에 /c/ 가 붙은 링크예요. 다른 도메인을 넣으면 링크가 그 도메인으로 바뀌고, 그 도메인에서는 CDN 파일만 열려요(로그인 화면·관리 화면은 안 열림). 먼저 그 도메인이 이 서버로 오게 DNS 와 리버스 프록시를 설정해 주세요."
+        >
+          <Input
+            value={f.cdnDomain}
+            onChange={(e) => set('cdnDomain', e.target.value)}
+            placeholder="https://cdn.example.com"
+            disabled={!f.cdnEnabled}
+            className="h-11 max-w-sm"
+            inputMode="url"
+            autoCapitalize="off"
+            spellCheck={false}
+          />
+          <p className="mt-2 break-all text-xs text-muted-foreground">
+            링크 모양:{' '}
+            <span className="tabular text-foreground/80">
+              {f.cdnDomain.trim() ? `${/^[a-z]+:\/\//i.test(f.cdnDomain.trim()) ? '' : 'https://'}${f.cdnDomain.trim().replace(/\/+$/, '')}/파일이름` : `${data.publicUrl}/c/파일이름`}
+            </span>
+          </p>
         </Field>
         <Field label="업로드 최대 크기" hint="파일 하나당.">
           <div className="flex items-center gap-2">

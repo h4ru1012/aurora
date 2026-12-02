@@ -1,54 +1,84 @@
 import fs from 'node:fs';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { config } from '../config.ts';
 import { absPath, cleanRel } from '../files.ts';
 import { sendFile } from '../serve.ts';
 import { sendStatus } from '../util.ts';
 
 /**
- * Public CDN: every file under <filesRoot>/<CDN_FOLDER> is served at /c/<path>,
+ * Public CDN: every file under <filesRoot>/<CDN folder> is served at /c/<path> on the site,
  * cacheable by browsers and Cloudflare, loadable from any site. Folders are never listed.
+ * With a separate CDN address (관리 → 설정 → CDN 주소) the same files are also served at
+ * <cdnDomain>/<path>, and that host answers nothing else (no app, no API, no cookies).
  */
 export async function cdnRoutes(app: FastifyInstance): Promise<void> {
-  const handler = async (req: import('fastify').FastifyRequest<{ Params: { '*': string }; Querystring: { dl?: string } }>, reply: import('fastify').FastifyReply) => {
-    if (!config.cdnFolder) return sendStatus(reply, 404); // turned off in settings
-    let rel: string;
-    try {
-      rel = cleanRel(req.params['*'] ?? ''); // the router has already decoded it
-    } catch {
-      return sendStatus(reply, 404);
-    }
-    if (!rel) return sendStatus(reply, 404);
-    try {
-      const abs = absPath(`${config.cdnFolder}/${rel}`);
-      if (!fs.statSync(abs).isFile()) return sendStatus(reply, 404);
-      return sendFile(req, reply, abs, {
-        download: req.query.dl === '1',
-        publicCache: true,
-        cacheSeconds: 4 * 60 * 60,
-        cors: true,
-      });
-    } catch {
-      return sendStatus(reply, 404);
-    }
-  };
-  app.get('/c/*', handler);
-  app.options('/c/*', async (_req, reply) =>
-    reply
-      .header('access-control-allow-origin', '*')
-      .header('access-control-allow-methods', 'GET, HEAD')
-      .header('access-control-allow-headers', 'range')
-      .header('access-control-max-age', '86400')
-      .code(204)
-      .send(),
+  app.get<{ Params: { '*': string }; Querystring: { dl?: string } }>('/c/*', (req, reply) =>
+    serveCdn(req, reply, req.params['*'] ?? '', req.query.dl === '1'),
   );
+  app.options('/c/*', async (_req, reply) => preflight(reply));
 
-  app.get('/api/cdn', async () => ({ folder: config.cdnFolder, url: `${config.cdnUrl}/c/` }));
+  app.get('/api/cdn', async () => ({ folder: config.cdnFolder, url: cdnBase() }));
+}
+
+/** Where CDN links start: "https://cdn.example.com/" or "<PUBLIC_URL>/c/". */
+export function cdnBase(): string {
+  return config.cdnDomain ? `${config.cdnDomain}/` : `${config.publicUrl}/c/`;
 }
 
 export function cdnLink(rel: string): string | null {
   if (!config.cdnFolder || !(rel === config.cdnFolder || rel.startsWith(config.cdnFolder + '/'))) return null;
   const inner = rel.slice(config.cdnFolder.length + 1);
   if (!inner) return null;
-  return `${config.cdnUrl}/c/${inner.split('/').map(encodeURIComponent).join('/')}`;
+  return cdnBase() + inner.split('/').map(encodeURIComponent).join('/');
+}
+
+/**
+ * onRequest hook for the whole app: a request for the CDN address is answered here with a CDN file
+ * (or 404), so the site itself never shows up under that domain.
+ */
+export async function cdnHostOnly(req: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> {
+  if (!config.cdnHost || req.hostname.toLowerCase() !== config.cdnHost) return undefined;
+  const [rawPath, rawQuery = ''] = req.url.split('?');
+  if (rawPath === '/healthz') return undefined;
+  if (req.method === 'OPTIONS') return preflight(reply);
+  if (req.method !== 'GET' && req.method !== 'HEAD') return sendStatus(reply, 405);
+  let rel: string;
+  try {
+    rel = decodeURIComponent(rawPath.slice(1));
+  } catch {
+    return sendStatus(reply, 404);
+  }
+  const dl = new URLSearchParams(rawQuery).get('dl') === '1';
+  // Links made while the CDN still lived at /c/ keep working on the new address.
+  if (rel.startsWith('c/') && !cdnFile(rel)) rel = rel.slice(2);
+  return serveCdn(req, reply, rel, dl);
+}
+
+/** The absolute path of a file inside the CDN folder, or null (missing, a folder, outside, CDN off). */
+function cdnFile(relInside: string): string | null {
+  if (!config.cdnFolder) return null;
+  try {
+    const rel = cleanRel(relInside);
+    if (!rel) return null;
+    const abs = absPath(`${config.cdnFolder}/${rel}`);
+    return fs.statSync(abs).isFile() ? abs : null;
+  } catch {
+    return null;
+  }
+}
+
+function serveCdn(req: FastifyRequest, reply: FastifyReply, relInside: string, download: boolean): FastifyReply | Promise<FastifyReply> {
+  const abs = cdnFile(relInside); // null also when the CDN is turned off in settings
+  if (!abs) return sendStatus(reply, 404);
+  return sendFile(req, reply, abs, { download, publicCache: true, cacheSeconds: 4 * 60 * 60, cors: true });
+}
+
+function preflight(reply: FastifyReply): FastifyReply {
+  return reply
+    .header('access-control-allow-origin', '*')
+    .header('access-control-allow-methods', 'GET, HEAD')
+    .header('access-control-allow-headers', 'range')
+    .header('access-control-max-age', '86400')
+    .code(204)
+    .send();
 }

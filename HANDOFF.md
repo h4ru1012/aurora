@@ -8,6 +8,9 @@
 
 **운영 상태**: 운영(ftp.h4ru.xyz)은 **0.3.3**. 사용자가 NAS 빌드까지 했고, 관리 → 설정 → 디스코드에서 세 값 모두 '받음', 메일 테스트도 됨, 디스코드 앱 Redirects(`https://ftp.h4ru.xyz/api/auth/discord/callback`) 등록, 약관을 기본 문구로 초기화하고 '다시 동의 받기' 적용까지 사용자가 함.
 
+**1.1.0 = Aurora V1.1 (2026-12-02, 로컬 커밋, push 안 함)**: CDN 을 다른 도메인에서. 관리 → 설정 → **CDN 주소**(`cdnDomain` 설정, 예 `https://cdn.example.com`, `cleanCdnDomain()` 이 정리·검사: http(s)·경로 없음·사이트와 다른 호스트). 넣으면 CDN 링크 = `<주소>/<경로>`(`/c/` 없음), 그 호스트로 온 요청은 `cdnHostOnly` onRequest 훅(server/routes/cdn.ts)이 CDN 파일만 내주고 나머지(화면·API·`/`)는 404, GET/HEAD/OPTIONS 만. 그 호스트에서 `/c/...` 옛 링크도 됨. 사이트 쪽 `/c/` 는 그대로 열림(리다이렉트 안 함: 집 공유기에 NAT 루프백이 없어 서버가 새 도메인을 스스로 확인 못 하니, 설정만 바꿔도 옛 링크가 안 깨지게). CDN 켜기/끄기는 원래 있던 '관리 → 설정 → CDN 공개 폴더' 스위치 — 끄면 두 주소 모두 404. `CDN_URL` 환경 변수는 이제 설정의 처음 값만. 호스트 판별은 `req.hostname`(TRUST_PROXY 면 X-Forwarded-Host) — nginx 는 `proxy_set_header Host $host` 필요(지금 ftp 설정에 있음). 테스트 26개(새 것: x-forwarded-host: cdn.test 로 확인). 3101 시험 사이트에서 설정 칸·링크 모양 미리보기·저장 확인.
+- 사용자 쪽에 필요한 것(쓰려면): Cloudflare DNS `cdn` 레코드(회색 구름), 파이 nginx 에 `cdn.h4ru.xyz` server 블록(ftp 와 같은 upstream, 와일드카드 인증서), 그다음 관리 → 설정 → CDN 주소. 명령만 알려 주기.
+
 **1.0.0 올림·릴리즈 끝 (2026-12-01 밤)**: 사용자 허락("일단 올려줘")으로 main(fe04635) + 태그 `v1.0.0` push. Actions 두 개 모두 성공(main 10분, 태그 7분 — arm64 때문에 길어짐). **GHCR·Docker Hub(`h4ru1012/aurora`) 둘 다 `latest`·`1`·`1.0.0` 에 amd64+arm64 있음을 로그인 없이 확인.** GHCR 패키지 공개는 사용자가 함(로그인 없이 받아짐 확인). GitHub Release v1.0.0 만듦. 저장소는 비공개라 README·릴리즈 페이지는 남이 못 봄 → 테스터에겐 README 를 따로 주거나 Docker Hub Overview 에 붙이기(사용자에게 안내).
 - 사용자 NAS: 아직 0.3.4 상태일 수 있음. Docker Hub 로 바꾸려면 compose `image:` 를 `h4ru1012/aurora:latest` 로(안내함). 바꿨는지·빌드했는지 모름.
 - 아직 확인 못 한 것: 실제 ARM 기기에서 실행, 진짜 디스코드 연결 시험, 0.3.4 '경고' 사라졌는지.

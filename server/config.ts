@@ -62,8 +62,13 @@ export const config = {
   ffmpegPath: env.FFMPEG_PATH || 'ffmpeg',
   /** Top-level folder whose files anyone can load at /c/<path> (CDN). Empty = off. */
   cdnFolder: 'CDN',
-  /** Optional separate host for CDN links (e.g. https://cdn.h4ru.xyz, DNS-only so big files skip Cloudflare). */
-  cdnUrl: (env.CDN_URL || publicUrl).replace(/\/+$/, ''),
+  /**
+   * Separate address for the CDN (e.g. https://cdn.example.com, '' = none): its links become <cdnDomain>/<path>,
+   * and that host serves only CDN files. Set in 관리 → 설정; CDN_URL is only the first-run default.
+   */
+  cdnDomain: '',
+  /** cdnDomain's host name, lowercased ('' = none); requests for it get CDN files only. */
+  cdnHost: '',
   /**
    * Discord app for "디스코드 연결" (discord.com/developers → OAuth2). Both empty = the feature is off.
    * Its redirect must be <PUBLIC_URL>/api/auth/discord/callback. DISCORD_API_URL is only for tests.

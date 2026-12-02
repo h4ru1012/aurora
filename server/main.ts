@@ -10,7 +10,7 @@ import { purgeOldTrash } from './ops.ts';
 import { pruneThumbs } from './thumbs.ts';
 import { adminRoutes } from './routes/admin.ts';
 import { authRoutes } from './routes/auth.ts';
-import { cdnRoutes } from './routes/cdn.ts';
+import { cdnHostOnly, cdnRoutes } from './routes/cdn.ts';
 import { fsRoutes } from './routes/fs.ts';
 import { shareRoutes } from './routes/share.ts';
 import { systemRoutes } from './routes/system.ts';
@@ -94,6 +94,7 @@ export async function buildApp() {
 
   app.addHook('onRequest', localOnlyUntilSetup);
   app.addHook('onRequest', blockWholeSite);
+  app.addHook('onRequest', cdnHostOnly);
   await app.register(fastifyCookie);
   await app.register(authRoutes);
   await app.register(adminRoutes);
