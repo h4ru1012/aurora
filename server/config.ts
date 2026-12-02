@@ -60,7 +60,7 @@ export const config = {
   uploadParallel: Math.min(16, Math.max(1, int(env.UPLOAD_PARALLEL, 3))),
   trashDays: 30,
   ffmpegPath: env.FFMPEG_PATH || 'ffmpeg',
-  /** Top-level folder whose files anyone can load at /c/<path> (CDN). Empty = off. */
+  /** Top-level folder whose files anyone can load at /cdn/<path> (CDN). Empty = off. */
   cdnFolder: 'CDN',
   /**
    * Separate address for the CDN (e.g. https://cdn.example.com, '' = none): its links become <cdnDomain>/<path>,
@@ -69,6 +69,8 @@ export const config = {
   cdnDomain: '',
   /** cdnDomain's host name, lowercased ('' = none); requests for it get CDN files only. */
   cdnHost: '',
+  /** Whether <PUBLIC_URL>/cdn/<path> also serves CDN files (always true without a cdnDomain). */
+  cdnSitePath: true,
   /**
    * Discord app for "디스코드 연결" (discord.com/developers → OAuth2). Both empty = the feature is off.
    * Its redirect must be <PUBLIC_URL>/api/auth/discord/callback. DISCORD_API_URL is only for tests.

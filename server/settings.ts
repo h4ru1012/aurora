@@ -48,8 +48,10 @@ const defaults = {
   trashDays: config.trashDays,
   cdnEnabled: config.cdnFolder !== '',
   cdnFolder: config.cdnFolder || 'CDN',
-  /** Separate CDN address like https://cdn.example.com ('' = links use <PUBLIC_URL>/c/). */
+  /** Separate CDN address like https://cdn.example.com ('' = links use <PUBLIC_URL>/cdn/). */
   cdnDomain: initialCdnDomain(),
+  /** CDN files also open at <PUBLIC_URL>/cdn/<path>. Can only be turned off while a CDN address is set. */
+  cdnSitePath: true,
   maxUploadGB: Math.round(config.maxUploadSize / 1024 ** 3),
   /** Default expiry (days) preselected for new share links; 0 = no expiry. */
   shareDefaultDays: 7,
@@ -102,6 +104,8 @@ function apply(s: Settings): void {
   config.cdnFolder = s.cdnEnabled ? s.cdnFolder : '';
   config.cdnDomain = s.cdnDomain;
   config.cdnHost = s.cdnDomain ? new URL(s.cdnDomain).hostname : '';
+  // Without a CDN address the site's /cdn/ is the only way in, so it can't be off then.
+  config.cdnSitePath = s.cdnSitePath || !s.cdnDomain;
   // A newly picked CDN folder that isn't there yet is made, so its links work right away.
   if (config.cdnFolder) {
     try {
@@ -165,6 +169,7 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
       case 'legalRequired':
       case 'emailVerification':
       case 'discordLinkRequired':
+      case 'cdnSitePath':
         if (typeof v !== 'boolean') throw new Error('설정 값이 올바르지 않아요.');
         next[k] = v;
         break;

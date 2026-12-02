@@ -191,12 +191,17 @@ test('share links: expiry, password, no escape from the shared folder', async ()
 });
 
 test('CDN folder is public, everything else is not', async () => {
-  const r = await fetch(`${base}/c/a.css`);
+  const r = await fetch(`${base}/cdn/a.css`);
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('access-control-allow-origin'), '*');
   assert.match(r.headers.get('cache-control') ?? '', /public/);
-  assert.equal((await fetch(`${base}/c/${encodeURIComponent('../비밀/key.txt')}`)).status, 404);
-  assert.equal((await fetch(`${base}/c/`)).status, 404);
+  assert.equal((await fetch(`${base}/cdn/${encodeURIComponent('../비밀/key.txt')}`)).status, 404);
+  assert.equal((await fetch(`${base}/cdn/`)).status, 404);
+  // Links from before 1.1 move to /cdn/.
+  const old = await fetch(`${base}/c/a.css?dl=1`, { redirect: 'manual' });
+  assert.equal(old.status, 301);
+  assert.equal(old.headers.get('location'), '/cdn/a.css?dl=1');
+  assert.equal((await fetch(`${base}/c/a.css`)).status, 200);
 });
 
 test('a separate CDN address serves CDN files only, and links use it', async () => {
@@ -217,8 +222,16 @@ test('a separate CDN address serves CDN files only, and links use it', async () 
   assert.equal(r.status, 200);
   assert.equal(await r.text(), 'body{}');
   assert.equal(r.headers.get('access-control-allow-origin'), '*');
-  assert.equal((await onCdn('/c/a.css')).status, 200); // old /c/ links on the new address
-  assert.equal((await fetch(`${base}/c/a.css`)).status, 200); // and on the site
+  assert.equal((await onCdn('/c/a.css')).status, 200); // site-style links on the new address
+  assert.equal((await onCdn('/cdn/a.css')).status, 200);
+  assert.equal((await fetch(`${base}/cdn/a.css`)).status, 200); // and on the site
+  // The site's own /cdn/ (and /c/) can be closed once there is a CDN address.
+  await admin.req('PATCH', '/api/admin/settings', { cdnSitePath: false });
+  assert.equal((await fetch(`${base}/cdn/a.css`)).status, 404);
+  assert.equal((await fetch(`${base}/c/a.css`, { redirect: 'manual' })).status, 404);
+  assert.equal((await onCdn('/a.css')).status, 200);
+  await admin.req('PATCH', '/api/admin/settings', { cdnSitePath: true });
+  assert.equal((await fetch(`${base}/cdn/a.css`)).status, 200);
   assert.equal((await onCdn('/a.css', { method: 'OPTIONS' })).status, 204);
   // Nothing of the site under the CDN address.
   for (const p of ['/', '/files', '/api/me', '/api/cdn', `/${encodeURIComponent('../비밀/key.txt')}`, '/../비밀/key.txt', '/CDN']) {
@@ -228,12 +241,15 @@ test('a separate CDN address serves CDN files only, and links use it', async () 
   assert.ok([403, 405].includes((await onCdn('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://cdn.test' }, body: '{}' })).status));
   assert.equal((await onCdn('/api/me')).headers.get('set-cookie'), null);
 
-  // CDN off → the address answers nothing; cleared address → links go back to /c/.
+  // CDN off → the address answers nothing; cleared address → links go back to /cdn/ (and the site's /cdn/ can't be off then).
   await admin.req('PATCH', '/api/admin/settings', { cdnEnabled: false });
   assert.equal((await onCdn('/a.css')).status, 404);
   await admin.req('PATCH', '/api/admin/settings', { cdnEnabled: true, cdnDomain: '' });
   const back = await admin.req('GET', '/api/fs/list?path=CDN');
-  assert.equal(back.json.entries.find((e: { name: string }) => e.name === 'a.css').cdn, `${base}/c/a.css`);
+  assert.equal(back.json.entries.find((e: { name: string }) => e.name === 'a.css').cdn, `${base}/cdn/a.css`);
+  await admin.req('PATCH', '/api/admin/settings', { cdnSitePath: false });
+  assert.equal((await fetch(`${base}/cdn/a.css`)).status, 200);
+  await admin.req('PATCH', '/api/admin/settings', { cdnSitePath: true });
   assert.equal((await onCdn('/api/me')).status, 200); // the site again (not signed in)
 });
 
@@ -258,9 +274,9 @@ test('admin settings apply immediately; members cannot reach admin APIs', async 
   assert.equal((await new Client().req('GET', '/api/me')).json.siteName, '테스트 NAS');
   // Signup closed without an invite; CDN off.
   assert.equal((await new Client().req('POST', '/api/auth/signup', { agree: true, username: 'late1', name: 'x', password: 'late-pass1' })).status, 403);
-  assert.equal((await fetch(`${base}/c/a.css`)).status, 404);
+  assert.equal((await fetch(`${base}/cdn/a.css`)).status, 404);
   await admin.req('PATCH', '/api/admin/settings', { signupOpen: true, cdnEnabled: true });
-  assert.equal((await fetch(`${base}/c/a.css`)).status, 200);
+  assert.equal((await fetch(`${base}/cdn/a.css`)).status, 200);
 
   const member = new Client();
   await member.req('POST', '/api/auth/login', { username: 'friend2', password: 'friend-pass' });
@@ -894,7 +910,7 @@ test('review fixes: moving out needs delete, opened folders stay put, CDN names,
 
   // CDN: names with % work; the private 컨테이너 or a NAS system folder can't become the CDN folder.
   fs.writeFileSync(path.join(files, 'CDN', '100% 진짜.txt'), 'ok');
-  const pct = await fetch(`${base}/c/${encodeURIComponent('100% 진짜.txt')}`);
+  const pct = await fetch(`${base}/cdn/${encodeURIComponent('100% 진짜.txt')}`);
   assert.equal(pct.status, 200);
   assert.equal(await pct.text(), 'ok');
   assert.equal((await admin.req('PATCH', '/api/admin/settings', { cdnFolder: '컨테이너' })).status, 400);
