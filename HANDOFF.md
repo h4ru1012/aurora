@@ -8,6 +8,8 @@
 
 **운영 상태**: 운영(ftp.h4ru.xyz)은 **0.3.3**. 사용자가 NAS 빌드까지 했고, 관리 → 설정 → 디스코드에서 세 값 모두 '받음', 메일 테스트도 됨, 디스코드 앱 Redirects(`https://ftp.h4ru.xyz/api/auth/discord/callback`) 등록, 약관을 기본 문구로 초기화하고 '다시 동의 받기' 적용까지 사용자가 함.
 
+**1.1.3 (2026-12-03, 로컬 커밋, push 안 함)**: 사용자가 "할 거 찾아서 해" → 패키지 5개 최신(@vitejs/plugin-react 6.3.1, lucide-react 1.86.0, nodemailer 10.6.3, tailwind-merge 3.7.3, vite 8.4.1), 안 쓰던 `config.secureCookies` 삭제, 사람마다 zip 링크 20개·끝나지 않은 업로드 64개까지(넘으면 가장 오래된 것부터 지움 — 회원 한 명이 서버 메모리·디스크를 채우는 것 막기). 잠긴 공유 링크 화면을 3101 시험 사이트 브라우저로 확인(잠김: 이름 없음·탭 제목 'Aurora', 비밀번호 후 이름 보임). 테스트 28개.
+
 **테스터용 설치 안내 문서 (2026-12-02)**: Claude Docs 'Aurora 설치 안내' https://claude.ai/artifact/Gk2fXqwfdW7kcmLchYvbjx — 사양·리눅스/시놀로지 설치·설치 마법사·nginx·메일/디스코드/CDN·환경 변수 표·PUID/PGROUPS·업데이트/백업·문제 해결. 내용 바꾸면 이 문서도 같이 고치기. (참고: `config.secureCookies` 는 안 쓰임 — 쿠키 Secure 는 접속 프로토콜 기준)
 
 **1.1.2 = 보안 점검 고침 (2026-12-02, 올림·릴리즈 끝, f70c353)**: Actions 성공(CI 우분투 ffmpeg 로 테스트 27개 통과), 두 곳 `latest`·`1.1.2` amd64+arm64 확인, Release v1.1.2. **운영이 이제 haru 로 돎(2026-12-02)**: compose 에 PUID 1026/PGID 100/PGROUPS 101, 빌드 후 `/proc/1/status` 가 Uid 1026·Gid 100·Groups 101 (사용자 확인). `docker exec aurora id` 는 시작 스크립트를 안 거쳐 항상 root 로 나오니 확인엔 `/proc/1/status` 를 쓸 것. 사용자가 사이트에서 올리기·이름 바꾸기·지우기 다 됨 확인. 사용자가 "파일 전부 확인해서 버그·취약점" 요청 → 서버 전부 읽음, 찾은 것 고침:

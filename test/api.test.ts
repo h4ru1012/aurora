@@ -1157,3 +1157,16 @@ test('review 3: look-alike usernames, no free text in code mails, ffmpeg reads o
     assert.equal((await admin.req('GET', `/api/fs/thumb?path=${encodeURIComponent('비밀/private.mp4')}`)).status, 200);
   }
 });
+
+test('per-person caps: zip links and unfinished uploads (oldest dropped first)', async () => {
+  const zips: string[] = [];
+  for (let i = 0; i < 21; i++) zips.push((await admin.req('POST', '/api/fs/zip', { paths: ['CDN/a.css'] })).json.url);
+  assert.equal((await admin.req('GET', zips[0])).status, 404); // the oldest went
+  assert.equal((await admin.req('GET', zips[20])).status, 200);
+
+  const ids: string[] = [];
+  for (let i = 0; i < 65; i++) ids.push((await admin.req('POST', '/api/uploads', { dir: 'CDN', name: `cap${i}.txt`, size: 10 })).json.id);
+  assert.equal((await admin.req('GET', `/api/uploads/${ids[0]}`)).status, 404);
+  assert.equal((await admin.req('GET', `/api/uploads/${ids[64]}`)).status, 200);
+  for (const id of ids) await admin.req('DELETE', `/api/uploads/${id}`);
+});

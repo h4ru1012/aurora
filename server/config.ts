@@ -46,7 +46,6 @@ export const config = {
   port,
   host: env.HOST || '0.0.0.0',
   publicUrl,
-  secureCookies: publicUrl.startsWith('https://'),
   // The next four are only first-run defaults: 관리 → 설정 keeps the real values in the database (see settings.ts).
   siteName: 'Aurora',
   /** App data: database, thumbnails. */

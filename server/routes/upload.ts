@@ -16,6 +16,8 @@ import { memberThrottle } from '../throttle.ts';
 const WRITE_BUFFER = 1024 * 1024;
 const UPLOADS = internalPath('uploads');
 const STALE_MS = 3 * 24 * 60 * 60 * 1000;
+/** Unfinished uploads one person may have at once (the page sends at most 16 files side by side). */
+const OPEN_UPLOADS_PER_USER = 64;
 
 /** Kept on disk next to the data so an upload can resume after a server restart. */
 interface UploadState {
@@ -208,6 +210,11 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
       if (!fs.statSync(dirAbs).isDirectory()) throw new PathError(400, '올릴 곳이 폴더가 아니에요.');
       const disk = fs.statfsSync(config.filesRoot);
       if (disk.bavail * disk.bsize < size + 512 * 1024 ** 2) throw new PathError(507, 'NAS 저장 공간이 부족해요.');
+
+      // Unfinished uploads per person are capped (each is a file on the NAS): the oldest left-behind ones go first.
+      const userId = currentUser(req)!.id;
+      const open = [...states.values()].filter((x) => x.userId === userId).sort((a, b) => a.createdAt - b.createdAt);
+      for (const old of open.slice(0, Math.max(0, open.length - OPEN_UPLOADS_PER_USER + 1))) if (!finishing.has(old.id)) forget(old.id);
 
       const id = randomId(16);
       fs.closeSync(fs.openSync(dataPath(id), 'w'));
