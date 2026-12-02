@@ -62,6 +62,7 @@ function relsFrom(input: unknown, user: User): string[] {
 
 /** One-time zip tokens: POST picks the files, the browser then GETs the zip like a normal download. */
 const zipTokens = new Map<string, { userId: number; paths: string[]; name: string; expires: number; bytes: number }>();
+const ZIP_TOKENS_PER_USER = 20;
 
 // How busy the machine is: sampled every few seconds so a request never has to wait for a measurement.
 const startedAt = Date.now();
@@ -323,6 +324,9 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const token = randomId(24);
       const now = Date.now();
       for (const [k, v] of zipTokens) if (v.expires < now) zipTokens.delete(k);
+      // A handful per person is plenty (each holds up to 5000 paths): the oldest go first.
+      const mine = [...zipTokens].filter(([, v]) => v.userId === u.id);
+      for (const [k] of mine.slice(0, Math.max(0, mine.length - ZIP_TOKENS_PER_USER + 1))) zipTokens.delete(k);
       zipTokens.set(token, { userId: u.id, paths: rels, name: `${base}.zip`, expires: now + 5 * 60_000, bytes: total });
       return { url: `/api/fs/zip/${token}` };
     } catch (err) {
