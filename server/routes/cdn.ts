@@ -6,23 +6,28 @@ import { sendFile } from '../serve.ts';
 import { sendStatus } from '../util.ts';
 
 /**
- * Public CDN: every file under <filesRoot>/<CDN folder> is served at /c/<path> on the site,
+ * Public CDN: every file under <filesRoot>/<CDN folder> is served at /cdn/<path> on the site
+ * (the older /c/<path> links are sent there),
  * cacheable by browsers and Cloudflare, loadable from any site. Folders are never listed.
  * With a separate CDN address (관리 → 설정 → CDN 주소) the same files are also served at
  * <cdnDomain>/<path>, and that host answers nothing else (no app, no API, no cookies).
  */
 export async function cdnRoutes(app: FastifyInstance): Promise<void> {
-  app.get<{ Params: { '*': string }; Querystring: { dl?: string } }>('/c/*', (req, reply) =>
-    serveCdn(req, reply, req.params['*'] ?? '', req.query.dl === '1'),
+  // 관리 → 설정 can close the site's own CDN links once a CDN address is set.
+  app.get<{ Params: { '*': string }; Querystring: { dl?: string } }>('/cdn/*', (req, reply) =>
+    config.cdnSitePath ? serveCdn(req, reply, req.params['*'] ?? '', req.query.dl === '1') : sendStatus(reply, 404),
   );
+  // Links from before 1.1 (/c/<path>) move to /cdn/<path>.
+  app.get('/c/*', async (req, reply) => (config.cdnSitePath && config.cdnFolder ? reply.redirect(`/cdn/${req.url.slice(3)}`, 301) : sendStatus(reply, 404)));
+  app.options('/cdn/*', async (_req, reply) => preflight(reply));
   app.options('/c/*', async (_req, reply) => preflight(reply));
 
   app.get('/api/cdn', async () => ({ folder: config.cdnFolder, url: cdnBase() }));
 }
 
-/** Where CDN links start: "https://cdn.example.com/" or "<PUBLIC_URL>/c/". */
+/** Where CDN links start: "https://cdn.example.com/" or "<PUBLIC_URL>/cdn/". */
 export function cdnBase(): string {
-  return config.cdnDomain ? `${config.cdnDomain}/` : `${config.publicUrl}/c/`;
+  return config.cdnDomain ? `${config.cdnDomain}/` : `${config.publicUrl}/cdn/`;
 }
 
 export function cdnLink(rel: string): string | null {
@@ -49,8 +54,8 @@ export async function cdnHostOnly(req: FastifyRequest, reply: FastifyReply): Pro
     return sendStatus(reply, 404);
   }
   const dl = new URLSearchParams(rawQuery).get('dl') === '1';
-  // Links made while the CDN still lived at /c/ keep working on the new address.
-  if (rel.startsWith('c/') && !cdnFile(rel)) rel = rel.slice(2);
+  // Site-style links (/cdn/…, or the older /c/…) pasted onto the CDN address work too.
+  for (const prefix of ['cdn/', 'c/']) if (rel.startsWith(prefix) && !cdnFile(rel)) rel = rel.slice(prefix.length);
   return serveCdn(req, reply, rel, dl);
 }
 

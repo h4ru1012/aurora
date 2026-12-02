@@ -80,6 +80,7 @@ interface Settings {
   cdnEnabled: boolean;
   cdnFolder: string;
   cdnDomain: string;
+  cdnSitePath: boolean;
   maxUploadGB: number;
   shareDefaultDays: number;
   loginMaxFailures: number;
@@ -604,7 +605,7 @@ function SettingsForm() {
         </Field>
         <Field
           label="CDN 주소"
-          hint="비워 두면 이 사이트 주소 뒤에 /c/ 가 붙은 링크예요. 다른 도메인을 넣으면 링크가 그 도메인으로 바뀌고, 그 도메인에서는 CDN 파일만 열려요(로그인 화면·관리 화면은 안 열림). 먼저 그 도메인이 이 서버로 오게 DNS 와 리버스 프록시를 설정해 주세요."
+          hint="비워 두면 이 사이트 주소 뒤에 /cdn/ 이 붙은 링크예요. 다른 도메인을 넣으면 링크가 그 도메인으로 바뀌고, 그 도메인에서는 CDN 파일만 열려요(로그인 화면·관리 화면은 안 열림). 먼저 그 도메인이 이 서버로 오게 DNS 와 리버스 프록시를 설정해 주세요."
         >
           <Input
             value={f.cdnDomain}
@@ -619,9 +620,15 @@ function SettingsForm() {
           <p className="mt-2 break-all text-xs text-muted-foreground">
             링크 모양:{' '}
             <span className="tabular text-foreground/80">
-              {f.cdnDomain.trim() ? `${/^[a-z]+:\/\//i.test(f.cdnDomain.trim()) ? '' : 'https://'}${f.cdnDomain.trim().replace(/\/+$/, '')}/파일이름` : `${data.publicUrl}/c/파일이름`}
+              {f.cdnDomain.trim() ? `${/^[a-z]+:\/\//i.test(f.cdnDomain.trim()) ? '' : 'https://'}${f.cdnDomain.trim().replace(/\/+$/, '')}/파일이름` : `${data.publicUrl}/cdn/파일이름`}
             </span>
           </p>
+        </Field>
+        <Field
+          label="사이트 주소로도 열기"
+          hint={`켜 두면 ${data.publicUrl}/cdn/파일이름 링크도 열려요(예전 /c/ 링크도 여기로 옮겨 줘요). 끄면 CDN 주소로만 열려요. CDN 주소가 비어 있으면 항상 켜져 있어요.`}
+        >
+          <Switch checked={f.cdnSitePath || !f.cdnDomain.trim()} onCheckedChange={(v) => set('cdnSitePath', v)} disabled={!f.cdnEnabled || !f.cdnDomain.trim()} />
         </Field>
         <Field label="업로드 최대 크기" hint="파일 하나당.">
           <div className="flex items-center gap-2">

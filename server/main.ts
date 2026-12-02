@@ -136,7 +136,7 @@ export async function buildApp() {
 
   app.setNotFoundHandler((req, reply) => {
     if (req.url.startsWith('/api/')) return reply.code(404).send({ error: '없는 주소예요.' });
-    const html = req.method === 'GET' && !req.url.startsWith('/c/') && (req.url.startsWith('/files/') || req.url.startsWith('/container/') || !/\.[a-z0-9]{2,5}$/i.test(req.url.split('?')[0])) ? indexHtml() : null;
+    const html = req.method === 'GET' && !req.url.startsWith('/c/') && !req.url.startsWith('/cdn/') && (req.url.startsWith('/files/') || req.url.startsWith('/container/') || !/\.[a-z0-9]{2,5}$/i.test(req.url.split('?')[0])) ? indexHtml() : null;
     // The site name chosen by the admin, so the tab and link previews show it before the app loads.
     const page = html?.replace('<title>Aurora</title>', `<title>${config.siteName.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)}</title>`);
     if (page) {
