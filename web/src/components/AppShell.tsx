@@ -22,6 +22,7 @@ import { filesFromInput, uploads } from '@/lib/upload';
 import { cn, formatBytes, hrefOf, roleLabel, versionLabel } from '@/lib/utils';
 import { Logo } from './FileIcon';
 import { UploadPanel } from './UploadPanel';
+import { UpdateBanner } from './UpdateNotice';
 import { Button } from './ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from './ui/dropdown-menu';
 import { hasAnywhere } from '@/lib/perms';
@@ -403,6 +404,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <UserMenu />
             </div>
           </header>
+          <UpdateBanner />
           <main className="min-w-0 flex-1 pb-28 lg:pb-10">{children}</main>
         </div>
       </div>
