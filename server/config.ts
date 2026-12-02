@@ -77,6 +77,9 @@ export const config = {
   discordClientId: (env.DISCORD_CLIENT_ID || '').trim(),
   discordClientSecret: (env.DISCORD_CLIENT_SECRET || '').trim(),
   discordApi: (env.DISCORD_API_URL || 'https://discord.com/api').replace(/\/+$/, ''),
+  /** Where 새 버전 확인 looks for released versions (UPDATE_REGISTRY_URL is only for tests). */
+  updateRegistry: (env.UPDATE_REGISTRY_URL || 'https://ghcr.io').replace(/\/+$/, ''),
+  updateImage: 'h4ru1012/aurora',
   /** Built web app (Vite output). */
   webDist: path.join(appRoot, 'web', 'dist'),
 };

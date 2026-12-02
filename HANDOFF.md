@@ -8,6 +8,8 @@
 
 **운영 상태**: 운영(ftp.h4ru.xyz)은 **0.3.3**. 사용자가 NAS 빌드까지 했고, 관리 → 설정 → 디스코드에서 세 값 모두 '받음', 메일 테스트도 됨, 디스코드 앱 Redirects(`https://ftp.h4ru.xyz/api/auth/discord/callback`) 등록, 약관을 기본 문구로 초기화하고 '다시 동의 받기' 적용까지 사용자가 함.
 
+**1.2.0 = 새 버전 알림 (2026-12-03, 로컬 커밋, push 안 함)**: 사용자 요청 "최고관리자가 접속했을 때 새 버전 나왔으면 업데이트하라고 알림". `server/update.ts`: ghcr.io 익명 토큰 → `/v2/h4ru1012/aurora/tags/list` 에서 x.y.z 태그 중 가장 높은 것(숫자 비교, latest·1·sha-·-rc 무시). 저장소가 비공개라 GitHub Releases API 는 못 씀 → 공개 이미지 태그를 봄. 답은 6시간(실패는 30분) 보관, 누가 물을 때만 확인(서버가 혼자 주기적으로 나가지 않음). `GET /api/admin/update`(?fresh=1 = 지금 다시) — **최고관리자만**(다른 관리자 403). 설정 `updateCheck`(기본 켬, 관리 → 설정 → '새 버전 알림'). 화면: `web/src/components/UpdateNotice.tsx` — 헤더 아래 띠(새 버전 + 지금 버전, '업데이트 방법' 펼치기, X = 그 버전은 그만 알림, localStorage `aurora.update.closed`), 관리 → 개요 → 서버 카드 '새 버전' 줄(최신/나옴/확인 못 함/끔 + 다시 확인 버튼). 테스트용 `UPDATE_REGISTRY_URL`(테스트가 가짜 레지스트리 띄움). 3101 시험 사이트로 확인: 진짜 ghcr.io → 최신 1.1.2 라 '지금이 최신이에요'; 가짜 레지스트리(1.2.1) → 띠·펼치기·폰 너비·닫으면 새로고침해도 안 뜸·개요 줄·설정 스위치. 테스트 29개.
+
 **1.1.3 (2026-12-03, 로컬 커밋, push 안 함)**: 사용자가 "할 거 찾아서 해" → 패키지 5개 최신(@vitejs/plugin-react 6.3.1, lucide-react 1.86.0, nodemailer 10.6.3, tailwind-merge 3.7.3, vite 8.4.1), 안 쓰던 `config.secureCookies` 삭제, 사람마다 zip 링크 20개·끝나지 않은 업로드 64개까지(넘으면 가장 오래된 것부터 지움 — 회원 한 명이 서버 메모리·디스크를 채우는 것 막기). 잠긴 공유 링크 화면을 3101 시험 사이트 브라우저로 확인(잠김: 이름 없음·탭 제목 'Aurora', 비밀번호 후 이름 보임). 테스트 28개.
 
 **테스터용 설치 안내 문서 (2026-12-02)**: Claude Docs 'Aurora 설치 안내' https://claude.ai/artifact/Gk2fXqwfdW7kcmLchYvbjx — 사양·리눅스/시놀로지 설치·설치 마법사·nginx·메일/디스코드/CDN·환경 변수 표·PUID/PGROUPS·업데이트/백업·문제 해결. 내용 바꾸면 이 문서도 같이 고치기. (참고: `config.secureCookies` 는 안 쓰임 — 쿠키 Secure 는 접속 프로토콜 기준)

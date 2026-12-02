@@ -41,6 +41,7 @@ import { queryClient, useMe, usePageTitle, useUser } from '@/lib/query';
 import { MembersPanel } from '@/pages/Admin';
 import { cn, formatBytes, formatDate, relativeTime, versionLabel } from '@/lib/utils';
 import { ActivityLog } from '@/components/ActivityLog';
+import { UpdateSteps, useUpdateInfo } from '@/components/UpdateNotice';
 import { countryName, describeUA, isLanIp } from '@/lib/ua';
 
 interface System {
@@ -103,6 +104,7 @@ interface Settings {
   legalRequired: boolean;
   emailVerification: boolean;
   discordLinkRequired: boolean;
+  updateCheck: boolean;
 }
 
 interface SessionRow {
@@ -138,6 +140,49 @@ function Card({ title, icon, children, className, action }: { title: string; ico
       </header>
       {children}
     </section>
+  );
+}
+
+/** 최고관리자 only: is there a newer Aurora, with a button to ask again now. */
+function NewVersionRow() {
+  const { data } = useUpdateInfo();
+  const [open, setOpen] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const ask = async () => {
+    setAsking(true);
+    try {
+      queryClient.setQueryData(['update'], await api.get<NonNullable<typeof data>>('/api/admin/update?fresh=1'));
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setAsking(false);
+    }
+  };
+  let text: ReactNode = '확인하는 중';
+  if (data && !data.enabled) text = <span className="text-muted-foreground">끔 (설정에서 켤 수 있어요)</span>;
+  else if (data?.newer && data.latest)
+    text = (
+      <button type="button" onClick={() => setOpen(!open)} className="font-semibold text-link hover:underline">
+        {versionLabel(data.latest)} 나옴 · 업데이트 방법
+      </button>
+    );
+  else if (data?.failed) text = <span className="text-muted-foreground">확인 못 함 (인터넷 연결을 확인해 주세요)</span>;
+  else if (data) text = <span className="text-muted-foreground">지금이 최신이에요</span>;
+  return (
+    <>
+      <Row label="새 버전">
+        <span className="inline-flex flex-wrap items-center justify-end gap-2">
+          {text}
+          {data?.enabled && (
+            <Button type="button" variant="ghost" size="icon-sm" onClick={() => void ask()} disabled={asking} title="지금 다시 확인">
+              <RefreshCw className={cn(asking && 'animate-spin')} />
+              <span className="sr-only">지금 다시 확인</span>
+            </Button>
+          )}
+        </span>
+      </Row>
+      {open && <UpdateSteps className="py-3" />}
+    </>
   );
 }
 
@@ -282,6 +327,7 @@ function Overview() {
             <Row label="버전">
               {versionLabel(s.version)} <span className="text-muted-foreground">({s.version})</span>
             </Row>
+            {me.top && <NewVersionRow />}
             <Row label="켜진 지">
               {duration(s.uptime)} <span className="text-muted-foreground">({formatDate(s.startedAt, true)})</span>
             </Row>
@@ -553,6 +599,7 @@ function SettingsForm() {
       setBump(false);
       void queryClient.invalidateQueries({ queryKey: ['admin-settings'] });
       void queryClient.invalidateQueries({ queryKey: ['legal'] });
+      void queryClient.invalidateQueries({ queryKey: ['update'] });
       void queryClient.invalidateQueries({ queryKey: ['me'] });
       toast.success('설정을 저장했어요.');
     },
@@ -659,6 +706,10 @@ function SettingsForm() {
               </button>
             ))}
           </div>
+        </Field>
+
+        <Field label="새 버전 알림" hint="하루 몇 번 ghcr.io 에 Aurora 새 버전이 있는지 물어봐요(이 사이트에 대한 것은 보내지 않아요). 새 버전이 나오면 최고관리자 화면 위쪽에 알려요.">
+          <Switch checked={f.updateCheck} onCheckedChange={(v) => set('updateCheck', v)} />
         </Field>
 
         <SectionTitle icon={<Mail />} title="이메일 인증" />

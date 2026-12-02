@@ -14,6 +14,22 @@ const PORT = 3900 + (process.pid % 90);
 const base = `http://localhost:${PORT}`;
 let server: ChildProcess;
 
+// A stand-in for ghcr.io (새 버전 알림): anonymous token, then the image's tag list.
+const REG_PORT = PORT + 100;
+let registryTags: string[] = [];
+let registryDown = false;
+let registryHits = 0;
+const registry = http.createServer((req, res) => {
+  res.setHeader('content-type', 'application/json');
+  if (registryDown) return void res.writeHead(500).end('{}');
+  if (req.url === '/token?scope=repository:h4ru1012/aurora:pull') return void res.end(JSON.stringify({ token: 'anon' }));
+  if (req.url === '/v2/h4ru1012/aurora/tags/list?n=1000' && req.headers.authorization === 'Bearer anon') {
+    registryHits++;
+    return void res.end(JSON.stringify({ name: 'h4ru1012/aurora', tags: registryTags }));
+  }
+  res.writeHead(401).end('{}');
+});
+
 class Client {
   cookie = '';
   async req(method: string, url: string, body?: unknown, raw?: Buffer) {
@@ -42,6 +58,7 @@ class Client {
 const admin = new Client();
 
 before(async () => {
+  await new Promise<void>((r) => registry.listen(REG_PORT, '127.0.0.1', r));
   fs.rmSync(tmp, { recursive: true, force: true });
   fs.mkdirSync(path.join(files, '사진', '여행'), { recursive: true });
   fs.mkdirSync(path.join(files, '비밀'), { recursive: true });
@@ -51,7 +68,7 @@ before(async () => {
   fs.writeFileSync(path.join(files, 'CDN', 'a.css'), 'body{}');
   server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/main.ts'], {
     cwd: root,
-    env: { ...process.env, PORT: String(PORT), DATA_DIR: path.join(tmp, 'db'), FILES_ROOT: files, TRUST_PROXY: '127.0.0.1', MAIL_CAPTURE_DIR: path.join(tmp, 'mail'), UPLOAD_CHUNK_SIZE: '1M', LOG_LEVEL: 'warn' },
+    env: { ...process.env, PORT: String(PORT), DATA_DIR: path.join(tmp, 'db'), FILES_ROOT: files, TRUST_PROXY: '127.0.0.1', MAIL_CAPTURE_DIR: path.join(tmp, 'mail'), UPLOAD_CHUNK_SIZE: '1M', LOG_LEVEL: 'warn', UPDATE_REGISTRY_URL: `http://127.0.0.1:${REG_PORT}` },
     stdio: ['ignore', 'ignore', 'inherit'],
   });
   for (let i = 0; i < 50; i++) {
@@ -72,6 +89,7 @@ before(async () => {
 });
 
 after(async () => {
+  registry.close();
   if (server && server.exitCode === null) {
     const exited = new Promise((r) => server.once('exit', r));
     server.kill();
@@ -1169,4 +1187,48 @@ test('per-person caps: zip links and unfinished uploads (oldest dropped first)',
   assert.equal((await admin.req('GET', `/api/uploads/${ids[0]}`)).status, 404);
   assert.equal((await admin.req('GET', `/api/uploads/${ids[64]}`)).status, 200);
   for (const id of ids) await admin.req('DELETE', `/api/uploads/${id}`);
+});
+
+test('새 버전 알림: newest x.y.z tag, told to the 최고관리자 only, kept a while, can be turned off', async () => {
+  const cur = (JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as { version: string }).version;
+  const [a, b, c] = cur.split('.').map(Number);
+  const next = `${a}.${b}.${c + 10}`;
+  // Compared as numbers (…+10 beats …+2), and latest / 1 / sha-… / -rc tags are not versions.
+  registryTags = ['latest', String(a), 'sha-abc1234', '0.9.99', cur, `${a}.${b}.${c + 2}`, next, `${a}.${b + 1}.0-rc1`];
+  const get = async (q = '') => (await admin.req('GET', `/api/admin/update${q}`)).json;
+  let r = await get();
+  assert.equal(r.enabled, true);
+  assert.equal(r.current, cur);
+  assert.equal(r.latest, next);
+  assert.equal(r.newer, true);
+  assert.equal(r.failed, false);
+  assert.ok(r.checkedAt > 0);
+
+  // The answer is kept (no new question to the registry) until asked for afresh.
+  const hits = registryHits;
+  registryTags = [cur];
+  assert.equal((await get()).latest, next);
+  assert.equal(registryHits, hits);
+  r = await get('?fresh=1');
+  assert.deepEqual([r.latest, r.newer], [cur, false]);
+
+  // Registry down: says so, keeps what it knew.
+  registryDown = true;
+  r = await get('?fresh=1');
+  assert.deepEqual([r.latest, r.newer, r.failed], [cur, false, true]);
+  registryDown = false;
+
+  // Other admins and members are not told (they can't update the server).
+  const a2 = new Client();
+  assert.equal((await a2.req('POST', '/api/auth/login', { username: 'admin2nd', password: 'admin2nd-pass' })).status, 200);
+  assert.equal((await a2.req('GET', '/api/admin/update')).status, 403);
+
+  // Turned off: nothing is asked and nothing is shown.
+  assert.equal((await admin.req('PATCH', '/api/admin/settings', { updateCheck: false })).status, 200);
+  const hitsOff = registryHits;
+  r = await get('?fresh=1');
+  assert.deepEqual([r.enabled, r.latest, r.newer], [false, null, false]);
+  assert.equal(registryHits, hitsOff);
+  assert.equal((await admin.req('PATCH', '/api/admin/settings', { updateCheck: 'yes' })).status, 400);
+  assert.equal((await admin.req('PATCH', '/api/admin/settings', { updateCheck: true })).status, 200);
 });

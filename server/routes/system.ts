@@ -19,6 +19,7 @@ import { DEFAULT_PRIVACY, DEFAULT_TERMS } from '../legal.ts';
 import { mailError, mailInfo, sendMail, testMail } from '../mail.ts';
 import { redirectUri } from '../discord.ts';
 import { cdnBase } from './cdn.ts';
+import { updateInfo } from '../update.ts';
 
 const startedAt = Date.now();
 
@@ -132,6 +133,12 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
   }));
 
   app.get('/api/admin/mail', async () => mailInfo());
+
+  // 새 버전 알림: only the 최고관리자 (the one who runs the server and can update it).
+  app.get<{ Querystring: { fresh?: string } }>('/api/admin/update', async (req, reply) => {
+    if (currentUser(req)!.id !== topAdminId()) return fail(reply, 403, '최고관리자만 볼 수 있어요.');
+    return updateInfo(req.query.fresh === '1');
+  });
 
   app.post<{ Body: { to?: unknown } }>('/api/admin/mail/test', async (req, reply) => {
     const me = currentUser(req)!;

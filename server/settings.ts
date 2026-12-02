@@ -89,6 +89,8 @@ const defaults = {
   emailVerification: true,
   /** Members must link their Discord account before using the site (only once DISCORD_CLIENT_ID/SECRET are set). */
   discordLinkRequired: true,
+  /** Ask ghcr.io now and then whether a newer Aurora is out (only the 최고관리자 is told). */
+  updateCheck: true,
 };
 
 export const WEBHOOK_RE = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
@@ -170,6 +172,7 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
       case 'emailVerification':
       case 'discordLinkRequired':
       case 'cdnSitePath':
+      case 'updateCheck':
         if (typeof v !== 'boolean') throw new Error('설정 값이 올바르지 않아요.');
         next[k] = v;
         break;
