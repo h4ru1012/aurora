@@ -8,6 +8,8 @@
 
 **운영 상태**: 운영(ftp.h4ru.xyz)은 **0.3.3**. 사용자가 NAS 빌드까지 했고, 관리 → 설정 → 디스코드에서 세 값 모두 '받음', 메일 테스트도 됨, 디스코드 앱 Redirects(`https://ftp.h4ru.xyz/api/auth/discord/callback`) 등록, 약관을 기본 문구로 초기화하고 '다시 동의 받기' 적용까지 사용자가 함.
 
+**테스터용 설치 안내 문서 (2026-12-02)**: Claude Docs 'Aurora 설치 안내' https://claude.ai/artifact/Gk2fXqwfdW7kcmLchYvbjx — 사양·리눅스/시놀로지 설치·설치 마법사·nginx·메일/디스코드/CDN·환경 변수 표·PUID/PGROUPS·업데이트/백업·문제 해결. 내용 바꾸면 이 문서도 같이 고치기. (참고: `config.secureCookies` 는 안 쓰임 — 쿠키 Secure 는 접속 프로토콜 기준)
+
 **1.1.2 = 보안 점검 고침 (2026-12-02, 올림·릴리즈 끝, f70c353)**: Actions 성공(CI 우분투 ffmpeg 로 테스트 27개 통과), 두 곳 `latest`·`1.1.2` amd64+arm64 확인, Release v1.1.2. **운영이 이제 haru 로 돎(2026-12-02)**: compose 에 PUID 1026/PGID 100/PGROUPS 101, 빌드 후 `/proc/1/status` 가 Uid 1026·Gid 100·Groups 101 (사용자 확인). `docker exec aurora id` 는 시작 스크립트를 안 거쳐 항상 root 로 나오니 확인엔 `/proc/1/status` 를 쓸 것. 사용자가 사이트에서 올리기·이름 바꾸기·지우기 다 됨 확인. 사용자가 "파일 전부 확인해서 버그·취약점" 요청 → 서버 전부 읽음, 찾은 것 고침:
 1. **ffmpeg/ffprobe 형식 제한**(`FORMATS` = `-format_whitelist mov,matroska,avi,asf,flv,mpegts,mpeg,mp3,aac,flac,wav,ogg`, thumbs.ts): 내용이 HLS 재생목록인 가짜 .mp4 로 ffmpeg 가 다른 파일(남의 컨테이너 영상 등)을 열어 썸네일로 보여 줄 수 있었음. 이 PC ffmpeg(2026 최신)로 .m3u8 이름일 때 남의 영상 프레임을 뽑는 것 재현, 최신판은 .mp4 이름이면 자체로 막지만 운영 이미지(Debian bookworm ffmpeg 5.1)는 확인 못 함. 형식 제한 후 mp4·mov·mkv·webm·avi·wmv·flv·ts·m2ts·mpg·3gp 썸네일, mp3·m4a·aac·flac·wav·ogg·opus·wma 정보 정상 확인.
 2. **하루 다운로드 제한 우회**: `bytes=1-` 같은 Range 는 검사도 집계도 안 됐음 → `sendFile` 의 `beforeSend`(헤더 붙이기 전에 이번 응답 바이트로 검사)·`onSent`(응답마다 실제 바이트), 처음(0부터)은 'download'/'view' 줄, 나머지 조각은 'download-part'(오늘 양에만 더하고 활동 기록 목록에는 안 보임). 미리보기·재생은 '관리 → 설정 → 재생도 속도 제한'(speedLimitViewing)이 켜졌을 때만 오늘 양에 들어감(예전처럼 기본은 안 셈).
