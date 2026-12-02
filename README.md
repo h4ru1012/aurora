@@ -79,6 +79,17 @@ docker logs aurora --tail 20
 - `.env` 의 `TRUST_PROXY` 에 프록시 서버 IP를 적어요. 그래야 활동 기록과 로그인 차단에 방문자의 진짜 IP가 들어가요.
 - `PUBLIC_URL` 은 `https://` 주소로 바꿔요. 그러면 로그인 쿠키가 HTTPS에서만 오가요.
 
+### 5. CDN 을 다른 도메인으로 (선택)
+
+`CDN` 폴더의 파일을 `https://cdn.example.com/파일이름` 처럼 따로 된 도메인에서 내보낼 수 있어요.
+그 도메인에서는 CDN 파일만 열리고, 로그인 화면·관리 화면·API 는 열리지 않아요.
+
+1. DNS 에 `cdn.example.com` 을 사이트와 같은 곳으로 향하게 추가해요.
+2. 리버스 프록시에 `cdn.example.com` 을 하나 더 만들어 똑같이 `http://<서버 IP>:3100` 으로 넘겨요. 이때 `Host` 헤더를 그대로 넘겨야 해요(nginx: `proxy_set_header Host $host;`).
+3. **관리 → 설정 → CDN 주소** 에 `https://cdn.example.com` 을 넣고 저장해요. 파일 화면의 'CDN 링크 복사'가 새 주소로 바뀌어요.
+
+예전 링크(`사이트주소/c/파일이름`)도 계속 열려요. CDN 을 끄면(관리 → 설정 → CDN 공개 폴더) 두 주소 모두 바로 막혀요.
+
 ## 설정 값
 
 | 이름 | 뜻 | 기본 |
@@ -88,7 +99,7 @@ docker logs aurora --tail 20
 | `TRUST_PROXY` | 리버스 프록시 IP (여러 개면 쉼표) | 없음 |
 | `TZ` | 시간대 ("오늘" 다운로드량, 기록 시각) | `Asia/Seoul` |
 | `PUID`, `PGID` | root 대신 이 사용자 번호로 돌기 | 없음 (root) |
-| `CDN_URL` | CDN 링크만 다른 주소로 낼 때 | `PUBLIC_URL` |
+| `CDN_URL` | 'CDN 주소' 설정의 처음 값 (이제는 관리 → 설정에서 바꿔요) | 없음 |
 | `UPLOAD_CHUNK_SIZE`, `UPLOAD_PARALLEL` | 올릴 때 조각 크기, 동시에 올리는 조각 수 | `16M`, `3` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | 가입 인증 메일 | 없음 (인증 꺼짐) |
 | `SMTP_SECURE`, `SMTP_TLS_NAME` | 465 포트 쓸 때 `true` / 인증서 이름이 호스트와 다를 때 | 없음 |
@@ -106,5 +117,5 @@ docker logs aurora --tail 20
 
 - 시놀로지에서는 `network_mode: host` 가 꼭 필요해요. 브리지(`ports:`)로 켜면 방문자 IP가 전부 `172.x.0.1` 로 보여서, 로그인 차단이 모두에게 걸려요.
 - 파일 폴더 안에 `.aurora` 폴더가 생겨요(휴지통, 올리는 중인 파일). 화면에는 안 보여요.
-- `CDN` 이라는 최상위 폴더 안의 파일은 로그인 없이 누구나 `/c/경로` 로 받을 수 있어요(관리 → 설정에서 끄기·폴더 바꾸기).
+- `CDN` 이라는 최상위 폴더 안의 파일은 로그인 없이 누구나 `/c/경로` 로 받을 수 있어요(관리 → 설정에서 끄기·폴더·주소 바꾸기).
 - 버전은 사이드바 아래와 관리 → 개요에 `Aurora V1` 처럼 보여요.

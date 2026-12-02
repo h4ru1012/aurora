@@ -199,6 +199,44 @@ test('CDN folder is public, everything else is not', async () => {
   assert.equal((await fetch(`${base}/c/`)).status, 404);
 });
 
+test('a separate CDN address serves CDN files only, and links use it', async () => {
+  const onCdn = (p: string, init: RequestInit = {}) => fetch(base + p, { ...init, headers: { 'x-forwarded-host': 'cdn.test', ...(init.headers as Record<string, string>) } });
+  // The site's own host, a path, or junk are refused.
+  assert.equal((await admin.req('PATCH', '/api/admin/settings', { cdnDomain: 'localhost' })).status, 400);
+  assert.equal((await admin.req('PATCH', '/api/admin/settings', { cdnDomain: 'https://cdn.test/c' })).status, 400);
+  assert.equal((await admin.req('PATCH', '/api/admin/settings', { cdnDomain: 'ftp://cdn.test' })).status, 400);
+  const set = await admin.req('PATCH', '/api/admin/settings', { cdnDomain: ' cdn.test/ ' });
+  assert.equal(set.status, 200);
+  assert.equal(set.json.settings.cdnDomain, 'https://cdn.test');
+
+  const list = await admin.req('GET', '/api/fs/list?path=CDN');
+  assert.equal(list.json.entries.find((e: { name: string }) => e.name === 'a.css').cdn, 'https://cdn.test/a.css');
+  assert.equal((await admin.req('GET', '/api/admin/system')).json.cdnUrl, 'https://cdn.test/');
+
+  const r = await onCdn('/a.css');
+  assert.equal(r.status, 200);
+  assert.equal(await r.text(), 'body{}');
+  assert.equal(r.headers.get('access-control-allow-origin'), '*');
+  assert.equal((await onCdn('/c/a.css')).status, 200); // old /c/ links on the new address
+  assert.equal((await fetch(`${base}/c/a.css`)).status, 200); // and on the site
+  assert.equal((await onCdn('/a.css', { method: 'OPTIONS' })).status, 204);
+  // Nothing of the site under the CDN address.
+  for (const p of ['/', '/files', '/api/me', '/api/cdn', `/${encodeURIComponent('../비밀/key.txt')}`, '/../비밀/key.txt', '/CDN']) {
+    assert.equal((await onCdn(p)).status, 404, p);
+  }
+  // Writes never reach the site (the cross-site check or the CDN host answers first).
+  assert.ok([403, 405].includes((await onCdn('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://cdn.test' }, body: '{}' })).status));
+  assert.equal((await onCdn('/api/me')).headers.get('set-cookie'), null);
+
+  // CDN off → the address answers nothing; cleared address → links go back to /c/.
+  await admin.req('PATCH', '/api/admin/settings', { cdnEnabled: false });
+  assert.equal((await onCdn('/a.css')).status, 404);
+  await admin.req('PATCH', '/api/admin/settings', { cdnEnabled: true, cdnDomain: '' });
+  const back = await admin.req('GET', '/api/fs/list?path=CDN');
+  assert.equal(back.json.entries.find((e: { name: string }) => e.name === 'a.css').cdn, `${base}/c/a.css`);
+  assert.equal((await onCdn('/api/me')).status, 200); // the site again (not signed in)
+});
+
 test('Range requests and HTML served as text', async () => {
   fs.writeFileSync(path.join(files, '사진', 'x.html'), '<script>alert(1)</script>');
   const r = await fetch(`${base}/api/fs/file?path=${encodeURIComponent('사진/x.html')}`, { headers: { cookie: admin.cookie, range: 'bytes=0-7' } });
