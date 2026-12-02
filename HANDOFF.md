@@ -16,7 +16,8 @@
 5. **인증 메일에 가입 이름 안 넣음**(`codeMail(code, purpose, minutes)`): 남의 주소로 아무 문구나 보내는 데 쓰일 수 있었음.
 6. **잠긴 공유 링크**: 비밀번호 전엔 이름·폴더 여부 안 줌(`name: null, isDir: false`).
 - 테스트 27개(새 'review 3' + 기존 테스트에 Range·잠긴 링크·Host 헤더 검사 추가). 로컬 ffmpeg 는 원래 막혀서 ffmpeg 테스트는 CI(우분투 ffmpeg)에서 의미 있음.
-- 참고로 남긴 것: 운영 컨테이너 root 실행 → PUID/PGID 는 코드 준비·검증 끝(2026-11-18 Docker Desktop), 사용자에게 NAS compose 에 넣는 법 안내.
+- **PUID 시도 (2026-12-02)**: 사용자가 `/volume2/ftp` root 파일 chown 1026:100 함, compose 에 PUID/PGID 넣고 빌드 → `attempt to write a readonly database` 로 재시작 반복(502). 원인: `/volume1/docker/aurora/db` ACL 이 쓰기를 administrators 그룹(101)·ContainerManager 에만 주는데, entrypoint 가 `--clear-groups` 로 그룹을 다 뗌. haru 로 직접 `touch` 는 OK(그룹 있어서). 사용자가 두 줄 지워 root 로 되돌림.
+  - 고침(1.1.2 에 포함): entrypoint 에 **`PGROUPS`**(예 `101`, 숫자·쉼표만) → `setpriv --groups`. 사용자는 PUID/PGID 와 함께 `PGROUPS: "101"` 넣으면 됨. **이미지로는 아직 시험 못 함**(Docker Desktop 꺼짐) — 다시 502 나면 바로 세 줄 빼라고 안내.
 
 **1.1.1 (2026-12-02, 올림·릴리즈 끝, a6a2e66)**: Actions 성공, 두 곳 `latest`·`1.1.1` amd64+arm64 확인, Release v1.1.1. NAS 빌드는 사용자가 할 일. 사용자 요청으로 ① CDN 주소에서 사이트식 경로(`cdn.h4ru.xyz/cdn/…`, `/c/…`)를 받아 주던 것 뺌 ② 사이트의 옛 `/c/…` → `/cdn/` 301 도 없앰(이제 404, 1.0 링크는 안 열림). 스위치는 그대로: '사이트 주소로도 열기' 켜면 `ftp…/cdn/파일`, CDN 주소 있으면 `cdn…/파일`, 둘 다면 둘 다 — 이제 `<CDN 주소>/<경로>` 만(CDN 폴더 안에 진짜 `cdn`·`c` 폴더가 있으면 그건 열림). 테스트 26개.
 

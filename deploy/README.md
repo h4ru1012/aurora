@@ -67,8 +67,12 @@ cd /volume1/docker/aurora && sudo docker compose pull && sudo docker compose up 
 2. 그 사용자가 `/volume2/ftp` 공유 폴더에 읽기/쓰기 권한이 있는지 DSM → 공유 폴더 → 권한에서 확인해요.
 3. 예전에 root 로 올라간 파일은 그 사용자가 못 고칠 수 있어요. 한 번만 주인을 바꿔 줘요:
    `sudo find /volume2/ftp -user root -exec chown 1026:100 {} +`
-4. `/volume1/docker/aurora/.env` 에 `PUID=1026` 과 `PGID=100` 두 줄을 넣고 Container Manager 에서 다시 빌드해요.
+4. compose 의 `environment:` 에 `PUID: "1026"`, `PGID: "100"` 을 넣고 Container Manager 에서 다시 빌드해요.
    (데이터베이스·썸네일·휴지통 폴더의 주인은 켜질 때 자동으로 바뀌어요.)
+5. **시놀로지 주의 (2026-12-02 에 겪음)**: `docker` 공유 폴더는 보통 administrators 그룹에만 쓰기를 줘요.
+   aurora 는 PUID 로 바뀔 때 다른 그룹을 다 떼서, 그대로면 `attempt to write a readonly database` 로 켜지자마자 꺼져요(502).
+   `id haru` 에 `101(administrators)` 가 보이면 `PGROUPS: "101"` 도 같이 넣어요.
+   확인: SSH 에서 haru 로 `touch /volume1/docker/aurora/db/test.txt && echo OK` 가 `OK` 면 이 방법으로 돼요.
 
-되돌리려면 두 줄을 지우고 다시 빌드하면 돼요.
+되돌리려면 넣은 줄을 지우고 다시 빌드하면 돼요.
 - 데이터베이스·썸네일은 `/volume1/docker/aurora/db` 에 있어요. 백업은 이 폴더만 챙기면 돼요.
