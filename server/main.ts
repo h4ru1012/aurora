@@ -23,6 +23,7 @@ import { auditVisit } from './audit.ts';
 import { blockWholeSite, purgeOldFailures } from './blocks.ts';
 import { purgeOldCodes } from './email.ts';
 import { serverAlert } from './notify.ts';
+import { startUpdateChecks } from './update.ts';
 
 export async function buildApp() {
   const app = Fastify({
@@ -224,6 +225,7 @@ if (import.meta.main) {
   await app.listen({ port: config.port, host: config.host });
   app.log.info(`[Aurora] 실행 중 → ${config.publicUrl}  (파일: ${config.filesRoot})`);
   void serverAlert('start', { version, lastAlive }, 10_000);
+  startUpdateChecks();
   if (needsSetup()) {
     const line = '='.repeat(60);
     console.log(`

@@ -708,7 +708,7 @@ function SettingsForm() {
           </div>
         </Field>
 
-        <Field label="새 버전 알림" hint="하루 몇 번 ghcr.io 에 Aurora 새 버전이 있는지 물어봐요(이 사이트에 대한 것은 보내지 않아요). 새 버전이 나오면 최고관리자 화면 위쪽에 알려요.">
+        <Field label="새 버전 알림" hint="서버가 1시간에 한 번 ghcr.io 에 Aurora 새 버전이 있는지 물어봐요(이 사이트에 대한 것은 보내지 않아요). 새 버전이 나오면 최고관리자 화면 위쪽에 알려요.">
           <Switch checked={f.updateCheck} onCheckedChange={(v) => set('updateCheck', v)} />
         </Field>
 

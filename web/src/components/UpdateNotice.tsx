@@ -22,7 +22,9 @@ export function useUpdateInfo() {
     queryKey: ['update'],
     queryFn: () => api.get<UpdateInfo>('/api/admin/update'),
     enabled: top,
-    staleTime: 60 * 60_000,
+    // Only reads what the server last found (the server asks ghcr.io once an hour by itself).
+    staleTime: 5 * 60_000,
+    refetchInterval: 10 * 60_000,
     refetchOnWindowFocus: false,
   });
 }
