@@ -1,11 +1,10 @@
 // "새 버전이 나왔어요": asks the public image registry (ghcr.io) which versions exist, so the 최고관리자
 // can be told when there is a newer one. Only the list of image tags is fetched; nothing about this site is sent.
-// The server asks by itself once an hour (startUpdateChecks), so a new version shows up within about an hour.
+// The server asks by itself on every hour (1:00, 2:00, …; startUpdateChecks), so a new version shows up by the next hour.
 import { appVersion, config } from './config.ts';
 import { getSettings } from './settings.ts';
 
-const EVERY = 60 * 60_000; // asked by itself this often
-const OK_TTL = EVERY; // a found answer counts as current this long
+const OK_TTL = 60 * 60_000; // a found answer counts as current this long (it is asked for again on every hour)
 const FAIL_TTL = 30 * 60_000; // a failed check is tried again after 30 minutes
 
 export interface UpdateInfo {
@@ -60,15 +59,26 @@ function check(): Promise<void> {
   return running;
 }
 
-/** From start: ask in a moment (the network may still be coming up), then every hour, while 새 버전 알림 is on. */
+/** Time until the next hh:00 (server time zone). */
+export function msToNextHour(now = new Date()): number {
+  const next = new Date(now);
+  next.setMinutes(60, 0, 0); // rolls over into the next hour
+  return next.getTime() - now.getTime();
+}
+
+/** From start: ask in a moment (the network may still be coming up), then on every hour, while 새 버전 알림 is on. */
 export function startUpdateChecks(): void {
   const tick = () => {
-    // Not again when someone just asked (지금 다시 확인), so it stays about one question an hour.
+    // Not again when someone asked a moment ago (지금 다시 확인, or the check right after start).
     const age = cache ? Date.now() - cache.at : Infinity;
-    if (getSettings().updateCheck && age > EVERY - 5 * 60_000) void check();
+    if (getSettings().updateCheck && age > 2 * 60_000) void check();
+  };
+  const onTheHour = () => {
+    tick();
+    setTimeout(onTheHour, msToNextHour()).unref();
   };
   setTimeout(tick, 15_000).unref();
-  setInterval(tick, EVERY).unref();
+  setTimeout(onTheHour, msToNextHour()).unref();
 }
 
 /** What the 최고관리자 sees. Asks right away when there is no recent answer (just turned on) or `fresh` is asked for. */

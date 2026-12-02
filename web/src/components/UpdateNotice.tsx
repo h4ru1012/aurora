@@ -22,9 +22,15 @@ export function useUpdateInfo() {
     queryKey: ['update'],
     queryFn: () => api.get<UpdateInfo>('/api/admin/update'),
     enabled: top,
-    // Only reads what the server last found (the server asks ghcr.io once an hour by itself).
+    // Only reads what the server last found: the server asks ghcr.io on every hour, so this reads again
+    // at hh:01 (a minute of room for this computer's clock being a little off from the server's).
     staleTime: 5 * 60_000,
-    refetchInterval: 10 * 60_000,
+    refetchInterval: () => {
+      const next = new Date();
+      next.setMinutes(1, 0, 0);
+      if (next.getTime() <= Date.now()) next.setHours(next.getHours() + 1);
+      return next.getTime() - Date.now();
+    },
     refetchOnWindowFocus: false,
   });
 }
