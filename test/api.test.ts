@@ -222,8 +222,9 @@ test('a separate CDN address serves CDN files only, and links use it', async () 
   assert.equal(r.status, 200);
   assert.equal(await r.text(), 'body{}');
   assert.equal(r.headers.get('access-control-allow-origin'), '*');
-  assert.equal((await onCdn('/c/a.css')).status, 200); // site-style links on the new address
-  assert.equal((await onCdn('/cdn/a.css')).status, 200);
+  // Only <address>/<path>: site-style paths don't work on the CDN address.
+  assert.equal((await onCdn('/c/a.css')).status, 404);
+  assert.equal((await onCdn('/cdn/a.css')).status, 404);
   assert.equal((await fetch(`${base}/cdn/a.css`)).status, 200); // and on the site
   // The site's own /cdn/ (and /c/) can be closed once there is a CDN address.
   await admin.req('PATCH', '/api/admin/settings', { cdnSitePath: false });
