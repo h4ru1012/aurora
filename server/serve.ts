@@ -31,6 +31,10 @@ interface SendOptions {
   name?: string;
   /** Called once when a full (non-range or range-from-0) download starts. */
   onDownload?: (bytes: number) => void;
+  /** Called first with the bytes this response would send (the whole file or one range); may throw to refuse. */
+  beforeSend?: (bytes: number) => void;
+  /** Called for every response that sends bytes: how many, and where in the file they start. */
+  onSent?: (bytes: number, start: number) => void;
   cacheSeconds?: number;
   /** Public CDN files: shared cache + any site may load them. */
   publicCache?: boolean;
@@ -64,6 +68,12 @@ export function sendFile(req: FastifyRequest, reply: FastifyReply, abs: string, 
   const type = mimeOf(name);
   const etag = `W/"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
 
+  // Refused (e.g. over the daily download amount) before any file header is set, so the error is plain JSON.
+  if (opts.beforeSend && req.method !== 'HEAD' && req.headers['if-none-match'] !== etag) {
+    const r = req.headers.range && st.size > 0 ? parseRange(req.headers.range, st.size) : null;
+    if (r !== 'invalid') opts.beforeSend(r ? r.end - r.start + 1 : st.size);
+  }
+
   reply.header('accept-ranges', 'bytes');
   reply.header('etag', etag);
   reply.header('last-modified', st.mtime.toUTCString());
@@ -93,7 +103,9 @@ export function sendFile(req: FastifyRequest, reply: FastifyReply, abs: string, 
     return reply.send();
   }
   if (range) {
+    const length = range.end - range.start + 1;
     if (range.start === 0) opts.onDownload?.(st.size);
+    opts.onSent?.(length, range.start);
     reply.code(206);
     reply.header('content-range', `bytes ${range.start}-${range.end}/${st.size}`);
     reply.header('content-length', range.end - range.start + 1);
@@ -101,6 +113,7 @@ export function sendFile(req: FastifyRequest, reply: FastifyReply, abs: string, 
     return reply.send(through(part, opts.throttle));
   }
   opts.onDownload?.(st.size);
+  opts.onSent?.(st.size, 0);
   reply.header('content-length', st.size);
   const whole = fs.createReadStream(abs, { highWaterMark: 1024 * 1024 });
   return reply.send(through(whole, opts.throttle));

@@ -49,6 +49,10 @@ export const users = {
   byUsername(username: string): User | undefined {
     return db.prepare('SELECT * FROM users WHERE username = ?').get(username) as User | undefined;
   },
+  /** Taken in any letter case ("Haru" when "haru" exists): new accounts may not look like an existing one. */
+  nameTaken(username: string): boolean {
+    return !!db.prepare('SELECT 1 FROM users WHERE username = ? COLLATE NOCASE').get(username);
+  },
   all(): User[] {
     return db.prepare("SELECT * FROM users ORDER BY role = 'admin' DESC, created_at").all() as unknown as User[];
   },
@@ -228,7 +232,7 @@ export function markGone(u: Pick<User, 'id' | 'username' | 'email'>, how: 'withd
 }
 
 export function isGone(username: string): boolean {
-  return !!db.prepare('SELECT 1 FROM gone_accounts WHERE username = ?').get(username);
+  return !!db.prepare('SELECT 1 FROM gone_accounts WHERE username = ? COLLATE NOCASE').get(username);
 }
 
 /** Accounts that left or were deleted and used this e-mail. */

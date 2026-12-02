@@ -279,7 +279,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         }
       }
       if (!invite && !getSettings().signupOpen) return fail(reply, 403, '지금은 초대 코드가 있어야 가입할 수 있어요.');
-      if (users.byUsername(username)) return fail(reply, 409, '이미 쓰고 있는 아이디예요.');
+      if (users.nameTaken(username)) return fail(reply, 409, '이미 쓰고 있는 아이디예요. (대소문자만 다른 아이디도 안 돼요)');
       if (isGone(username)) return fail(reply, 403, '탈퇴했거나 삭제된 계정의 아이디는 다시 쓸 수 없어요. 다른 아이디로 가입해 주세요.');
 
       db.exec('BEGIN');
@@ -356,7 +356,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const rows = db
       .prepare(
         `SELECT id, action, path, bytes, at, ip, country, ua, detail, user_id AS userId, ? AS username, ? AS name
-         FROM activity WHERE user_id = ? AND id < ? AND action NOT IN ('browse') ORDER BY id DESC LIMIT ?`,
+         FROM activity WHERE user_id = ? AND id < ? AND action NOT IN ('browse', 'download-part') ORDER BY id DESC LIMIT ?`,
       )
       .all(u.username, u.name, u.id, before, limit + 1) as { id: number }[];
     return { activity: rows.slice(0, limit), more: rows.length > limit };

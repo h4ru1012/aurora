@@ -167,7 +167,8 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
     if (!alive(s)) return fail(reply, 404, '없거나 만료된 링크예요.');
     const base = { id: s.id, name: s.path.split('/').pop(), isDir: s.is_dir === 1, expiresAt: s.expires_at, siteName: config.siteName };
     if (!currentUser(req) && req.query.refresh !== '1') auditBrowse(req, `s/${s.id}`);
-    if (!unlocked(req, s)) return { ...base, locked: true };
+    // Behind a password nothing about what is shared shows: not its name, not whether it is a folder.
+    if (!unlocked(req, s)) return { id: s.id, name: null, isDir: false, expiresAt: s.expires_at, siteName: config.siteName, locked: true };
     try {
       const entry = statEntry(s.path, base.name!);
       if (!entry) throw new PathError(404, '공유된 파일이 지금은 없어요.');

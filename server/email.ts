@@ -60,7 +60,7 @@ export async function sendCode(user: User, email: string, purpose: 'signup' | 'c
     user.id, email, purpose, hashCode(user.id, code), now, now + CODE_MINUTES * 60_000,
   );
   db.prepare('INSERT INTO email_sends (user_id, at) VALUES (?, ?)').run(user.id, now);
-  await sendMail(email, `인증 코드 ${code.slice(0, 4)} ${code.slice(4)}`, codeMail(user.name, code, purpose, CODE_MINUTES));
+  await sendMail(email, `인증 코드 ${code.slice(0, 4)} ${code.slice(4)}`, codeMail(code, purpose, CODE_MINUTES));
 }
 
 /** Where the latest code went (for "다시 보내기" and the screen text). */

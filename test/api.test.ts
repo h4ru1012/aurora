@@ -1,6 +1,7 @@
 // End-to-end API tests: starts a real server on a temp data folder.
 import assert from 'node:assert/strict';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -178,10 +179,16 @@ test('share links: expiry, password, no escape from the shared folder', async ()
   const s = await admin.req('POST', '/api/shares', { path: '사진', days: 1, password: 'pw12' });
   const id = s.json.share.id;
   const visitor = new Client();
-  assert.equal((await visitor.req('GET', `/api/s/${id}`)).json.locked, true);
+  const locked = (await visitor.req('GET', `/api/s/${id}`)).json;
+  assert.equal(locked.locked, true);
+  // Nothing about what is behind the password: not the name, not whether it is a folder.
+  assert.equal(locked.name, null);
+  assert.equal(locked.isDir, false);
+  assert.equal(locked.entry, undefined);
   assert.equal((await visitor.req('GET', `/api/s/${id}/list`)).status, 401);
   assert.equal((await visitor.req('POST', `/api/s/${id}/unlock`, { password: 'wrong' })).status, 401);
   assert.equal((await visitor.req('POST', `/api/s/${id}/unlock`, { password: 'pw12' })).status, 200);
+  assert.equal((await visitor.req('GET', `/api/s/${id}`)).json.name, '사진');
   const list = await visitor.req('GET', `/api/s/${id}/list`);
   assert.ok(list.json.entries.some((e: { name: string }) => e.name === '여행'));
   assert.equal((await visitor.req('GET', `/api/s/${id}/file?path=${encodeURIComponent('../비밀/key.txt')}`)).status, 400);
@@ -202,7 +209,23 @@ test('CDN folder is public, everything else is not', async () => {
 });
 
 test('a separate CDN address serves CDN files only, and links use it', async () => {
-  const onCdn = (p: string, init: RequestInit = {}) => fetch(base + p, { ...init, headers: { 'x-forwarded-host': 'cdn.test', ...(init.headers as Record<string, string>) } });
+  // fetch can't set Host, so this one goes through node:http (the proxy passes the browser's Host on).
+  const onCdn = (p: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) =>
+    new Promise<{ status: number; text: () => Promise<string>; headers: { get: (k: string) => string | null } }>((resolve, reject) => {
+      const r = http.request(`${base}${p}`, { method: init.method ?? 'GET', headers: { ...init.headers, host: `cdn.test:${PORT}` } }, (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () =>
+          resolve({
+            status: res.statusCode ?? 0,
+            text: async () => Buffer.concat(chunks).toString('utf8'),
+            headers: { get: (k: string) => (res.headers[k.toLowerCase()] as string | undefined) ?? null },
+          }),
+        );
+      });
+      r.on('error', reject);
+      r.end(init.body);
+    });
   // The site's own host, a path, or junk are refused.
   assert.equal((await admin.req('PATCH', '/api/admin/settings', { cdnDomain: 'localhost' })).status, 400);
   assert.equal((await admin.req('PATCH', '/api/admin/settings', { cdnDomain: 'https://cdn.test/c' })).status, 400);
@@ -239,6 +262,9 @@ test('a separate CDN address serves CDN files only, and links use it', async () 
   for (const p of ['/', '/files', '/api/me', '/api/cdn', `/${encodeURIComponent('../비밀/key.txt')}`, '/../비밀/key.txt', '/CDN']) {
     assert.equal((await onCdn(p)).status, 404, p);
   }
+  // X-Forwarded-Host (which a visitor can add) neither opens the site on the CDN address nor the other way round.
+  assert.equal((await onCdn('/api/me', { headers: { 'x-forwarded-host': 'localhost' } })).status, 404);
+  assert.equal((await fetch(`${base}/api/me`, { headers: { 'x-forwarded-host': 'cdn.test' } })).status, 200);
   // Writes never reach the site (the cross-site check or the CDN host answers first).
   assert.ok([403, 405].includes((await onCdn('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://cdn.test' }, body: '{}' })).status));
   assert.equal((await onCdn('/api/me')).headers.get('set-cookie'), null);
@@ -490,13 +516,18 @@ test('limits: daily download amount, member upload quota, folder size cap; usage
   assert.match(second.json.error, /하루에 내려받을 수 있는 양/);
   assert.equal((await m.req('POST', '/api/fs/zip', { paths: ['CDN/big.bin'] })).status, 429);
   assert.equal((await m.req('GET', '/api/fs/file?path=CDN/big.bin')).status, 200); // opening isn't limited
+  // Ranges count by the bytes they send: "all but the first byte" no longer slips past the limit.
+  const ranged = (range: string) => fetch(`${base}/api/fs/file?path=CDN/big.bin&dl=1`, { headers: { cookie: m.cookie, range } });
+  assert.equal((await ranged('bytes=1-')).status, 429);
+  assert.equal((await ranged('bytes=1-1000')).status, 206); // 1000 bytes still fit (8192 + 1000 ≤ 10240)
+  assert.equal((await ranged('bytes=2000-3999')).status, 429);
 
   assert.equal((await m.req('POST', '/api/uploads', { dir: 'CDN', name: 'a.txt', size: 3000 })).status, 201);
   // Only finished uploads count, so starting a second one is still fine.
   const over = await m.req('POST', '/api/uploads', { dir: 'CDN', name: 'b.txt', size: 3000 });
   assert.equal(over.status, 201);
   const usage = (await m.req('GET', '/api/me/usage')).json;
-  assert.equal(usage.downloadToday, 8 * 1024);
+  assert.equal(usage.downloadToday, 8 * 1024 + 1000);
   assert.equal(usage.downloadLimit, 10 * 1024);
   assert.equal(usage.uploadQuota, 4 * 1024);
 
@@ -1096,4 +1127,33 @@ test('review 2: error replies, links follow their maker, log wipe, a resent last
   assert.equal((await admin.req('POST', '/api/admin/maintenance', { action: 'activity' })).status, 200);
   const adminKind = (await admin.req('GET', '/api/admin/activity?kind=admin&limit=50')).json.activity.map((x: { action: string }) => x.action);
   assert.ok(adminKind.includes('clear-log'), JSON.stringify(adminKind));
+});
+
+test('review 3: look-alike usernames, no free text in code mails, ffmpeg reads only real media', async () => {
+  // "BOSS" looks like the admin "boss": refused.
+  const look = await new Client().req('POST', '/api/auth/signup', { agree: true, username: 'BOSS', name: 'x', password: 'boss-like-1', email: 'look@example.com' });
+  assert.equal(look.status, 409);
+
+  // The name typed at signup doesn't go into the mail sent to the typed address.
+  await admin.req('PATCH', '/api/admin/settings', { emailVerification: true });
+  const mailDir = path.join(tmp, 'mail');
+  const before = new Set(fs.existsSync(mailDir) ? fs.readdirSync(mailDir) : []);
+  const spam = await new Client().req('POST', '/api/auth/signup', { agree: true, username: 'spam1', name: 'evil.example 에서 확인하세요', password: 'spam-pass1', email: 'victim@example.com' });
+  assert.equal(spam.status, 201);
+  const sent = fs.readdirSync(mailDir).filter((f) => !before.has(f)).map((f) => JSON.parse(fs.readFileSync(path.join(mailDir, f), 'utf8')) as { to: string; text: string });
+  const toVictim = sent.find((m) => m.to === 'victim@example.com');
+  assert.ok(toVictim, 'a code mail went out');
+  assert.ok(!toVictim.text.includes('evil.example'), toVictim.text);
+  await admin.req('PATCH', '/api/admin/settings', { emailVerification: false });
+
+  // A ".mp4" that is really a playlist pointing at another (private) video gets no thumbnail.
+  const ff = process.env.FFMPEG_PATH || 'ffmpeg';
+  const made = spawnSync(ff, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=160x120:rate=10', '-t', '4', '-pix_fmt', 'yuv420p', path.join(files, '비밀', 'private.mp4')]);
+  if (made.status === 0) {
+    const target = path.join(files, '비밀', 'private.mp4').split(path.sep).join('/');
+    fs.writeFileSync(path.join(files, '사진', 'evil.mp4'), `#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:4.0,\nfile:${target}\n#EXT-X-ENDLIST\n`);
+    assert.equal((await admin.req('GET', `/api/fs/thumb?path=${encodeURIComponent('사진/evil.mp4')}`)).status, 404);
+    // The real video still gets one.
+    assert.equal((await admin.req('GET', `/api/fs/thumb?path=${encodeURIComponent('비밀/private.mp4')}`)).status, 200);
+  }
 });

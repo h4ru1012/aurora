@@ -28,7 +28,7 @@ export function startOfToday(): number {
 export function downloadedToday(userId: number): number {
   return (
     db
-      .prepare("SELECT COALESCE(SUM(bytes), 0) AS n FROM activity WHERE user_id = ? AND action IN ('download', 'zip') AND at >= ?")
+      .prepare("SELECT COALESCE(SUM(bytes), 0) AS n FROM activity WHERE user_id = ? AND action IN ('download', 'download-part', 'view', 'zip') AND at >= ?")
       .get(userId, startOfToday()) as { n: number }
   ).n;
 }

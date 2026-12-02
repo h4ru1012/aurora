@@ -16,7 +16,8 @@ import { formatBytes, formatDate } from '@/lib/utils';
 
 interface ShareInfo {
   id: string;
-  name: string;
+  /** null while the link is locked (the name shows only after the password). */
+  name: string | null;
   isDir: boolean;
   expiresAt: number | null;
   siteName: string;
@@ -67,7 +68,7 @@ export function ShareViewPage() {
   const isRefresh = useRefreshMark(id);
   const info = useQuery({ queryKey: ['share', id], queryFn: () => api.get<ShareInfo>(`/api/s/${id}${isRefresh() ? '?refresh=1' : ''}`), retry: false });
   const s = info.data;
-  usePageTitle(s?.name);
+  usePageTitle(s?.name ?? undefined);
   const list = useQuery({
     queryKey: ['share-list', id, sub],
     queryFn: () => api.get<{ entries: Entry[] }>(`/api/s/${id}/list?path=${encodeURIComponent(sub)}`),

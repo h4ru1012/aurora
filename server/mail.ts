@@ -108,9 +108,10 @@ export function mailError(err: unknown): string {
 }
 
 /** A big, easy-to-read 8-digit code. */
-export function codeMail(name: string, code: string, purpose: 'signup' | 'change', minutes: number) {
+export function codeMail(code: string, purpose: 'signup' | 'change', minutes: number) {
   const pretty = `${code.slice(0, 4)} ${code.slice(4)}`;
-  const intro = purpose === 'signup' ? `${name} 님, ${config.siteName} 가입 화면에 아래 인증 코드를 넣어 주세요.` : `${name} 님, 이메일을 바꾸려면 아래 인증 코드를 넣어 주세요.`;
+  // No name in it: whatever someone types as their name at signup would otherwise go to any address they type.
+  const intro = purpose === 'signup' ? `${config.siteName} 가입 화면에 아래 인증 코드를 넣어 주세요.` : '이메일을 바꾸려면 아래 인증 코드를 넣어 주세요.';
   const html = shell(
     '이메일 인증 코드',
     `<p style="${P};margin-bottom:20px">${esc(intro)}</p>

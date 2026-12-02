@@ -248,13 +248,19 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       if (!rel) throw new PathError(400, '파일을 골라 주세요.');
       const download = req.query.dl === '1';
       assertCan(u, rel, download ? 'download' : 'open');
-      // Only a fresh download counts (resuming the same file with a Range request doesn't count twice).
-      if (download && !String(req.headers.range ?? '').match(/^bytes=[1-9]/)) assertDownloadAllowed(u, fs.statSync(absPath(rel)).size);
+      // What goes toward the daily download amount: downloads, and opening / playing too when
+      // 관리 → 설정 limits viewing as well. Counted by the bytes each response really sends,
+      // so asking for "everything but the first byte" (or many small ranges) can't slip past it.
+      const counts = download || limitViewing();
       return sendFile(req, reply, absPath(rel), {
         download,
-        throttle: download || limitViewing() ? memberThrottle(u, 'down') : null,
-        // Opening (preview/play) and downloading are both logged, once per start (not per video seek).
-        onDownload: (bytes) => audit(req, download ? 'download' : 'view', { path: rel, bytes: download ? bytes : 0 }),
+        throttle: counts ? memberThrottle(u, 'down') : null,
+        beforeSend: counts ? (bytes) => assertDownloadAllowed(u, bytes) : undefined,
+        onSent: (bytes, start) => {
+          // One log line per start (not per video seek); the later pieces only add to today's amount.
+          if (start === 0) audit(req, download ? 'download' : 'view', { path: rel, bytes: counts ? bytes : 0 });
+          else if (counts) audit(req, 'download-part', { path: rel, bytes });
+        },
       });
     } catch (err) {
       return handleFsError(reply, err);
