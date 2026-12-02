@@ -1196,7 +1196,7 @@ test('새 버전 알림: newest x.y.z tag, told to the 최고관리자 only, kep
   // Compared as numbers (…+10 beats …+2), and latest / 1 / sha-… / -rc tags are not versions.
   registryTags = ['latest', String(a), 'sha-abc1234', '0.9.99', cur, `${a}.${b}.${c + 2}`, next, `${a}.${b + 1}.0-rc1`];
   const get = async (q = '') => (await admin.req('GET', `/api/admin/update${q}`)).json;
-  let r = await get();
+  let r = await get('?fresh=1'); // the server may already have asked by itself at start
   assert.equal(r.enabled, true);
   assert.equal(r.current, cur);
   assert.equal(r.latest, next);

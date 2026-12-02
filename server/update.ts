@@ -1,9 +1,11 @@
 // "새 버전이 나왔어요": asks the public image registry (ghcr.io) which versions exist, so the 최고관리자
 // can be told when there is a newer one. Only the list of image tags is fetched; nothing about this site is sent.
+// The server asks by itself once an hour (startUpdateChecks), so a new version shows up within about an hour.
 import { appVersion, config } from './config.ts';
 import { getSettings } from './settings.ts';
 
-const OK_TTL = 6 * 60 * 60_000; // a found answer is kept 6 hours
+const EVERY = 60 * 60_000; // asked by itself this often
+const OK_TTL = EVERY; // a found answer counts as current this long
 const FAIL_TTL = 30 * 60_000; // a failed check is tried again after 30 minutes
 
 export interface UpdateInfo {
@@ -58,7 +60,18 @@ function check(): Promise<void> {
   return running;
 }
 
-/** What the 최고관리자 sees. Asks the registry when the saved answer is old (or `fresh` is asked for). */
+/** From start: ask in a moment (the network may still be coming up), then every hour, while 새 버전 알림 is on. */
+export function startUpdateChecks(): void {
+  const tick = () => {
+    // Not again when someone just asked (지금 다시 확인), so it stays about one question an hour.
+    const age = cache ? Date.now() - cache.at : Infinity;
+    if (getSettings().updateCheck && age > EVERY - 5 * 60_000) void check();
+  };
+  setTimeout(tick, 15_000).unref();
+  setInterval(tick, EVERY).unref();
+}
+
+/** What the 최고관리자 sees. Asks right away when there is no recent answer (just turned on) or `fresh` is asked for. */
 export async function updateInfo(fresh = false): Promise<UpdateInfo> {
   const enabled = getSettings().updateCheck;
   if (enabled) {
