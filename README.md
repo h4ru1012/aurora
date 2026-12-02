@@ -99,6 +99,7 @@ docker logs aurora --tail 20
 | `TRUST_PROXY` | 리버스 프록시 IP (여러 개면 쉼표) | 없음 |
 | `TZ` | 시간대 ("오늘" 다운로드량, 기록 시각) | `Asia/Seoul` |
 | `PUID`, `PGID` | root 대신 이 사용자 번호로 돌기 | 없음 (root) |
+| `PGROUPS` | PUID 로 돌 때 함께 둘 그룹 번호(쉼표로). 시놀로지에서 그 사용자가 administrators 그룹(보통 101)을 통해서만 폴더에 쓸 수 있을 때 `101` | 없음 |
 | `CDN_URL` | 'CDN 주소' 설정의 처음 값 (이제는 관리 → 설정에서 바꿔요) | 없음 |
 | `UPLOAD_CHUNK_SIZE`, `UPLOAD_PARALLEL` | 올릴 때 조각 크기, 동시에 올리는 조각 수 | `16M`, `3` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | 가입 인증 메일 | 없음 (인증 꺼짐) |
