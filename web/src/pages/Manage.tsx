@@ -626,7 +626,7 @@ function SettingsForm() {
         </Field>
         <Field
           label="사이트 주소로도 열기"
-          hint={`켜 두면 ${data.publicUrl}/cdn/파일이름 링크도 열려요(예전 /c/ 링크도 여기로 옮겨 줘요). 끄면 CDN 주소로만 열려요. CDN 주소가 비어 있으면 항상 켜져 있어요.`}
+          hint={`켜 두면 ${data.publicUrl}/cdn/파일이름 링크도 열려요. 끄면 CDN 주소로만 열려요. CDN 주소가 비어 있으면 항상 켜져 있어요.`}
         >
           <Switch checked={f.cdnSitePath || !f.cdnDomain.trim()} onCheckedChange={(v) => set('cdnSitePath', v)} disabled={!f.cdnEnabled || !f.cdnDomain.trim()} />
         </Field>

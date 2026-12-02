@@ -197,11 +197,8 @@ test('CDN folder is public, everything else is not', async () => {
   assert.match(r.headers.get('cache-control') ?? '', /public/);
   assert.equal((await fetch(`${base}/cdn/${encodeURIComponent('../비밀/key.txt')}`)).status, 404);
   assert.equal((await fetch(`${base}/cdn/`)).status, 404);
-  // Links from before 1.1 move to /cdn/.
-  const old = await fetch(`${base}/c/a.css?dl=1`, { redirect: 'manual' });
-  assert.equal(old.status, 301);
-  assert.equal(old.headers.get('location'), '/cdn/a.css?dl=1');
-  assert.equal((await fetch(`${base}/c/a.css`)).status, 200);
+  // The 1.0 address (/c/) is gone.
+  assert.equal((await fetch(`${base}/c/a.css`, { redirect: 'manual' })).status, 404);
 });
 
 test('a separate CDN address serves CDN files only, and links use it', async () => {
@@ -225,11 +222,15 @@ test('a separate CDN address serves CDN files only, and links use it', async () 
   // Only <address>/<path>: site-style paths don't work on the CDN address.
   assert.equal((await onCdn('/c/a.css')).status, 404);
   assert.equal((await onCdn('/cdn/a.css')).status, 404);
+  // …unless the CDN folder really has a folder by that name.
+  fs.mkdirSync(path.join(files, 'CDN', 'cdn'), { recursive: true });
+  fs.writeFileSync(path.join(files, 'CDN', 'cdn', 'b.txt'), 'b');
+  assert.equal((await onCdn('/cdn/b.txt')).status, 200);
+  fs.rmSync(path.join(files, 'CDN', 'cdn'), { recursive: true });
   assert.equal((await fetch(`${base}/cdn/a.css`)).status, 200); // and on the site
-  // The site's own /cdn/ (and /c/) can be closed once there is a CDN address.
+  // The site's own /cdn/ can be closed once there is a CDN address.
   await admin.req('PATCH', '/api/admin/settings', { cdnSitePath: false });
   assert.equal((await fetch(`${base}/cdn/a.css`)).status, 404);
-  assert.equal((await fetch(`${base}/c/a.css`, { redirect: 'manual' })).status, 404);
   assert.equal((await onCdn('/a.css')).status, 200);
   await admin.req('PATCH', '/api/admin/settings', { cdnSitePath: true });
   assert.equal((await fetch(`${base}/cdn/a.css`)).status, 200);

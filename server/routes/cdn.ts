@@ -6,8 +6,7 @@ import { sendFile } from '../serve.ts';
 import { sendStatus } from '../util.ts';
 
 /**
- * Public CDN: every file under <filesRoot>/<CDN folder> is served at /cdn/<path> on the site
- * (the older /c/<path> links are sent there),
+ * Public CDN: every file under <filesRoot>/<CDN folder> is served at /cdn/<path> on the site,
  * cacheable by browsers and Cloudflare, loadable from any site. Folders are never listed.
  * With a separate CDN address (관리 → 설정 → CDN 주소) the same files are also served at
  * <cdnDomain>/<path>, and that host answers nothing else (no app, no API, no cookies).
@@ -17,10 +16,7 @@ export async function cdnRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Params: { '*': string }; Querystring: { dl?: string } }>('/cdn/*', (req, reply) =>
     config.cdnSitePath ? serveCdn(req, reply, req.params['*'] ?? '', req.query.dl === '1') : sendStatus(reply, 404),
   );
-  // Links from before 1.1 (/c/<path>) move to /cdn/<path>.
-  app.get('/c/*', async (req, reply) => (config.cdnSitePath && config.cdnFolder ? reply.redirect(`/cdn/${req.url.slice(3)}`, 301) : sendStatus(reply, 404)));
   app.options('/cdn/*', async (_req, reply) => preflight(reply));
-  app.options('/c/*', async (_req, reply) => preflight(reply));
 
   app.get('/api/cdn', async () => ({ folder: config.cdnFolder, url: cdnBase() }));
 }
@@ -53,7 +49,7 @@ export async function cdnHostOnly(req: FastifyRequest, reply: FastifyReply): Pro
   } catch {
     return sendStatus(reply, 404);
   }
-  // Only <cdnDomain>/<path>: site-style /cdn/… or /c/… paths are not taken here (unless a real folder has that name).
+  // Only <cdnDomain>/<path>: site-style /cdn/… paths are not taken here (unless a real folder has that name).
   return serveCdn(req, reply, rel, new URLSearchParams(rawQuery).get('dl') === '1');
 }
 
