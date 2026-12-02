@@ -388,6 +388,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       where.push(`a.action IN (${k.map(() => '?').join(',')})`);
       args.push(...k);
     }
+    // Later pieces of one download only count toward the daily amount; they aren't lines of their own.
+    if (req.query.action !== 'download-part') where.push("a.action <> 'download-part'");
     const q = (req.query.q ?? '').trim().slice(0, 100);
     if (q) {
       where.push("(a.path LIKE ? ESCAPE '\\' OR a.detail LIKE ? ESCAPE '\\' OR a.ip LIKE ? ESCAPE '\\' OR u.name LIKE ? ESCAPE '\\' OR u.username LIKE ? ESCAPE '\\')");

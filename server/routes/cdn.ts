@@ -38,7 +38,9 @@ export function cdnLink(rel: string): string | null {
  * (or 404), so the site itself never shows up under that domain.
  */
 export async function cdnHostOnly(req: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> {
-  if (!config.cdnHost || req.hostname.toLowerCase() !== config.cdnHost) return undefined;
+  // The Host header itself (what the browser asked for, passed on by the proxy), never X-Forwarded-Host:
+  // that one a visitor can add, which would open the site under the CDN address (and poison a CDN cache).
+  if (!config.cdnHost || hostOf(req) !== config.cdnHost) return undefined;
   const [rawPath, rawQuery = ''] = req.url.split('?');
   if (rawPath === '/healthz') return undefined;
   if (req.method === 'OPTIONS') return preflight(reply);
@@ -51,6 +53,12 @@ export async function cdnHostOnly(req: FastifyRequest, reply: FastifyReply): Pro
   }
   // Only <cdnDomain>/<path>: site-style /cdn/… paths are not taken here (unless a real folder has that name).
   return serveCdn(req, reply, rel, new URLSearchParams(rawQuery).get('dl') === '1');
+}
+
+/** "cdn.example.com:443" → "cdn.example.com" (lowercased). */
+function hostOf(req: FastifyRequest): string {
+  const h = String(req.headers.host ?? '').trim().toLowerCase();
+  return h.startsWith('[') ? h.slice(0, h.indexOf(']') + 1) : h.replace(/:\d+$/, '');
 }
 
 /** The absolute path of a file inside the CDN folder, or null (missing, a folder, outside, CDN off). */

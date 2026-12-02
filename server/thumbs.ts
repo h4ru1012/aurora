@@ -56,6 +56,12 @@ function run(cmd: string, args: string[], timeoutMs: number): Promise<Buffer> {
   });
 }
 
+/**
+ * The only containers ffmpeg/ffprobe may read. Without this, a file named .mp4 that is really a playlist
+ * (HLS, concat…) could make ffmpeg open other files on the server and show them in a thumbnail.
+ */
+const FORMATS = ['-format_whitelist', 'mov,matroska,avi,asf,flv,mpegts,mpeg,mp3,aac,flac,wav,ogg'];
+
 const ffprobePath = () =>
   config.ffmpegPath === 'ffmpeg' ? 'ffprobe' : config.ffmpegPath.replace(/ffmpeg(\.exe)?$/i, 'ffprobe$1');
 
@@ -64,7 +70,7 @@ async function videoFrame(abs: string): Promise<Buffer> {
   for (const at of ['3', '0']) {
     const buf = await run(
       config.ffmpegPath,
-      ['-v', 'error', '-ss', at, '-i', abs, '-frames:v', '1', '-vf', 'scale=960:-2', '-f', 'image2pipe', '-c:v', 'mjpeg', '-'],
+      ['-v', 'error', ...FORMATS, '-ss', at, '-i', abs, '-frames:v', '1', '-vf', 'scale=960:-2', '-f', 'image2pipe', '-c:v', 'mjpeg', '-'],
       30_000,
     ).catch(() => Buffer.alloc(0));
     if (buf.length > 0) return buf;
@@ -214,7 +220,7 @@ export async function mediaInfo(abs: string): Promise<MediaInfo> {
     try {
       const out = await run(
         ffprobePath(),
-        ['-v', 'error', '-print_format', 'json', '-show_entries', 'format=duration:format_tags=creation_time:stream=codec_type,codec_name,width,height', abs],
+        ['-v', 'error', ...FORMATS, '-print_format', 'json', '-show_entries', 'format=duration:format_tags=creation_time:stream=codec_type,codec_name,width,height', abs],
         15_000,
       );
       const j = JSON.parse(out.toString('utf8')) as {
