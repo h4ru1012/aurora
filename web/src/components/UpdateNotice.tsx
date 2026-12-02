@@ -27,14 +27,24 @@ export function useUpdateInfo() {
   });
 }
 
+// X closes it for this browser session (tab); "이 버전 다시 안 보기" hides that version for good.
 const KEY = 'aurora.update.closed';
-const readClosed = () => {
+const read = (store: () => Storage) => {
   try {
-    return localStorage.getItem(KEY);
+    return store().getItem(KEY);
   } catch {
     return null;
   }
 };
+const write = (store: () => Storage, v: string) => {
+  try {
+    store().setItem(KEY, v);
+  } catch {
+    // private window: hidden for now only
+  }
+};
+const session = () => sessionStorage;
+const forever = () => localStorage;
 
 /** How to update, the same steps as the setup guide. */
 export function UpdateSteps({ className }: { className?: string }) {
@@ -51,40 +61,39 @@ export function UpdateSteps({ className }: { className?: string }) {
 
 export function UpdateBanner() {
   const { data } = useUpdateInfo();
-  const [closed, setClosed] = useState(readClosed);
+  const [hidden, setHidden] = useState(() => [read(session), read(forever)]);
   const [open, setOpen] = useState(false);
-  if (!data?.newer || !data.latest || closed === data.latest) return null;
-  const close = () => {
-    try {
-      localStorage.setItem(KEY, data.latest!);
-    } catch {
-      // private window: closes for now only
-    }
-    setClosed(data.latest);
+  if (!data?.newer || !data.latest || hidden.includes(data.latest)) return null;
+  const hide = (store: () => Storage) => {
+    write(store, data.latest!);
+    setHidden([...hidden, data.latest]);
   };
+  const link = 'rounded-md px-1.5 py-1 -mx-1.5 text-[13px] font-semibold hover:bg-hover';
   return (
     <div className="border-b border-primary/25 bg-primary/10 px-4 py-2.5 sm:px-6" role="status">
-      <div className="flex items-center gap-3">
-        <ArrowUpCircle className="size-5 shrink-0 text-link" />
-        <p className="min-w-0 flex-1 text-[13px] leading-snug">
-          <span className="font-semibold">새 버전이 나왔어요: {versionLabel(data.latest)}</span>{' '}
-          <span className="whitespace-nowrap text-muted-foreground">(지금 {versionLabel(data.current)})</span>
-        </p>
-        <button
-          type="button"
-          onClick={() => setOpen(!open)}
-          className="flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-[13px] font-semibold text-link hover:bg-hover"
-          aria-expanded={open}
-        >
-          업데이트 방법
-          <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} />
-        </button>
-        <button type="button" onClick={close} className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-hover" title="이 버전은 그만 알리기">
+      <div className="flex items-start gap-3">
+        <ArrowUpCircle className="mt-0.5 size-5 shrink-0 text-link" />
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] leading-snug">
+            <span className="font-semibold">새 버전이 나왔어요: {versionLabel(data.latest)}</span>{' '}
+            <span className="whitespace-nowrap text-muted-foreground">(지금 {versionLabel(data.current)})</span>
+          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
+            <button type="button" onClick={() => setOpen(!open)} className={cn(link, 'flex items-center gap-1 text-link')} aria-expanded={open}>
+              업데이트 방법
+              <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} />
+            </button>
+            <button type="button" onClick={() => hide(forever)} className={cn(link, 'text-muted-foreground hover:text-foreground')}>
+              이 버전 다시 안 보기
+            </button>
+          </div>
+          {open && <UpdateSteps className="mt-2" />}
+        </div>
+        <button type="button" onClick={() => hide(session)} className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-hover" title="닫기 (브라우저를 다시 열면 또 보여요)">
           <X className="size-4" />
           <span className="sr-only">닫기</span>
         </button>
       </div>
-      {open && <UpdateSteps className="mt-2 pl-8" />}
     </div>
   );
 }
