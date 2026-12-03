@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>하늘 D — 시간마다 바뀌는 하늘</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800;900&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1280px; height: 820px; box-sizing: border-box; background: #F4F5FA; font-family: 'Noto Sans KR', sans-serif; padding: 24px; display: flex; flex-direction: column; gap: 12px; overflow: hidden">
+  <sc-for list="{{times}}" as="t" hint-placeholder-count="4">
+    <section style="flex: 1; border-radius: 22px; position: relative; overflow: hidden; background: {{t.sky}}; color: {{t.fg}}">
+      <div aria-hidden="true" style="position: absolute; left: {{t.sunx}}; top: {{t.suny}}; width: 56px; height: 56px; border-radius: 99px; background: {{t.sun}}; box-shadow: 0 0 50px {{t.sun}}"></div>
+      <div aria-hidden="true" style="position: absolute; left: 180px; top: -30px; width: 800px; height: 120px; border-radius: 50%; background: {{t.glow}}; filter: blur(45px); opacity: {{t.gop}}; transform: rotate(-5deg)"></div>
+      <div aria-hidden="true" style="position: absolute; left: -60px; bottom: 0; width: 760px; height: 90px; background: {{t.far}}; clip-path: polygon(0 100%, 0 55%, 18% 22%, 34% 50%, 52% 12%, 70% 45%, 86% 28%, 100% 60%, 100% 100%)"></div>
+      <div aria-hidden="true" style="position: absolute; right: -60px; bottom: 0; width: 820px; height: 70px; background: {{t.near}}; clip-path: polygon(0 100%, 0 60%, 20% 30%, 40% 55%, 58% 18%, 78% 50%, 100% 25%, 100% 100%)"></div>
+      <div style="position: relative; padding: 22px 30px; display: flex; align-items: flex-start; gap: 16px">
+        <span style="font-size: 12.5px; font-weight: 800; padding: 4px 10px; border-radius: 99px; background: {{t.tagbg}}; color: {{t.tagfg}}">{{t.when}}</span>
+        <div>
+          <div style="font-size: 26px; font-weight: 900; letter-spacing: -0.6px; text-shadow: {{t.ts}}">{{t.hello}}</div>
+          <div style="font-size: 14px; font-weight: 600; margin-top: 2px; text-shadow: {{t.ts}}">{{t.sub}}</div>
+        </div>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":820}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = '0 1px 8px rgba(20,20,60,0.45)';
+    return {
+      times: [
+        { when: '아침 6~11시', hello: '좋은 아침이에요, 관리자님', sub: '밤사이 새 파일 3개가 들어왔어요', sky: 'linear-gradient(#F7B7A3, #FBD9C4 55%, #FFF1E0)', fg: '#4A2A2A', ts: 'none', sun: '#FFE6A8', sunx: '900px', suny: '70px', glow: '#FFFFFF', gop: 0.35, far: '#D99A9A', near: '#B87885', tagbg: 'rgba(255,255,255,0.7)', tagfg: '#6B3A3A' },
+        { when: '낮 11~17시', hello: '좋은 오후예요, 관리자님', sub: '오늘 새 파일 18개 · 2.7 TB 비어 있어요', sky: 'linear-gradient(#4C8FE0, #9FCBF2 60%, #D8ECFB)', fg: '#FFFFFF', ts: dark, sun: '#FFF6CF', sunx: '1100px', suny: '24px', glow: '#FFFFFF', gop: 0.5, far: '#7CC48A', near: '#5DAA70', tagbg: 'rgba(255,255,255,0.85)', tagfg: '#1E4F8A' },
+        { when: '저녁 17~21시', hello: '오늘 하루도 수고했어요', sub: '오늘 올라온 사진 14장을 볼까요?', sky: 'linear-gradient(#3B3F8F, #B46A9A 55%, #F6B07A)', fg: '#FFFFFF', ts: dark, sun: '#FFD08A', sunx: '980px', suny: '100px', glow: '#FF9E7A', gop: 0.45, far: '#5A4C7A', near: '#3D345E', tagbg: 'rgba(255,255,255,0.85)', tagfg: '#4A2F6B' },
+        { when: '밤 21~6시', hello: '좋은 밤이에요. 오늘도 잘 보관했어요', sub: '백업은 새벽 3시에 돌아가요', sky: 'linear-gradient(#060A1E, #13204A 60%, #2A2F6B)', fg: '#FFFFFF', ts: 'none', sun: '#F3F0D8', sunx: '1120px', suny: '22px', glow: '#34E3A0', gop: 0.55, far: '#1A1B3E', near: '#10112A', tagbg: 'rgba(255,255,255,0.15)', tagfg: '#DDE3FF' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
