@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>커맨드 센터 — NAS 관리판</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#E6EDF3}a:hover{color:#FFFFFF}
+</style>
+</helmet>
+<div style="width: 1280px; height: 820px; box-sizing: border-box; background: #0B0E12; font-family: 'Noto Sans KR', sans-serif; color: #E6EDF3; font-size: 13px; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; overflow: hidden">
+  <header style="height: 50px; flex-shrink: 0; display: flex; align-items: center; gap: 14px; padding: 0 18px; border-bottom: 1px solid #1E252E; background: #0F1318">
+    <div style="font-weight: 800; font-size: 15px; display: flex; align-items: center; gap: 8px"><span style="width: 10px; height: 10px; border-radius: 99px; background: {{accent}}"></span>aurora · nas</div>
+    <span style="color: #8B96A3">켜진 지 23일 4시간</span>
+    <div style="flex: 1"></div>
+    <sc-for list="{{meters}}" as="m" hint-placeholder-count="4">
+      <span style="display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 8px; background: #141A21; border: 1px solid #1E252E">
+        <span style="color: #8B96A3">{{m.k}}</span><b style="font-weight: 700">{{m.v}}</b>
+        <span style="width: 44px; height: 4px; border-radius: 99px; background: #1E252E; overflow: hidden; display: block"><span style="display: block; height: 100%; width: {{m.p}}; background: {{m.c}}"></span></span>
+      </span>
+    </sc-for>
+    <label style="height: 32px; width: 220px; border-radius: 8px; background: #141A21; border: 1px solid #1E252E; display: flex; align-items: center; gap: 8px; padding: 0 10px; box-sizing: border-box">
+      <span style="color: #8B96A3; font-weight: 700">/</span>
+      <input type="search" aria-label="검색" placeholder="파일·폴더·명령 검색" style="flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: #E6EDF3; font-family: inherit; font-size: 13px">
+    </label>
+  </header>
+
+  <div style="flex: 1; min-height: 0; display: flex">
+    <nav aria-label="주 메뉴" style="width: 190px; flex-shrink: 0; border-right: 1px solid #1E252E; padding: 12px 8px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px">
+      <sc-for list="{{nav}}" as="n" hint-placeholder-count="6">
+        <a href="#" style="text-decoration: none; height: 34px; padding: 0 10px; border-radius: 7px; display: flex; align-items: center; justify-content: space-between; background: {{n.bg}}; color: {{n.fg}}; font-weight: {{n.w}}"><span>{{n.name}}</span><span style="color: #8B96A3; font-size: 12px">{{n.k}}</span></a>
+      </sc-for>
+    </nav>
+
+    <main style="flex: 1; min-width: 0; padding: 16px; box-sizing: border-box; display: grid; grid-template-columns: 1.3fr 1fr; grid-template-rows: auto 1fr; gap: 14px">
+      <section style="background: #0F1318; border: 1px solid #1E252E; border-radius: 12px; padding: 14px 16px">
+        <h2 style="margin: 0 0 12px; font-size: 13px; font-weight: 700; color: #8B96A3">디스크</h2>
+        <sc-for list="{{disks}}" as="d" hint-placeholder-count="3">
+          <div style="display: grid; grid-template-columns: 90px 1fr 140px; gap: 12px; align-items: center; height: 34px">
+            <span style="font-weight: 700">{{d.name}}</span>
+            <span style="height: 10px; border-radius: 3px; background: #1E252E; overflow: hidden; display: block"><span style="display: block; height: 100%; width: {{d.p}}; background: {{d.c}}"></span></span>
+            <span style="text-align: right; color: #B6C0CC">{{d.v}}</span>
+          </div>
+        </sc-for>
+      </section>
+      <section style="background: #0F1318; border: 1px solid #1E252E; border-radius: 12px; padding: 14px 16px">
+        <h2 style="margin: 0 0 12px; font-size: 13px; font-weight: 700; color: #8B96A3">지금 옮기는 중</h2>
+        <sc-for list="{{jobs}}" as="j" hint-placeholder-count="3">
+          <div style="margin-bottom: 10px">
+            <div style="display: flex; justify-content: space-between"><span style="font-weight: 600">{{j.n}}</span><span style="color: #B6C0CC">{{j.s}}</span></div>
+            <div style="height: 4px; border-radius: 99px; background: #1E252E; margin-top: 6px; overflow: hidden"><div style="height: 100%; width: {{j.p}}; background: {{accent}}"></div></div>
+          </div>
+        </sc-for>
+      </section>
+      <section style="grid-column: span 2; background: #0F1318; border: 1px solid #1E252E; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column">
+        <div style="display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid #1E252E">
+          <span style="color: #8B96A3">/스토리지/</span><b>사진/2026 제주</b>
+          <div style="flex: 1"></div>
+          <button type="button" style="height: 30px; padding: 0 12px; border-radius: 7px; border: 1px solid #2A333E; background: #141A21; color: #E6EDF3; font-family: inherit; font-size: 12.5px">새 폴더</button>
+          <button type="button" style="height: 30px; padding: 0 12px; border-radius: 7px; border: 0; background: {{accent}}; color: #0B0E12; font-family: inherit; font-weight: 700; font-size: 12.5px">올리기</button>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 100px 150px 110px 90px; padding: 8px 16px; color: #8B96A3; font-size: 12px; border-bottom: 1px solid #1E252E"><span>이름</span><span style="text-align: right">크기</span><span style="padding-left: 20px">수정</span><span>종류</span><span>공유</span></div>
+        <sc-for list="{{files}}" as="f" hint-placeholder-count="8">
+          <div style="display: grid; grid-template-columns: 1fr 100px 150px 110px 90px; align-items: center; height: 32px; padding: 0 16px; border-bottom: 1px solid #151B22; background: {{f.bg}}">
+            <span style="display: flex; align-items: center; gap: 8px"><span style="width: 8px; height: 8px; border-radius: 2px; background: {{f.c}}"></span>{{f.n}}</span>
+            <span style="text-align: right; color: #B6C0CC">{{f.s}}</span>
+            <span style="padding-left: 20px; color: #B6C0CC">{{f.t}}</span>
+            <span style="color: #B6C0CC">{{f.k}}</span>
+            <span style="color: {{f.shc}}">{{f.sh}}</span>
+          </div>
+        </sc-for>
+      </section>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#3DDC97","options":["#3DDC97","#FFB020","#58A6FF","#FF6B9A"]},"$preview":{"width":1280,"height":820}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#3DDC97';
+    const n = (name, k, on) => ({ name, k, bg: on ? '#18202A' : 'transparent', fg: on ? '#FFFFFF' : '#B6C0CC', w: on ? 700 : 500 });
+    const f = (n, s, t, k, c, sh, on) => ({ n, s, t, k, c, sh: sh || '—', shc: sh ? accent : '#5B6672', bg: on ? '#16202A' : 'transparent' });
+    return {
+      accent,
+      meters: [
+        { k: 'CPU', v: '12%', p: '12%', c: accent },
+        { k: '메모리', v: '41%', p: '41%', c: accent },
+        { k: '온도', v: '38°C', p: '38%', c: '#FFB020' },
+        { k: '네트워크', v: '84 MB/s', p: '67%', c: '#58A6FF' }
+      ],
+      nav: [n('스토리지', 'G S', true), n('최근 파일', 'G R'), n('공유 링크', 'G L'), n('휴지통', 'G T'), n('사용자', 'G U'), n('설정', 'G ,')],
+      disks: [
+        { name: '디스크 1', p: '41%', v: '1.6 / 4 TB', c: accent },
+        { name: '디스크 2', p: '41%', v: '미러 · 정상', c: '#2E7D5B' },
+        { name: 'SSD 캐시', p: '72%', v: '360 / 500 GB', c: '#FFB020' }
+      ],
+      jobs: [
+        { n: '여행 브이로그.mp4 올리는 중', s: '1.2 / 1.8 GB', p: '66%' },
+        { n: '사진 14장 썸네일 만드는 중', s: '9 / 14', p: '64%' },
+        { n: '백업 → 외장 디스크', s: '42%', p: '42%' }
+      ],
+      files: [
+        f('IMG_2038.jpg', '5.8 MB', '11-28 09:12', 'JPEG', '#FF7AB6'),
+        f('IMG_2039.jpg', '6.4 MB', '11-28 09:14', 'JPEG', '#FF7AB6'),
+        f('IMG_2041.jpg', '6.1 MB', '11-28 10:05', 'JPEG', '#FF7AB6', '링크 3일', true),
+        f('성산 일출.mov', '412 MB', '11-29 06:58', '영상', '#FF9F5A'),
+        f('IMG_2050.jpg', '5.5 MB', '11-29 11:20', 'JPEG', '#FF7AB6'),
+        f('숙소 영수증.pdf', '220 KB', '11-30 20:44', 'PDF', '#6EA8FF', '링크 7일'),
+        f('일정표.xlsx', '48 KB', '11-25 22:10', '표', '#3DDC97'),
+        f('IMG_2066.jpg', '5.7 MB', '12-01 08:30', 'JPEG', '#FF7AB6')
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

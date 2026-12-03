@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>데스크톱 — 바탕화면에 폴더 창</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#FFFFFF}a:hover{color:#FFFFFF}
+</style>
+</helmet>
+<div style="width: 1280px; height: 820px; box-sizing: border-box; background: linear-gradient(160deg, {{wall}}, #8E7CC3 55%, #F0B7A4); font-family: 'Noto Sans KR', sans-serif; color: #1A1A2E; position: relative; overflow: hidden">
+  <div aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 0; height: 240px; background: #3E3566; clip-path: polygon(0 100%, 0 50%, 14% 22%, 30% 48%, 47% 12%, 64% 42%, 80% 18%, 100% 46%, 100% 100%)"></div>
+
+  <nav aria-label="바탕화면 폴더" style="position: absolute; left: 28px; top: 28px; display: grid; grid-template-columns: repeat(2, 92px); gap: 14px 10px">
+    <sc-for list="{{icons}}" as="i" hint-placeholder-count="6">
+      <a href="#" style="text-decoration: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px; border-radius: 12px; background: {{i.sel}}">
+        <svg width="54" height="46" viewBox="0 0 24 20" aria-hidden="true"><path d="M1 3a2 2 0 0 1 2-2h6l2 2h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2z" fill="{{i.c}}"/><path d="M1 7h22v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2z" fill="{{i.c2}}"/></svg>
+        <span style="color: #FFFFFF; font-size: 13px; font-weight: 700; text-shadow: 0 1px 4px rgba(20,10,40,0.7)">{{i.name}}</span>
+      </a>
+    </sc-for>
+  </nav>
+
+  <section aria-label="사진 창" style="position: absolute; left: 250px; top: 46px; width: 650px; height: 560px; background: #FFFFFF; border-radius: 16px; box-shadow: 0 30px 70px rgba(30,15,60,0.45); display: flex; flex-direction: column; overflow: hidden">
+    <div style="height: 48px; display: flex; align-items: center; gap: 10px; padding: 0 16px; background: #F4F2FA; border-bottom: 1px solid #E4E0F0">
+      <svg width="18" height="16" viewBox="0 0 24 20" aria-hidden="true"><path d="M1 3a2 2 0 0 1 2-2h6l2 2h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2z" fill="#EC4899"/></svg>
+      <b style="font-size: 14px">사진</b><span style="font-size: 12.5px; color: #5C5874">3,412개 · 412 GB</span>
+      <div style="flex: 1"></div>
+      <button type="button" style="height: 30px; padding: 0 12px; border-radius: 8px; border: 0; background: {{accent}}; color: #FFFFFF; font-family: inherit; font-weight: 700; font-size: 12.5px">올리기</button>
+      <button type="button" aria-label="창 닫기" style="width: 30px; height: 30px; border-radius: 8px; border: 0; background: transparent; display: grid; place-items: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1A1A2E" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div style="flex: 1; padding: 16px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 116px; gap: 12px 10px">
+      <sc-for list="{{photos}}" as="p" hint-placeholder-count="12">
+        <div style="display: flex; flex-direction: column; gap: 5px">
+          <div style="flex: 1; border-radius: 10px; background: {{p.sky}}; position: relative; overflow: hidden">
+            <div style="position: absolute; left: 0; right: 0; bottom: 0; height: 38%; background: {{p.ground}}"></div>
+          </div>
+          <span style="font-size: 11.5px; text-align: center; color: #3A3652">{{p.n}}</span>
+        </div>
+      </sc-for>
+    </div>
+  </section>
+
+  <section aria-label="올리는 중" style="position: absolute; right: 40px; top: 120px; width: 280px; background: #FFFFFF; border-radius: 16px; box-shadow: 0 20px 50px rgba(30,15,60,0.4); padding: 16px">
+    <div style="font-weight: 800; font-size: 14px">올리는 중 · 2개</div>
+    <div style="margin-top: 12px; font-size: 13px">여행 브이로그.mp4</div>
+    <div style="height: 6px; border-radius: 99px; background: #ECE8F6; margin-top: 6px; overflow: hidden"><div style="width: 66%; height: 100%; background: {{accent}}"></div></div>
+    <div style="margin-top: 12px; font-size: 13px">IMG_2067.jpg</div>
+    <div style="height: 6px; border-radius: 99px; background: #ECE8F6; margin-top: 6px; overflow: hidden"><div style="width: 20%; height: 100%; background: {{accent}}"></div></div>
+  </section>
+
+  <section aria-label="저장 공간" style="position: absolute; right: 40px; top: 300px; width: 280px; background: #FFFFFF; border-radius: 16px; box-shadow: 0 20px 50px rgba(30,15,60,0.4); padding: 16px">
+    <div style="font-weight: 800; font-size: 14px">저장 공간</div>
+    <div style="font-size: 26px; font-weight: 800; margin-top: 4px">33%</div>
+    <div style="font-size: 12.5px; color: #5C5874">4 TB 중 1.3 TB 사용</div>
+  </section>
+
+  <nav aria-label="주 메뉴" style="position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); height: 60px; padding: 0 10px; border-radius: 20px; background: #FFFFFF; box-shadow: 0 14px 40px rgba(30,15,60,0.4); display: flex; align-items: center; gap: 6px">
+    <sc-for list="{{dock}}" as="d" hint-placeholder-count="6">
+      <a href="#" style="text-decoration: none; color: {{d.fg}}; background: {{d.bg}}; height: 44px; padding: 0 14px; border-radius: 14px; display: flex; align-items: center; font-weight: 700; font-size: 13.5px">{{d.name}}</a>
+    </sc-for>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"wall":{"editor":"color","default":"#3B4BA8","options":["#3B4BA8","#0E7490","#7C2D6B","#1F2937"]},"accent":{"editor":"color","default":"#6D4AFF","options":["#6D4AFF","#E11D48","#0D9488","#1A1A2E"]},"$preview":{"width":1280,"height":820}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#6D4AFF';
+    const ic = (name, c, c2, on) => ({ name, c, c2, sel: on ? 'rgba(255,255,255,0.28)' : 'transparent' });
+    const sk = ['linear-gradient(#6FA8DC,#BFE0F5)', 'linear-gradient(#F6B48A,#FCE3C4)', 'linear-gradient(#89C2D9,#D8EEF5)', 'linear-gradient(#2C3E6B,#7A6FA8)', 'linear-gradient(#A7D3F2,#E9F5FC)', 'linear-gradient(#F2A28B,#F8D7B8)'];
+    const gr = ['#2F6F8F', '#6B4A3A', '#4E8A5B', '#1B2440', '#D9C08A', '#3E5F78'];
+    const names = ['2026 제주', '2025 가을', '가족', '스크린샷', 'IMG_2038', 'IMG_2039', 'IMG_2041', 'IMG_2050', 'IMG_2051', 'IMG_2058', 'IMG_2059', 'IMG_2066'];
+    return {
+      accent,
+      wall: this.props.wall ?? '#3B4BA8',
+      icons: [ic('사진', '#F472B6', '#EC4899', true), ic('영상', '#FB923C', '#F97316'), ic('문서', '#60A5FA', '#3B82F6'), ic('CDN', '#2DD4BF', '#14B8A6'), ic('음악', '#A78BFA', '#8B5CF6'), ic('백업', '#FBBF24', '#F59E0B'), ic('휴지통', '#CBD5E1', '#94A3B8')],
+      photos: names.map((n, i) => ({ n, sky: sk[i % 6], ground: gr[i % 6] })),
+      dock: [
+        { name: '스토리지', fg: '#FFFFFF', bg: accent },
+        { name: '최근', fg: '#1A1A2E', bg: 'transparent' },
+        { name: '공유', fg: '#1A1A2E', bg: 'transparent' },
+        { name: '검색', fg: '#1A1A2E', bg: 'transparent' },
+        { name: '관리', fg: '#1A1A2E', bg: 'transparent' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
