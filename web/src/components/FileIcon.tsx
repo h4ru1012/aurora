@@ -14,18 +14,19 @@ import { useState, useId } from 'react';
 import type { Kind } from '@/lib/api';
 import { cn, extOf } from '@/lib/utils';
 
-// Every type is a shade of the brand colour (#5A4FCF), nudged in hue so types stay tellable apart.
+// A soft tile per type, so types stay tellable apart at a glance. Folders are a plain indigo folder.
 const STYLE: Record<Kind, string> = {
-  folder: 'from-[#7D74E6] to-[#4A40C0]',
-  image: 'from-[#9C74E4] to-[#6A48C8]',
-  video: 'from-[#6F8DF0] to-[#4D52C9]',
-  audio: 'from-[#83A2F2] to-[#5A6BD3]',
-  pdf: 'from-[#B072DC] to-[#7A42BF]',
-  text: 'from-[#8E8BBE] to-[#58548A]',
-  doc: 'from-[#7598F2] to-[#4C60CB]',
-  archive: 'from-[#A585DA] to-[#6748AE]',
-  other: 'from-[#7D7A9F] to-[#4B4869]',
+  folder: 'text-primary-light [&_svg]:fill-current [&_svg]:[fill-opacity:0.18]',
+  image: 'bg-[#a855f7]/12 text-[#9333ea] dark:text-[#c084fc]',
+  video: 'bg-[#6366f1]/12 text-[#4f46e5] dark:text-[#a5b4fc]',
+  audio: 'bg-[#ec4899]/12 text-[#db2777] dark:text-[#f9a8d4]',
+  pdf: 'bg-[#ef4444]/12 text-[#dc2626] dark:text-[#fca5a5]',
+  text: 'bg-tint/[0.06] text-muted-foreground',
+  doc: 'bg-[#3b82f6]/12 text-[#2563eb] dark:text-[#93c5fd]',
+  archive: 'bg-[#f59e0b]/14 text-[#d97706] dark:text-[#fcd34d]',
+  other: 'bg-tint/[0.06] text-muted-foreground',
 };
+const SHEET = 'bg-[#16a34a]/12 text-[#16a34a] dark:text-[#86efac]';
 
 function iconFor(kind: Kind, name: string) {
   const ext = extOf(name);
@@ -67,7 +68,16 @@ export function FileIcon({
 }) {
   const [failed, setFailed] = useState(false);
   const Icon = iconFor(kind, name);
-  const dims = size === 'sm' ? 'size-8 rounded-[9px] [&_svg]:size-4' : size === 'lg' ? 'size-14 rounded-2xl [&_svg]:size-6' : 'size-10 rounded-xl [&_svg]:size-[18px]';
+  const folder = kind === 'folder';
+  // Whole class names (Tailwind only finds classes written out in full).
+  const dims =
+    size === 'sm'
+      ? cn('size-7 rounded-md', folder ? '[&_svg]:size-5' : '[&_svg]:size-4')
+      : size === 'lg'
+        ? cn('size-14 rounded-xl', folder ? '[&_svg]:size-10' : '[&_svg]:size-7')
+        : cn('size-9 rounded-lg', folder ? '[&_svg]:size-6' : '[&_svg]:size-[18px]');
+  const ext = extOf(name);
+  const sheet = kind === 'doc' && (ext.startsWith('xls') || ext === 'numbers' || ext === 'csv');
   if (thumb && !failed && (kind === 'image' || kind === 'video')) {
     return (
       <span className={cn('relative block shrink-0 overflow-hidden bg-tint/5', dims, className)}>
@@ -81,8 +91,8 @@ export function FileIcon({
     );
   }
   return (
-    <span className={cn('grid shrink-0 place-items-center bg-gradient-to-br text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]', STYLE[kind], dims, className)}>
-      <Icon strokeWidth={2} />
+    <span className={cn('grid shrink-0 place-items-center', sheet ? SHEET : STYLE[kind], dims, className)}>
+      <Icon strokeWidth={1.9} />
     </span>
   );
 }
