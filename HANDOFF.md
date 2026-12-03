@@ -16,7 +16,7 @@
 - 체크리스트(끝나면 [x]):
   - [x] 1 토큰·글꼴·라이트/다크 전환 — index.css 토큰을 라이트(:root)/다크(@media prefers-color-scheme) 로, `dark:` 변형도 media 로(CSP 가 inline script 막아서 html class 방식 못 씀), 새 토큰 --sidebar* / --tint(+ Tailwind color-tint·sidebar*), 반지름 10px 로 줄임, bg-primary-gradient·bg-logo-gradient 는 단색, Inter 패키지 제거(Noto Sans KR 만), index.html theme-color 두 개(라이트 #1e1b4b/다크 #17143d), Toaster theme=system, 모든 `bg-white/`·`border-white/` → `-tint/`
   - [x] 2 틀 — AppShell: 사이드바 bg-sidebar(236px, 항목 h-9, 즐겨찾기, 저장 공간·서버 카드는 흰 반투명), 위쪽 바는 폰에서 인디고(lg 이상은 흰/짙은 바탕 + 아래 선), 검색창도 폰/PC 모양 다름, 로그아웃은 계정 메뉴 안으로(빨간 버튼 없앰), 폰 아래 탭 바는 꽉 찬 바(떠 있는 알약 아님). + 버튼(FAB)은 권한을 아는 Files 쪽에서 넣을 것(4단계)
-  - [ ] 3 기본 부품: button/input/dialog/dropdown/tabs/switch/checkbox/misc (components/ui)
+  - [x] 3 기본 부품 — 버튼 작게(sm 32/md 36/lg 44, 아이콘 16), primary 단색·glass 는 흰 바탕+테두리, 입력 h-10 rounded-lg, 라벨 작은 회색, 대화상자는 폰(sm 미만)에서 아래 시트+손잡이, 메뉴 항목 h-9, 탭은 밑줄형, 스위치·체크박스 작게, 배지 테두리 없음, 빈 화면 아이콘 인디고 연한 바탕
   - [ ] 4 파일 화면: 목록 줄·종류별 아이콘 색·갤러리 보기(사진 폴더 자동, 폴더마다 기억)·선택 막대·업로드 패널 (Files.tsx, FileIcon.tsx, UploadPanel.tsx)
   - [ ] 5 미리보기 (Preview.tsx)
   - [ ] 6 로그인·설치·공유 받은 화면·약관/메일/디스코드 관문 (Login, Setup, ShareView, Legal, EmailCode, Discord)
