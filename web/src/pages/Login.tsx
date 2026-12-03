@@ -269,22 +269,14 @@ export function LoginPage() {
   const host = window.location.host;
   const secure = window.location.protocol === 'https:';
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center px-4 py-8 sm:py-10">
-      <div className="glass-strong grid w-full max-w-[420px] overflow-hidden rounded-3xl shadow-float md:max-w-[920px] md:grid-cols-[1fr_440px]">
+    <div className="flex min-h-dvh flex-col items-center justify-center bg-glass-strong px-4 py-8 max-md:px-0 max-md:py-0 sm:py-10">
+      <div className="grid w-full max-w-[420px] overflow-hidden rounded-2xl border border-border bg-background shadow-float max-md:min-h-dvh max-md:max-w-none max-md:content-start max-md:rounded-none max-md:border-0 max-md:shadow-none md:max-w-[900px] md:grid-cols-[1fr_420px]">
         {/* Left: title (like DSM) */}
-        <section className="relative flex flex-col gap-6 overflow-hidden border-b border-border p-6 sm:p-8 md:min-h-[600px] md:border-b-0 md:border-r md:p-10">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 opacity-90"
-            style={{
-              background:
-                'radial-gradient(420px 320px at 0% 0%, rgba(90,79,207,0.38), transparent 70%), radial-gradient(380px 300px at 100% 100%, rgba(91,127,230,0.16), transparent 70%)',
-            }}
-          />
+        <section className="force-dark relative flex flex-col gap-5 overflow-hidden bg-sidebar p-6 sm:p-8 md:min-h-[560px] md:p-10">
           <Logo name={data?.siteName} className="relative [&>span:first-child]:size-11 [&>span:first-child]:rounded-[13px] [&>span:last-child]:text-xl" />
           <div className="relative md:mt-auto">
             {/* Set in 관리 → 설정; line breaks only on wide screens. */}
-            <h1 className="break-keep text-[26px] font-bold leading-tight tracking-tight md:text-[40px]">
+            <h1 className="break-keep text-[24px] font-bold leading-tight tracking-tight md:text-[34px]">
               <span className="md:hidden">{loginTitle.replace(/\n/g, ' ')}</span>
               <span className="hidden whitespace-pre-line md:inline">{loginTitle}</span>
             </h1>

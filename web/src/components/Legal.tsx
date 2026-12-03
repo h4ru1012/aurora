@@ -76,7 +76,7 @@ export function LegalPage({ which }: { which: 'terms' | 'privacy' }) {
         </nav>
       </header>
       <main className="mx-auto w-full max-w-[760px] px-4 pb-16 pt-2 sm:px-6">
-        <article className="glass rounded-2xl p-6 sm:p-8">{data ? <LegalText text={which === 'terms' ? data.terms : data.privacy} /> : <Spinner />}</article>
+        <article className="rounded-xl border border-border p-6 sm:p-8">{data ? <LegalText text={which === 'terms' ? data.terms : data.privacy} /> : <Spinner />}</article>
       </main>
     </div>
   );
@@ -104,7 +104,7 @@ export function ConsentGate({ user }: { user: User }) {
   const again = user.termsVersion !== null && user.termsVersion !== undefined;
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center px-4 py-8">
-      <div className="glass-strong grid w-full max-w-[720px] gap-5 rounded-3xl p-6 shadow-float sm:p-8">
+      <div className="grid w-full max-w-[720px] gap-5 rounded-2xl border border-border bg-background p-6 shadow-float sm:p-8">
         <div className="flex items-center gap-3">
           <span className="grid size-11 place-items-center rounded-2xl bg-primary/15 text-link">
             <ShieldCheck className="size-5" />

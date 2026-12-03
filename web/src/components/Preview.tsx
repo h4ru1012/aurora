@@ -94,7 +94,7 @@ function Stage({ entry, src, download }: { entry: Entry; src: PreviewSource; dow
       );
     case 'audio':
       return (
-        <div className="glass-strong grid w-full max-w-md place-items-center gap-6 rounded-3xl p-8">
+        <div className="glass-strong grid w-full max-w-md place-items-center gap-6 rounded-2xl p-8">
           <FileIcon kind="audio" name={entry.name} size="lg" className="size-24 rounded-3xl [&_svg]:size-10" />
           <div className="max-w-full truncate text-center font-semibold">{entry.name}</div>
           <audio key={entry.path} src={src.file(entry.path)} controls autoPlay className="w-full" onError={() => setFailed(true)} />
@@ -230,7 +230,7 @@ export function Preview({
   const visual = entry.kind === 'image' || entry.kind === 'video';
 
   return (
-    <div className="anim-fade fixed inset-0 z-50 flex bg-[rgba(4,5,9,0.97)]" role="dialog" aria-modal="true" aria-label={entry.name}>
+    <div className="anim-fade force-dark fixed inset-0 z-50 flex bg-[#0b0b10]" role="dialog" aria-modal="true" aria-label={entry.name}>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 shrink-0 items-center gap-2 px-3 sm:px-5">
           <Button variant="ghost" size="icon" onClick={onClose}>

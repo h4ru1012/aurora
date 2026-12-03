@@ -104,6 +104,49 @@
   }
 }
 
+/* Always-dark places (the photo viewer), whatever the device theme. */
+.force-dark {
+    color-scheme: dark;
+    --background: #0e0f16;
+    --foreground: #e8e8f2;
+    --text-2: #c4c6d6;
+    --muted-foreground: #9a9cb2;
+    --link: #a5b4fc;
+    --glass: #131420;
+    --glass-strong: #11121c;
+    --floating: #181a29;
+    --border: #20222f;
+    --border-strong: #2a2c42;
+    --input: #131521;
+    --hover: #161827;
+    --tint: #ffffff;
+    --primary: #6366f1;
+    --primary-light: #818cf8;
+    --primary-2: #4f46e5;
+    --brand-blue: #818cf8;
+    --brand-violet: #a78bfa;
+    --accent-2: #8aa6f5;
+    --selected: rgba(129, 140, 248, 0.16);
+    --selected-ring: rgba(129, 140, 248, 0.45);
+    --ok: #3ccf7e;
+    --ok-soft: #6ee7b7;
+    --warn: #f5a524;
+    --warn-soft: #fcd34d;
+    --danger: #f0646a;
+    --danger-soft: #fda4af;
+    --sidebar: #17143d;
+    --sidebar-fg: #ecebff;
+    --sidebar-muted: #9d9bd0;
+    --sidebar-active: rgba(255, 255, 255, 0.1);
+    --sidebar-line: rgba(255, 255, 255, 0.08);
+    --ring: rgba(129, 140, 248, 0.6);
+    --shadow-float: 0 18px 44px rgba(0, 0, 0, 0.55);
+    --glow: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --scrollbar: rgba(255, 255, 255, 0.16);
+    --page-bg: #0e0f16;
+  color: var(--foreground);
+}
+
 @theme inline {
   --font-sans: "Noto Sans KR Variable", system-ui, sans-serif;
   --color-background: var(--background);
