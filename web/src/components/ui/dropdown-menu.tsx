@@ -8,7 +8,7 @@ export const DropdownMenuTrigger = M.Trigger;
 export function DropdownMenuContent({ className, sideOffset = 6, ...props }: React.ComponentProps<typeof M.Content>) {
   return (
     <M.Portal>
-      <M.Content sideOffset={sideOffset} className={cn('anim-pop floating z-50 min-w-[200px] overflow-hidden rounded-xl p-1', className)} {...props} />
+      <M.Content sideOffset={sideOffset} className={cn('anim-drop data-[state=closed]:anim-out floating z-50 min-w-[200px] overflow-hidden rounded-xl p-1', className)} {...props} />
     </M.Portal>
   );
 }

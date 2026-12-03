@@ -9,10 +9,14 @@ import {
   FileSpreadsheet,
   Presentation,
   FileType2,
+  Globe,
+  HardDriveDownload,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { useState, useId } from 'react';
 import type { Kind } from '@/lib/api';
 import { cn, extOf } from '@/lib/utils';
+import { imgLoaded } from '@/lib/motion';
 
 // A soft tile per type, so types stay tellable apart at a glance. Folders are a plain indigo folder.
 const STYLE: Record<Kind, string> = {
@@ -27,6 +31,20 @@ const STYLE: Record<Kind, string> = {
   other: 'bg-tint/[0.06] text-muted-foreground',
 };
 const SHEET = 'bg-[#16a34a]/12 text-[#16a34a] dark:text-[#86efac]';
+
+/**
+ * A folder whose name says what it holds gets that kind's colour tile and icon (사진 → pink photo,
+ * 영상 → orange film, …). Folders don't carry a type, so this is a guess from the name; others stay the indigo folder.
+ */
+const FOLDER_KINDS: { re: RegExp; icon: LucideIcon; tone: string }[] = [
+  { re: /사진|이미지|그림|카메라|앨범|photo|picture|image|camera|album|dcim/i, icon: ImageIcon, tone: 'bg-[#ec4899]/12 text-[#db2777] dark:text-[#f9a8d4]' },
+  { re: /영상|동영상|비디오|영화|드라마|애니|video|movie|film|clip/i, icon: Film, tone: 'bg-[#f97316]/13 text-[#ea580c] dark:text-[#fdba74]' },
+  { re: /음악|노래|음원|music|audio|song/i, icon: Music, tone: 'bg-[#a855f7]/12 text-[#9333ea] dark:text-[#d8b4fe]' },
+  { re: /문서|서류|자료|과제|보고서|doc|document|paper|office/i, icon: FileText, tone: 'bg-[#3b82f6]/12 text-[#2563eb] dark:text-[#93c5fd]' },
+  { re: /^cdn$|공개|public|share|공유/i, icon: Globe, tone: 'bg-[#14b8a6]/13 text-[#0d9488] dark:text-[#5eead4]' },
+  { re: /백업|backup|압축|archive|download|다운로드|받은/i, icon: HardDriveDownload, tone: 'bg-[#f59e0b]/14 text-[#d97706] dark:text-[#fcd34d]' },
+];
+export const folderKind = (name: string) => FOLDER_KINDS.find((k) => k.re.test(name)) ?? null;
 
 function iconFor(kind: Kind, name: string) {
   const ext = extOf(name);
@@ -67,8 +85,9 @@ export function FileIcon({
   size?: 'sm' | 'md' | 'lg';
 }) {
   const [failed, setFailed] = useState(false);
-  const Icon = iconFor(kind, name);
-  const folder = kind === 'folder';
+  const fk = kind === 'folder' ? folderKind(name) : null;
+  const Icon = fk?.icon ?? iconFor(kind, name);
+  const folder = kind === 'folder' && !fk;
   // Whole class names (Tailwind only finds classes written out in full).
   const dims =
     size === 'sm'
@@ -81,7 +100,7 @@ export function FileIcon({
   if (thumb && !failed && (kind === 'image' || kind === 'video')) {
     return (
       <span className={cn('relative block shrink-0 overflow-hidden bg-tint/5', dims, className)}>
-        <img src={thumb} alt="" loading="lazy" decoding="async" className="size-full object-cover" onError={() => setFailed(true)} />
+        <img src={thumb} alt="" loading="lazy" decoding="async" className="img-in size-full object-cover" onLoad={imgLoaded} onError={() => setFailed(true)} />
         {kind === 'video' && (
           <span className="absolute bottom-0.5 right-0.5 grid size-4 place-items-center rounded-[5px] bg-black/60 [&_svg]:!size-2.5">
             <Film className="text-white" />
@@ -91,7 +110,7 @@ export function FileIcon({
     );
   }
   return (
-    <span className={cn('grid shrink-0 place-items-center', sheet ? SHEET : STYLE[kind], dims, className)}>
+    <span className={cn('pop-icon grid shrink-0 place-items-center', fk ? fk.tone : sheet ? SHEET : STYLE[kind], dims, className)}>
       <Icon strokeWidth={1.9} />
     </span>
   );
