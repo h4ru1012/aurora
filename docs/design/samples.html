@@ -1,0 +1,584 @@
+<title>Aurora 새 디자인 견본</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: one sample large (PC or phone) with its notes, then all eight as thumbnails. Everything in Noto Sans KR. */
+:root {
+  --page: #f5f5f7;
+  --ink: #16161a;
+  --sub: #60606a;
+  --card: #ffffff;
+  --rule: #e3e3e8;
+  --accent: #5a4fcf;
+  --accent-soft: rgba(90, 79, 207, 0.1);
+  --font: 'Noto Sans KR', system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #0d0d10; --ink: #ececf0; --sub: #9a9aa6; --card: #16161b; --rule: #26262e; --accent: #a59dff; --accent-soft: rgba(165, 157, 255, 0.12);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --page: #0d0d10; --ink: #ececf0; --sub: #9a9aa6; --card: #16161b; --rule: #26262e; --accent: #a59dff; --accent-soft: rgba(165, 157, 255, 0.12);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--page); color: var(--ink); font-family: var(--font); font-size: 15px; line-height: 1.6; word-break: keep-all; }
+.wrap {
+  max-width: 1240px; margin: 0 auto; display: grid; gap: 26px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 64px;
+}
+header.top { display: grid; gap: 6px; }
+header.top h1 { margin: 0; font-size: clamp(24px, 3.6vw, 34px); line-height: 1.2; letter-spacing: -0.02em; font-weight: 700; text-wrap: balance; }
+header.top p { margin: 0; color: var(--sub); max-width: 64ch; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.seg-ui { display: inline-flex; padding: 3px; gap: 3px; border: 1px solid var(--rule); border-radius: 10px; background: var(--card); }
+.seg-ui button { font: inherit; font-size: 14px; font-weight: 600; border: 0; background: none; color: var(--sub); padding: 6px 14px; border-radius: 7px; cursor: pointer; }
+.seg-ui button[aria-pressed="true"] { background: var(--ink); color: var(--page); }
+button:focus-visible, .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.navs { display: flex; gap: 8px; }
+.nav-btn { font: inherit; font-weight: 600; font-size: 14px; border: 1px solid var(--rule); background: var(--card); color: var(--ink); border-radius: 9px; padding: 7px 14px; cursor: pointer; }
+.nav-btn:hover { border-color: var(--accent); }
+
+.viewer { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
+@media (max-width: 900px) { .viewer { grid-template-columns: minmax(0, 1fr); } }
+.stage-big { border-radius: 14px; overflow: hidden; border: 1px solid var(--rule); background: var(--card); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.08); }
+.viewer.phone .stage-big { max-width: 400px; justify-self: center; width: 100%; }
+.stage { position: relative; overflow: hidden; width: 100%; }
+.notes { display: grid; gap: 12px; min-width: 0; }
+.notes .num { font-weight: 700; color: var(--accent); font-size: 13px; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+.notes h2 { margin: 0; font-size: 24px; line-height: 1.25; letter-spacing: -0.02em; }
+.notes .tag { display: inline-block; font-size: 12px; font-weight: 600; color: var(--accent); background: var(--accent-soft); padding: 1px 9px; border-radius: 99px; margin-left: 6px; vertical-align: middle; }
+.notes .tag[hidden] { display: none; }
+.notes p { margin: 0; color: var(--sub); }
+.notes dl { margin: 0; display: grid; gap: 10px; }
+.notes dt { font-size: 12px; font-weight: 600; color: var(--sub); }
+.notes dd { margin: 1px 0 0; }
+
+.grid-title { margin: 0; font-size: 19px; font-weight: 700; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 16px; }
+.cards.phone { grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); }
+.card { font: inherit; color: inherit; text-align: left; border: 1px solid var(--rule); background: var(--card); border-radius: 12px; padding: 0; overflow: hidden; cursor: pointer; display: grid; transition: border-color 0.2s, transform 0.2s; }
+.card:hover { border-color: var(--accent); transform: translateY(-2px); }
+.card[aria-current="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.card .cap { padding: 10px 12px 12px; display: grid; gap: 1px; }
+.card .cap b { font-size: 14.5px; font-weight: 600; }
+.card .cap b i { font-style: normal; color: var(--accent); margin-right: 6px; font-variant-numeric: tabular-nums; }
+.card .cap span { font-size: 12.5px; color: var(--sub); line-height: 1.45; }
+.foot { color: var(--sub); font-size: 13.5px; margin: 0; }
+.out-head { display: grid; gap: 4px; padding-top: 14px; border-top: 1px solid var(--rule); }
+.cards.out .card { opacity: 0.72; }
+.cards.out .card:hover { opacity: 1; }
+.cards.out .card .cap b::after { content: '뺌'; margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--sub); border: 1px solid var(--rule); border-radius: 99px; padding: 0 7px; vertical-align: 1px; }
+
+/* ------------------------------------------------------------ the sample app: same markup for all eight, skins set it */
+.mock {
+  position: absolute; top: 0; left: 0; width: 960px; height: 600px; transform-origin: 0 0;
+  display: grid; grid-template-columns: 220px minmax(0, 1fr); overflow: hidden;
+  background: var(--bg); color: var(--fg);
+  font-family: 'Noto Sans KR', system-ui, sans-serif; font-size: 12.5px; line-height: 1.4; letter-spacing: -0.005em;
+}
+.mock.phone { width: 390px; height: 780px; grid-template-columns: minmax(0, 1fr); }
+.mock .ic { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.sd { background: var(--side); color: var(--side-fg); display: flex; flex-direction: column; gap: 1px; padding: 14px 10px 10px; border-right: var(--side-line, 0); min-width: 0; }
+.phone .sd { display: none; }
+.brand { display: flex; align-items: center; gap: 8px; padding: 2px 8px 14px; font-weight: 700; font-size: 14px; }
+.mark { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; background: var(--mark, var(--acc)); color: var(--mark-fg, #fff); }
+.mark .ic { width: 13px; height: 13px; stroke-width: 2.2; }
+.nv a { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 8px; border-radius: 6px; color: var(--side-mut); font-weight: 500; }
+.nv a.on { background: var(--side-on); color: var(--side-on-fg); box-shadow: var(--side-on-shadow, none); }
+.sec { font-size: 11px; font-weight: 600; color: var(--side-mut); padding: 14px 8px 4px; opacity: 0.85; }
+.dot { width: 8px; height: 8px; border-radius: 3px; background: var(--d); margin: 0 3.5px; flex: none; }
+.sp { flex: 1; }
+.usage { padding: 10px 8px; display: grid; gap: 6px; font-size: 11px; color: var(--side-mut); }
+.u-top { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.bar { height: 4px; border-radius: 4px; background: var(--bar-bg); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 86%; background: var(--bar, var(--acc)); border-radius: inherit; }
+.me { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 8px; border-top: 1px solid var(--side-line-c, transparent); }
+.av { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; background: var(--av, #7c6cf2); color: #fff; flex: none; }
+.av.s { width: 18px; height: 18px; font-size: 9px; }
+.av.b { --av: #0ea5a4; }
+.me-t { display: grid; line-height: 1.25; flex: 1; min-width: 0; }
+.me-t b { font-size: 12px; color: var(--side-fg); font-weight: 600; }
+.me-t small { font-size: 10.5px; color: var(--side-mut); }
+.me > .ic { color: var(--side-mut); }
+.mn { display: flex; flex-direction: column; min-width: 0; background: var(--panel); margin: var(--panel-margin, 0); border-radius: var(--panel-radius, 0); border: var(--panel-line, 0); box-shadow: var(--panel-shadow, none); overflow: hidden; position: relative; }
+.phone .mn { margin: 0; border-radius: 0; border: 0; box-shadow: none; }
+.tb { height: 48px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 18px; border-bottom: 1px solid var(--line); }
+.crumb { display: flex; align-items: center; gap: 6px; color: var(--mut); }
+.crumb b { color: var(--fg); font-weight: 600; }
+.crumb .ic { width: 13px; height: 13px; }
+.tb-ttl { display: none; font-weight: 700; font-size: 17px; }
+.search { margin-left: auto; width: 250px; height: 30px; display: flex; align-items: center; gap: 7px; padding: 0 6px 0 10px; border-radius: 7px; background: var(--field); border: var(--field-line, 1px solid var(--line)); color: var(--mut); font-size: 12px; }
+.mock kbd { margin-left: auto; font-family: inherit; font-size: 10px; padding: 1px 5px; border-radius: 4px; border: 1px solid var(--line); color: var(--mut); background: var(--kbd, transparent); }
+.tb-r { display: flex; gap: 4px; align-items: center; }
+.iconbtn { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 7px; color: var(--mut); }
+.only-phone { display: none !important; }
+.phone .only-phone { display: grid !important; }
+.phone .only-desk { display: none !important; }
+.phone .tb { padding: 0 12px 0 16px; height: 56px; }
+.phone .crumb, .phone .search { display: none; }
+.phone .tb-ttl { display: block; }
+.phone .tb-r { margin-left: auto; }
+.ct { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 20px 22px; }
+.phone .ct { padding: 14px 12px 100px; }
+.hd { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hd-l { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.hd h3 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+.cnt { font-size: 12px; color: var(--mut); font-variant-numeric: tabular-nums; }
+.hd-r { display: flex; align-items: center; gap: 8px; }
+.phone .hd h3 { display: none; }
+.phone .hd-r .btn { display: none; }
+.seg { display: inline-flex; padding: 2px; border-radius: 7px; background: var(--seg-bg, var(--field)); border: 1px solid var(--line); }
+.seg i { width: 26px; height: 24px; display: grid; place-items: center; border-radius: 5px; color: var(--mut); }
+.seg i.on { background: var(--seg-on, var(--panel)); color: var(--fg); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14); }
+.seg .ic { width: 14px; height: 14px; }
+.btn { height: 30px; padding: 0 11px; border-radius: 7px; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 12px; background: var(--btn); color: var(--btn-fg, var(--fg)); border: var(--btn-line, 1px solid var(--line)); }
+.btn .ic { width: 14px; height: 14px; }
+.btn.pri { background: var(--acc); color: var(--acc-fg); border: 1px solid transparent; box-shadow: var(--acc-shadow, none); }
+.tbl { border-radius: var(--tbl-radius, 0); border: var(--tbl-line, 0); background: var(--tbl-bg, transparent); overflow: hidden; }
+.th, .tr { display: grid; grid-template-columns: 22px minmax(0, 1fr) 80px 100px 92px 20px; align-items: center; gap: 12px; padding: 0 10px; }
+.th { height: 30px; font-size: 11px; color: var(--mut); font-weight: 500; border-bottom: 1px solid var(--line); background: var(--th-bg, transparent); }
+.th span:nth-child(3) { text-align: right; }
+.tr { height: 42px; border-bottom: 1px solid var(--row-line, var(--line)); }
+.tr:last-child { border-bottom: 0; }
+.tr.hov { background: var(--hover); }
+.tr.sel { background: var(--sel); }
+.ck { width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid var(--line-strong); position: relative; }
+.tr.sel .ck { background: var(--acc); border-color: var(--acc); }
+.tr.sel .ck::after { content: ''; position: absolute; left: 3.5px; top: 0.5px; width: 3px; height: 7px; border: solid var(--acc-fg); border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
+.nm { display: flex; align-items: center; gap: 10px; min-width: 0; font-weight: 500; }
+.nm-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nm-t small { display: none; font-size: 11px; color: var(--mut); font-weight: 400; }
+.fi { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; flex: none; overflow: hidden; position: relative; }
+.f-folder { color: var(--c-folder, #5b8def); background: var(--c-folder-bg, transparent); }
+.f-folder .ic { width: 19px; height: 19px; fill: currentColor; fill-opacity: 0.18; }
+.f-pdf { color: #e5484d; background: rgba(229, 72, 77, 0.12); }
+.f-zip { color: #d97706; background: rgba(217, 119, 6, 0.13); }
+.f-vid::after { content: ''; position: absolute; left: 50%; top: 50%; transform: translate(-35%, -50%); border-left: 7px solid #fff; border-top: 5px solid transparent; border-bottom: 5px solid transparent; filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.6)); }
+.sz, .dt { font-size: 12px; color: var(--mut); font-variant-numeric: tabular-nums; }
+.sz { text-align: right; }
+.ow { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--mut); }
+.mo { color: var(--mut); display: grid; place-items: center; }
+.t-sunset { background: linear-gradient(170deg, #ffd29a, #ff8a65 40%, #c2456b 70%, #4b2c6b); }
+.t-sea { background: linear-gradient(180deg, #bfe6ff, #5fb2ec 45%, #1c6fb8 70%, #0c3d6e); }
+.t-hill { background: linear-gradient(175deg, #d6ecff, #9cc7ea 35%, #4f8f5b 58%, #23472f); }
+.t-orange { background: radial-gradient(circle at 30% 42%, #ffb347 0 11%, transparent 12%), radial-gradient(circle at 66% 58%, #ff9f1c 0 10%, transparent 11%), radial-gradient(circle at 48% 26%, #ffc06a 0 8%, transparent 9%), linear-gradient(160deg, #8fd07a, #2f6f3d); }
+.pb { display: none; position: absolute; left: 0; right: 0; bottom: 0; height: 74px; padding: 6px 8px 16px; background: var(--pb-bg, var(--panel)); border-top: 1px solid var(--line); z-index: 3; }
+.phone .pb { display: flex; }
+.pb a { flex: 1; display: grid; place-items: center; align-content: center; gap: 3px; font-size: 10px; color: var(--mut); font-weight: 500; }
+.pb a.on { color: var(--pb-on, var(--acc)); font-weight: 600; }
+.pb .ic { width: 21px; height: 21px; }
+.fab { display: none; position: absolute; right: 16px; bottom: 90px; width: 52px; height: 52px; border-radius: 16px; place-items: center; background: var(--acc); color: var(--acc-fg); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22); z-index: 3; }
+.phone .fab { display: grid; }
+.fab .ic { width: 22px; height: 22px; stroke-width: 2.2; }
+.phone .th { display: none; }
+.phone .tr { grid-template-columns: minmax(0, 1fr) 20px; height: 58px; padding: 0 6px; }
+.phone .tr .ck, .phone .sz, .phone .dt, .phone .ow { display: none; }
+.phone .nm-t small { display: block; }
+.phone .fi { width: 38px; height: 38px; border-radius: 9px; }
+.phone .f-folder .ic { width: 24px; height: 24px; }
+
+/* 1 그래파이트 */
+.sk-graphite {
+  --bg: #0b0c0e; --side: #0b0c0e; --side-fg: #e6e6e8; --side-mut: #8b8d94; --side-on: #1b1c20; --side-on-fg: #f2f2f3;
+  --panel: #121316; --panel-margin: 8px 8px 8px 0; --panel-radius: 12px; --panel-line: 1px solid #1f2125;
+  --fg: #e6e6e8; --mut: #8b8d94; --line: #1f2125; --hover: #17181b; --sel: rgba(124, 108, 242, 0.14); --line-strong: #3a3c42;
+  --acc: #7c6cf2; --acc-fg: #fff; --btn: #17181b; --field: #0f1012; --kbd: #17181b; --bar-bg: #1f2125; --c-folder: #9aa6f8; --pb-bg: #121316;
+}
+/* 2 페이퍼 */
+.sk-paper {
+  --bg: #ffffff; --side: #f7f7f5; --side-line: 1px solid #ececea; --side-fg: #37352f; --side-mut: #787774; --side-on: #ebebe9; --side-on-fg: #191919;
+  --panel: #ffffff; --fg: #1f1f1f; --mut: #787774; --line: #ececea; --hover: #f7f7f5; --sel: #eef0ff; --line-strong: #c9c9c6;
+  --acc: #5a4fcf; --acc-fg: #fff; --btn: #fff; --field: #f7f7f5; --field-line: 1px solid #ececea; --bar-bg: #e6e6e3; --c-folder: #5a7de0; --av: #d9730d;
+}
+/* 3 포그 */
+.sk-fog {
+  --bg: #f1f2f4; --side: transparent; --side-fg: #1d2433; --side-mut: #6b7280; --side-on: #ffffff; --side-on-fg: #111827; --side-on-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
+  --panel: #ffffff; --panel-margin: 10px 10px 10px 0; --panel-radius: 14px; --panel-shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 8px 24px rgba(16, 24, 40, 0.06);
+  --fg: #111827; --mut: #6b7280; --line: #eceef2; --hover: #f7f8fa; --sel: #eef2ff; --line-strong: #c7cbd3;
+  --acc: #4f46e5; --acc-fg: #fff; --acc-shadow: 0 1px 2px rgba(79, 70, 229, 0.35); --btn: #fff; --field: #f5f6f8; --field-line: 1px solid #eceef2;
+  --bar-bg: #e1e4ea; --c-folder: #6366f1; --c-folder-bg: #eef2ff;
+}
+.sk-fog .btn, .sk-fog .search, .sk-fog .seg { border-radius: 9px; }
+.sk-fog .nv a { border-radius: 8px; }
+/* 4 인디고 사이드바 */
+.sk-indigo {
+  --bg: #ffffff; --side: #1e1b4b; --side-fg: #eef0ff; --side-mut: #a5a8d6; --side-on: rgba(255, 255, 255, 0.12); --side-on-fg: #ffffff; --side-line-c: rgba(255, 255, 255, 0.1);
+  --panel: #ffffff; --fg: #111827; --mut: #6b7280; --line: #eceef2; --hover: #f8f8fc; --sel: #eef0ff; --line-strong: #c7cbd3;
+  --acc: #4f46e5; --acc-fg: #fff; --btn: #fff; --field: #f6f7f9; --bar-bg: rgba(255, 255, 255, 0.15); --bar: #a5b4fc;
+  --mark: #ffffff; --mark-fg: #1e1b4b; --c-folder: #6366f1;
+}
+/* 4-다크 인디고 사이드바 (어두운 모드) */
+.sk-indigo-dark {
+  --bg: #0e0f16; --side: #17143d; --side-fg: #ecebff; --side-mut: #9d9bd0; --side-on: rgba(255, 255, 255, 0.1); --side-on-fg: #ffffff; --side-line-c: rgba(255, 255, 255, 0.08);
+  --panel: #0e0f16; --fg: #e8e8f2; --mut: #9a9cb2; --line: #20222f; --hover: #151724; --sel: rgba(129, 140, 248, 0.16); --line-strong: #454862;
+  --acc: #6366f1; --acc-fg: #fff; --btn: #161826; --btn-line: 1px solid #262839; --field: #131521; --field-line: 1px solid #23253a; --kbd: #191b2b;
+  --bar-bg: rgba(255, 255, 255, 0.12); --bar: #a5b4fc; --mark: #ffffff; --mark-fg: #17143d; --c-folder: #8b93f9; --pb-bg: #12131d;
+}
+/* On a phone there is no sidebar, so the top bar carries the indigo. */
+.mock.phone.sk-indigo .tb, .mock.phone.sk-indigo-dark .tb { background: var(--side); color: var(--side-fg); border-bottom: 0; }
+.mock.phone.sk-indigo .tb .iconbtn, .mock.phone.sk-indigo-dark .tb .iconbtn { color: var(--side-fg); }
+.mock.phone.sk-indigo .tb .av, .mock.phone.sk-indigo-dark .tb .av { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25); }
+/* 5 미드나잇 */
+.sk-mid {
+  --bg: #0d1117; --side: #0d1117; --side-line: 1px solid #21262d; --side-fg: #e6edf3; --side-mut: #8b949e; --side-on: #1f2630; --side-on-fg: #ffffff;
+  --panel: #0d1117; --fg: #e6edf3; --mut: #8b949e; --line: #21262d; --hover: #161b22; --sel: rgba(56, 139, 253, 0.15); --line-strong: #484f58;
+  --acc: #2f81f7; --acc-fg: #fff; --btn: #21262d; --btn-line: 1px solid #30363d; --field: #0d1117; --field-line: 1px solid #30363d; --kbd: #161b22;
+  --bar-bg: #21262d; --c-folder: #54aeff; --tbl-line: 1px solid #21262d; --tbl-radius: 8px; --th-bg: #161b22;
+}
+/* 6 모노 + 색 아이콘 */
+.sk-mono {
+  --bg: #fafafa; --side: #fafafa; --side-fg: #171717; --side-mut: #737373; --side-on: #ededed; --side-on-fg: #0a0a0a;
+  --panel: #ffffff; --panel-margin: 8px 8px 8px 0; --panel-radius: 10px; --panel-line: 1px solid #e5e5e5;
+  --fg: #0a0a0a; --mut: #737373; --line: #ededed; --hover: #fafafa; --sel: #f4f4f5; --line-strong: #a3a3a3;
+  --acc: #0a0a0a; --acc-fg: #fff; --btn: #fff; --btn-line: 1px solid #e5e5e5; --field: #fafafa; --field-line: 1px solid #e5e5e5;
+  --bar-bg: #e5e5e5; --c-folder: #f59e0b; --mark: #0a0a0a; --av: #0a0a0a;
+}
+/* 7 플로팅 패널 */
+.sk-float {
+  --bg: linear-gradient(160deg, #e8e4fb, #dfe7fb 55%, #efe6f7); --side: transparent; --side-fg: #2a2540; --side-mut: #6c6788;
+  --side-on: rgba(255, 255, 255, 0.75); --side-on-fg: #1d1838; --side-on-shadow: 0 1px 2px rgba(40, 30, 90, 0.08);
+  --panel: #ffffff; --panel-margin: 10px 10px 10px 0; --panel-radius: 16px; --panel-shadow: 0 2px 6px rgba(40, 30, 90, 0.06), 0 16px 40px rgba(40, 30, 90, 0.1);
+  --fg: #18152b; --mut: #6c6788; --line: #efedf6; --hover: #f8f7fc; --sel: #f0edff; --line-strong: #c9c5dc;
+  --acc: #6d5ce8; --acc-fg: #fff; --btn: #fff; --field: #f6f5fb; --field-line: 1px solid #efedf6; --bar-bg: rgba(255, 255, 255, 0.75);
+  --c-folder: #6d5ce8; --c-folder-bg: #f0edff;
+}
+.sk-float .btn, .sk-float .search, .sk-float .seg { border-radius: 10px; }
+.sk-float .nv a { border-radius: 9px; height: 32px; }
+/* 8 갤러리 다크 */
+.sk-gallery {
+  --bg: #0e0e10; --side: #0e0e10; --side-fg: #ececed; --side-mut: #8e8e93; --side-on: #1c1c1f; --side-on-fg: #ffffff;
+  --panel: #0e0e10; --fg: #ececed; --mut: #8e8e93; --line: #202023; --hover: #18181b; --sel: rgba(255, 255, 255, 0.06); --line-strong: #4a4a50;
+  --acc: #f5f5f7; --acc-fg: #0e0e10; --btn: #1c1c1f; --btn-line: 1px solid #1c1c1f; --field: #18181b; --field-line: 1px solid #18181b;
+  --bar-bg: #232326; --bar: #a78bfa; --c-folder: #a78bfa; --c-folder-bg: #18181b; --mark: #a78bfa;
+}
+.mock.sk-gallery .th { display: none; }
+.mock.sk-gallery .seg i:first-child { background: none; box-shadow: none; color: var(--mut); }
+.mock.sk-gallery .seg i:last-child { background: #26262a; color: var(--fg); }
+.mock.sk-gallery .tbl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 12px; }
+.mock.phone.sk-gallery .tbl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; }
+.mock.sk-gallery .tr { display: flex; flex-direction: column; align-items: stretch; height: auto; padding: 0; gap: 7px; border: 0; background: none; }
+.mock.sk-gallery .nm { flex-direction: column; align-items: stretch; gap: 7px; }
+.mock.sk-gallery .fi { width: 100%; height: auto; aspect-ratio: 4 / 3; border-radius: 10px; }
+.mock.sk-gallery .f-folder .ic { width: 34px; height: 34px; }
+.mock.sk-gallery .fi:not(.f-folder) .ic { width: 26px; height: 26px; }
+.mock.sk-gallery .tr.sel .fi { outline: 2px solid #a78bfa; outline-offset: 2px; }
+.mock.sk-gallery .ck, .mock.sk-gallery .sz, .mock.sk-gallery .ow, .mock.sk-gallery .mo { display: none; }
+.mock.sk-gallery .nm-t small { display: block; }
+.mock.sk-gallery .dt { display: none; }
+.mock.sk-gallery .nm-t { font-size: 12px; padding: 0 2px; }
+
+@media (prefers-reduced-motion: reduce) { .card { transition: none; } }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-drive" viewBox="0 0 24 24"><path d="M22 12H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><path d="M6 16h.01M10 16h.01"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><path d="M8 12h8"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4-4"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M20 15v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+    <symbol id="i-folder-plus" viewBox="0 0 24 24"><path d="M12 10v6M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M9 13h6M9 17h4"/></symbol>
+    <symbol id="i-zip" viewBox="0 0 24 24"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+  </defs>
+</svg>
+
+<template id="mock-tpl">
+  <div class="mock" aria-hidden="true">
+    <aside class="sd">
+      <div class="brand"><span class="mark"><svg class="ic"><use href="#i-layers"/></svg></span>Aurora</div>
+      <nav class="nv">
+        <a class="on"><svg class="ic"><use href="#i-drive"/></svg>스토리지</a>
+        <a><svg class="ic"><use href="#i-box"/></svg>내 컨테이너</a>
+        <a><svg class="ic"><use href="#i-clock"/></svg>최근 파일</a>
+        <a><svg class="ic"><use href="#i-link"/></svg>공유 링크</a>
+        <a><svg class="ic"><use href="#i-trash"/></svg>휴지통</a>
+      </nav>
+      <div class="sec">즐겨찾기</div>
+      <nav class="nv">
+        <a><i class="dot" style="--d:#f59e0b"></i>사진</a>
+        <a><i class="dot" style="--d:#3b82f6"></i>문서</a>
+        <a><i class="dot" style="--d:#10b981"></i>2026 제주</a>
+      </nav>
+      <div class="sp"></div>
+      <nav class="nv"><a><svg class="ic"><use href="#i-gear"/></svg>관리</a></nav>
+      <div class="usage"><div class="u-top"><span>저장 공간</span><span>408 / 476 GB</span></div><div class="bar"><i></i></div></div>
+      <div class="me"><span class="av">하</span><span class="me-t"><b>하루</b><small>최고관리자</small></span><svg class="ic"><use href="#i-chev"/></svg></div>
+    </aside>
+    <main class="mn">
+      <header class="tb">
+        <div class="crumb"><span>스토리지</span><svg class="ic"><use href="#i-chev"/></svg><b>사진</b></div>
+        <b class="tb-ttl">사진</b>
+        <div class="search"><svg class="ic"><use href="#i-search"/></svg>모든 폴더에서 찾기<kbd>Ctrl K</kbd></div>
+        <div class="tb-r">
+          <span class="iconbtn only-desk"><svg class="ic"><use href="#i-bell"/></svg></span>
+          <span class="iconbtn only-phone"><svg class="ic"><use href="#i-search"/></svg></span>
+          <span class="av only-phone">하</span>
+        </div>
+      </header>
+      <div class="ct">
+        <div class="hd">
+          <div class="hd-l"><h3>사진</h3><span class="cnt">8개 항목 · 1.4 GB</span></div>
+          <div class="hd-r">
+            <span class="seg"><i class="on"><svg class="ic"><use href="#i-list"/></svg></i><i><svg class="ic"><use href="#i-grid"/></svg></i></span>
+            <span class="btn"><svg class="ic"><use href="#i-folder-plus"/></svg>새 폴더</span>
+            <span class="btn pri"><svg class="ic"><use href="#i-upload"/></svg>업로드</span>
+          </div>
+        </div>
+        <div class="tbl">
+          <div class="th"><span></span><span>이름</span><span>크기</span><span>수정한 날</span><span>올린 사람</span><span></span></div>
+          <div class="tr"><span class="ck"></span><span class="nm"><span class="fi f-folder"><svg class="ic"><use href="#i-folder"/></svg></span><span class="nm-t">2026 제주<small>12개 항목 · 오늘</small></span></span><span class="sz">12개</span><span class="dt">오늘 14:20</span><span class="ow"><i class="av s">하</i>하루</span><span class="mo"><svg class="ic"><use href="#i-dots"/></svg></span></div>
+          <div class="tr hov"><span class="ck"></span><span class="nm"><span class="fi f-folder"><svg class="ic"><use href="#i-folder"/></svg></span><span class="nm-t">가족 앨범<small>248개 항목 · 어제</small></span></span><span class="sz">248개</span><span class="dt">어제</span><span class="ow"><i class="av s b">민</i>민아</span><span class="mo"><svg class="ic"><use href="#i-dots"/></svg></span></div>
+          <div class="tr sel"><span class="ck"></span><span class="nm"><span class="fi t-sunset"></span><span class="nm-t">노을.png<small>4.2 MB · 오늘</small></span></span><span class="sz">4.2 MB</span><span class="dt">오늘 09:12</span><span class="ow"><i class="av s">하</i>하루</span><span class="mo"><svg class="ic"><use href="#i-dots"/></svg></span></div>
+          <div class="tr"><span class="ck"></span><span class="nm"><span class="fi t-sea"></span><span class="nm-t">바다.jpg<small>3.1 MB · 어제</small></span></span><span class="sz">3.1 MB</span><span class="dt">어제</span><span class="ow"><i class="av s">하</i>하루</span><span class="mo"><svg class="ic"><use href="#i-dots"/></svg></span></div>
+          <div class="tr"><span class="ck"></span><span class="nm"><span class="fi t-hill f-vid"></span><span class="nm-t">한라산 드론.mp4<small>182 MB · 12월 1일</small></span></span><span class="sz">182 MB</span><span class="dt">12월 1일</span><span class="ow"><i class="av s b">민</i>민아</span><span class="mo"><svg class="ic"><use href="#i-dots"/></svg></span></div>
+          <div class="tr"><span class="ck"></span><span class="nm"><span class="fi t-orange"></span><span class="nm-t">귤밭.heic<small>2.8 MB · 11월 29일</small></span></span><span class="sz">2.8 MB</span><span class="dt">11월 29일</span><span class="ow"><i class="av s">하</i>하루</span><span class="mo"><svg class="ic"><use href="#i-dots"/></svg></span></div>
+          <div class="tr"><span class="ck"></span><span class="nm"><span class="fi f-pdf"><svg class="ic"><use href="#i-file"/></svg></span><span class="nm-t">여행 일정.pdf<small>340 KB · 11월 20일</small></span></span><span class="sz">340 KB</span><span class="dt">11월 20일</span><span class="ow"><i class="av s b">민</i>민아</span><span class="mo"><svg class="ic"><use href="#i-dots"/></svg></span></div>
+          <div class="tr"><span class="ck"></span><span class="nm"><span class="fi f-zip"><svg class="ic"><use href="#i-zip"/></svg></span><span class="nm-t">원본 백업.zip<small>1.1 GB · 11월 18일</small></span></span><span class="sz">1.1 GB</span><span class="dt">11월 18일</span><span class="ow"><i class="av s">하</i>하루</span><span class="mo"><svg class="ic"><use href="#i-dots"/></svg></span></div>
+        </div>
+      </div>
+      <span class="fab"><svg class="ic"><use href="#i-plus"/></svg></span>
+      <nav class="pb">
+        <a class="on"><svg class="ic"><use href="#i-drive"/></svg>파일</a>
+        <a><svg class="ic"><use href="#i-clock"/></svg>최근</a>
+        <a><svg class="ic"><use href="#i-link"/></svg>공유</a>
+        <a><svg class="ic"><use href="#i-gear"/></svg>관리</a>
+        <a><svg class="ic"><use href="#i-user"/></svg>내 정보</a>
+      </nav>
+    </main>
+  </div>
+</template>
+
+<div class="wrap">
+  <header class="top">
+    <h1>Aurora 새 디자인 견본</h1>
+    <p>투박한 느낌을 빼려고 부품을 작고 반듯하게, 선은 얇게, 강조색은 한 가지로만 다시 그렸어요. 글꼴은 전부 Noto Sans KR이에요. 같은 '사진' 폴더 화면을 여러 결로 그렸고, 남은 안 3개(인디고 사이드바는 라이트·다크 두 장)와 뺀 안 5개가 있어요. 셋째 줄은 선택한 파일, 둘째 줄은 마우스를 올린 모습이에요.</p>
+  </header>
+
+  <div class="toolbar">
+    <div class="seg-ui" role="group" aria-label="화면 크기">
+      <button type="button" id="mode-desk" aria-pressed="true">PC 화면</button>
+      <button type="button" id="mode-phone" aria-pressed="false">폰 화면</button>
+    </div>
+    <div class="navs">
+      <button type="button" class="nav-btn" id="prev">이전</button>
+      <button type="button" class="nav-btn" id="next">다음</button>
+    </div>
+  </div>
+
+  <section class="viewer" id="viewer" aria-live="polite">
+    <div class="stage-big"><div class="stage" id="big"></div></div>
+    <div class="notes">
+      <div class="num" id="n-num">1 / 8</div>
+      <h2><span id="n-name"></span><span class="tag" id="n-tag" hidden></span></h2>
+      <p id="n-line"></p>
+      <dl>
+        <div><dt>좋은 점</dt><dd id="n-good"></dd></div>
+        <div><dt>신경 쓸 점</dt><dd id="n-care"></dd></div>
+        <div><dt>비슷한 느낌</dt><dd id="n-like"></dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <h2 class="grid-title">남은 안 한눈에 보기</h2>
+  <div class="cards" id="cards"></div>
+
+  <div class="out-head">
+    <h2 class="grid-title">뺀 견본 5개</h2>
+    <p class="foot">빼 달라고 하신 안이에요. 눌러서 다시 크게 볼 수 있어요. 마음이 바뀌면 다시 넣을게요.</p>
+  </div>
+  <div class="cards out" id="out"></div>
+
+  <p class="foot">견본이라 움직이지 않아요. 고르면 실제 앱 전체(파일·관리·로그인·공유·대화상자)를 이 모양으로 새로 짜요. 어두운 안과 밝은 안을 하나씩 골라 '기기 설정 따라가기'로 둘 다 넣을 수도 있어요.</p>
+</div>
+
+<script>
+// out: true = taken off the list (shown under '뺀 견본').
+const ALL = [
+  { id: 'graphite', out: true, name: '그래파이트', tag: '어두움', line: '거의 검은 회색 바탕에 내용 영역만 한 단계 밝은 판으로 살짝 띄웠어요. 보라는 업로드 버튼과 선택 표시에만 써요.',
+    good: '조용하고 단단해요. 밤에 써도 눈이 편하고, 사진 색이 잘 살아요.', care: '밝은 낮에는 화면이 어둡게 느껴질 수 있어요.', like: 'Linear, Raycast' },
+  { id: 'paper', name: '페이퍼', tag: '밝음', line: '흰 종이 위에 연회색 사이드바. 선과 여백만으로 나눠서 문서 앱처럼 깔끔해요.',
+    good: '가장 익숙하고 읽기 쉬워요. 처음 쓰는 가족·친구도 바로 알아봐요.', care: '개성은 조금 약해요. 밤에는 눈부실 수 있어요.', like: 'Notion, 맥 Finder' },
+  { id: 'fog', out: true, name: '포그', tag: '밝음', line: '옅은 회색 바탕 위에 흰 내용 판이 부드러운 그림자로 떠 있어요. 모서리를 조금 더 둥글게 했어요.',
+    good: '밝으면서도 부드러워요. 내용 판이 또렷하게 구분돼요.', care: '회색과 흰색 차이가 작아서, 화면 밝기가 낮은 폰에선 구분이 약할 수 있어요.', like: 'Things, Craft' },
+  { id: 'indigo', name: '인디고 사이드바 · 라이트', tag: '밝은 모드', line: '사이드바만 짙은 남보라로 칠하고 내용은 흰 바탕이에요. 어디가 메뉴고 어디가 내용인지 바로 갈려요.',
+    good: 'Aurora 보라색을 살리면서도 내용은 깔끔해요. 회사 서비스처럼 믿음직해 보여요.', care: '폰에서는 사이드바가 안 보여서 PC만큼 개성이 드러나지 않아요.', like: 'Slack, 업무용 관리 화면' },
+  { id: 'indigo-dark', name: '인디고 사이드바 · 다크', tag: '어두운 모드', line: '같은 인디고 사이드바를 어두운 모드로 바꿨어요. 사이드바는 더 깊은 남보라, 내용은 남색 기운이 도는 짙은 회색이에요. 강조색은 어두운 바탕에서 잘 보이게 한 단계 밝혔어요.',
+    good: '라이트와 같은 모양이라, 기기 설정(낮·밤)에 따라 자연스럽게 바뀌어요. 밤에 눈이 편해요.', care: '사이드바와 내용의 밝기 차이가 라이트보다 작아서, 구분은 색(남보라)으로 해요.', like: 'Slack 어두운 모드' },
+  { id: 'float', out: true, name: '플로팅 패널', tag: '밝음', line: '연보라 바탕 위에 흰 내용 판이 크게 떠 있고, 사이드바는 바탕에 녹아 있어요.',
+    good: '부드럽고 예뻐요. 보라 브랜드 느낌이 은은하게 남아요.', care: '바탕 색이 있어서 페이퍼·포그보다는 장식적이에요.', like: 'Arc 브라우저' },
+  { id: 'gallery', name: '갤러리 다크', tag: '어두움 · 사진 중심', line: '어두운 회색 바탕에 사진을 큰 타일로 먼저 보여 줘요. 목록 보기는 버튼 하나로 바꿀 수 있어요.',
+    good: '사진·영상 폴더에서 가장 보기 좋아요. 사진이 주인공이 돼요.', care: '문서가 많은 폴더에서는 목록이 더 편해요(폴더마다 보기 방식을 기억하게 할 수 있어요).', like: '아이폰 사진 앱, Google Photos' },
+  { id: 'mid', out: true, name: '미드나잇', tag: '어두움', line: '파란빛이 도는 남색 어둠에 표를 얇은 테두리 상자로 묶었어요. 강조색은 보라 대신 파랑이에요.',
+    good: '개발자 도구처럼 정돈되고 정보가 많이 보여요. 오래 써도 피로가 적어요.', care: '파랑을 쓰면 Aurora 보라와 달라져요(보라로 바꿀 수 있어요).', like: 'GitHub 어두운 모드' },
+  { id: 'mono', out: true, name: '모노', tag: '밝음', line: '화면은 흑백으로만 그리고, 폴더·사진·영상·문서 아이콘에만 색을 줬어요. 주 버튼은 검정이에요.',
+    good: '파일이 가장 잘 보여요. 색이 아이콘에만 있어서 종류가 한눈에 구분돼요.', care: '보라 브랜드색이 거의 사라져요. 로고에만 남길 수 있어요.', like: 'Vercel, 미니멀 앱' },
+];
+const C = ALL.filter((c) => !c.out);
+const OUT = ALL.filter((c) => c.out);
+const outEl = document.getElementById('out');
+
+const tpl = document.getElementById('mock-tpl');
+const big = document.getElementById('big');
+const cardsEl = document.getElementById('cards');
+const viewer = document.getElementById('viewer');
+let mode = window.matchMedia('(max-width: 640px)').matches ? 'phone' : 'desk';
+let cur = 0;
+
+function makeMock(skin) {
+  const m = tpl.content.firstElementChild.cloneNode(true);
+  m.classList.add('sk-' + skin);
+  if (mode === 'phone') m.classList.add('phone');
+  return m;
+}
+function fit(stage) {
+  const m = stage.querySelector('.mock');
+  if (!m || !stage.clientWidth) return;
+  const s = stage.clientWidth / m.offsetWidth;
+  m.style.transform = `scale(${s})`;
+  stage.style.height = `${m.offsetHeight * s}px`;
+}
+const ro = new ResizeObserver((entries) => entries.forEach((e) => fit(e.target)));
+
+function renderCards() {
+  cardsEl.textContent = '';
+  cardsEl.classList.toggle('phone', mode === 'phone');
+  C.forEach((c, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'card';
+    b.setAttribute('aria-label', `${i + 1}번 ${c.name} 크게 보기`);
+    const st = document.createElement('div');
+    st.className = 'stage';
+    st.appendChild(makeMock(c.id));
+    const cap = document.createElement('div');
+    cap.className = 'cap';
+    const title = document.createElement('b');
+    const num = document.createElement('i');
+    num.textContent = String(i + 1);
+    title.append(num, c.name);
+    const sub = document.createElement('span');
+    sub.textContent = `${c.tag} · ${c.like}`;
+    cap.append(title, sub);
+    b.append(st, cap);
+    b.addEventListener('click', () => {
+      show(i);
+      viewer.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    });
+    cardsEl.appendChild(b);
+    ro.observe(st);
+    fit(st);
+  });
+  markCurrent();
+}
+function markCurrent() {
+  [...cardsEl.children].forEach((el, i) => el.setAttribute('aria-current', i === cur ? 'true' : 'false'));
+}
+/** The removed ones: still viewable (in the big viewer), marked as removed. */
+function renderOut() {
+  outEl.textContent = '';
+  outEl.classList.toggle('phone', mode === 'phone');
+  OUT.forEach((c) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'card';
+    b.setAttribute('aria-label', `뺀 견본 ${c.name} 크게 보기`);
+    const st = document.createElement('div');
+    st.className = 'stage';
+    st.appendChild(makeMock(c.id));
+    const cap = document.createElement('div');
+    cap.className = 'cap';
+    const title = document.createElement('b');
+    title.textContent = c.name;
+    const sub = document.createElement('span');
+    sub.textContent = `${c.tag} · ${c.like}`;
+    cap.append(title, sub);
+    b.append(st, cap);
+    b.addEventListener('click', () => {
+      showEntry(c, '뺀 견본');
+      [...cardsEl.children].forEach((el) => el.setAttribute('aria-current', 'false'));
+      viewer.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    });
+    outEl.appendChild(b);
+    ro.observe(st);
+    fit(st);
+  });
+}
+function showEntry(c, numText) {
+  big.textContent = '';
+  big.appendChild(makeMock(c.id));
+  fit(big);
+  document.getElementById('n-num').textContent = numText;
+  document.getElementById('n-name').textContent = c.name;
+  const tag = document.getElementById('n-tag');
+  tag.hidden = !c.tag;
+  tag.textContent = c.tag;
+  document.getElementById('n-line').textContent = c.line;
+  document.getElementById('n-good').textContent = c.good;
+  document.getElementById('n-care').textContent = c.care;
+  document.getElementById('n-like').textContent = c.like;
+}
+function show(i) {
+  cur = (i + C.length) % C.length;
+  const c = C[cur];
+  big.textContent = '';
+  big.appendChild(makeMock(c.id));
+  fit(big);
+  document.getElementById('n-num').textContent = `${cur + 1} / ${C.length}`;
+  document.getElementById('n-name').textContent = c.name;
+  const tag = document.getElementById('n-tag');
+  tag.hidden = !c.tag;
+  tag.textContent = c.tag;
+  document.getElementById('n-line').textContent = c.line;
+  document.getElementById('n-good').textContent = c.good;
+  document.getElementById('n-care').textContent = c.care;
+  document.getElementById('n-like').textContent = c.like;
+  markCurrent();
+  const h = `#s${cur + 1}`;
+  if (location.hash !== h) history.replaceState(null, '', h);
+}
+function setMode(m) {
+  mode = m;
+  document.getElementById('mode-desk').setAttribute('aria-pressed', String(m === 'desk'));
+  document.getElementById('mode-phone').setAttribute('aria-pressed', String(m === 'phone'));
+  viewer.classList.toggle('phone', m === 'phone');
+  renderCards();
+  renderOut();
+  show(cur);
+}
+function fromHash() {
+  const n = /^#s(\d+)$/.exec(location.hash);
+  return n ? Math.min(C.length, Math.max(1, Number(n[1]))) - 1 : 0;
+}
+document.getElementById('mode-desk').addEventListener('click', () => setMode('desk'));
+document.getElementById('mode-phone').addEventListener('click', () => setMode('phone'));
+document.getElementById('prev').addEventListener('click', () => show(cur - 1));
+document.getElementById('next').addEventListener('click', () => show(cur + 1));
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowLeft') show(cur - 1);
+  if (e.key === 'ArrowRight') show(cur + 1);
+});
+window.addEventListener('hashchange', () => show(fromHash()));
+ro.observe(big);
+cur = fromHash();
+setMode(mode);
+</script>

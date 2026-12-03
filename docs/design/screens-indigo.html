@@ -1,0 +1,837 @@
+<title>Aurora 전체 화면 견본</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: controls, one big screen with its note, then every screen as thumbnails grouped by area. All Noto Sans KR. */
+:root {
+  --page: #f4f4f8; --ink: #15161d; --sub: #5f6070; --card: #ffffff; --rule: #e2e3ea; --accent: #4f46e5; --accent-soft: rgba(79, 70, 229, 0.1);
+  --font: 'Noto Sans KR', system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --page: #0c0d12; --ink: #ebebf2; --sub: #9a9bab; --card: #15161d; --rule: #262733; --accent: #a5a8ff; --accent-soft: rgba(165, 168, 255, 0.12); color-scheme: dark; }
+}
+:root[data-theme="dark"] { --page: #0c0d12; --ink: #ebebf2; --sub: #9a9bab; --card: #15161d; --rule: #262733; --accent: #a5a8ff; --accent-soft: rgba(165, 168, 255, 0.12); color-scheme: dark; }
+* { box-sizing: border-box; }
+body { background: var(--page); color: var(--ink); font-family: var(--font); font-size: 15px; line-height: 1.6; word-break: keep-all; }
+.wrap { max-width: 1280px; margin: 0 auto; display: grid; gap: 24px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 26px 64px; }
+header.top { display: grid; gap: 6px; }
+header.top h1 { margin: 0; font-size: clamp(24px, 3.4vw, 32px); line-height: 1.2; letter-spacing: -0.02em; font-weight: 700; }
+header.top p { margin: 0; color: var(--sub); max-width: 68ch; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.seg-ui { display: inline-flex; padding: 3px; gap: 3px; border: 1px solid var(--rule); border-radius: 10px; background: var(--card); }
+.seg-ui button { font: inherit; font-size: 14px; font-weight: 600; border: 0; background: none; color: var(--sub); padding: 6px 14px; border-radius: 7px; cursor: pointer; }
+.seg-ui button[aria-pressed="true"] { background: var(--ink); color: var(--page); }
+.spacer { flex: 1; }
+.nav-btn { font: inherit; font-weight: 600; font-size: 14px; border: 1px solid var(--rule); background: var(--card); color: var(--ink); border-radius: 9px; padding: 7px 14px; cursor: pointer; }
+.nav-btn:hover { border-color: var(--accent); }
+button:focus-visible, .thumb:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.viewer { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 22px; align-items: start; }
+@media (max-width: 900px) { .viewer { grid-template-columns: minmax(0, 1fr); } }
+.stage-big { border-radius: 14px; overflow: hidden; border: 1px solid var(--rule); background: var(--card); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.08); }
+.viewer.phone .stage-big { max-width: 400px; width: 100%; justify-self: center; }
+.stage { position: relative; overflow: hidden; width: 100%; }
+.note { display: grid; gap: 8px; min-width: 0; }
+.note .grp { font-size: 13px; font-weight: 600; color: var(--accent); }
+.note h2 { margin: 0; font-size: 22px; line-height: 1.3; letter-spacing: -0.02em; }
+.note p { margin: 0; color: var(--sub); }
+.note .pos { font-size: 13px; color: var(--sub); font-variant-numeric: tabular-nums; }
+.groups { display: grid; gap: 26px; }
+.group h3 { margin: 0 0 12px; font-size: 18px; font-weight: 700; }
+.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 14px; }
+.thumbs.phone { grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); }
+.thumb { font: inherit; color: inherit; text-align: left; border: 1px solid var(--rule); background: var(--card); border-radius: 11px; padding: 0; overflow: hidden; cursor: pointer; display: grid; transition: border-color 0.2s, transform 0.2s; }
+.thumb:hover { border-color: var(--accent); transform: translateY(-2px); }
+.thumb[aria-current="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.thumb .cap { padding: 8px 11px 10px; font-size: 13.5px; font-weight: 600; }
+.thumb .cap i { font-style: normal; color: var(--accent); margin-right: 6px; font-variant-numeric: tabular-nums; }
+.foot { color: var(--sub); font-size: 13.5px; margin: 0; }
+@media (prefers-reduced-motion: reduce) { .thumb { transition: none; } }
+
+/* ------------------------------------------------------------ the sample app */
+.app {
+  position: absolute; top: 0; left: 0; width: 1180px; height: 740px; transform-origin: 0 0; overflow: hidden;
+  display: grid; grid-template-columns: 232px minmax(0, 1fr);
+  background: var(--bg); color: var(--fg); font-family: 'Noto Sans KR', system-ui, sans-serif; font-size: 13px; line-height: 1.45; letter-spacing: -0.005em;
+}
+.app.phone { width: 390px; height: 844px; grid-template-columns: minmax(0, 1fr); }
+.app.solo { display: block; }
+.t-light {
+  --bg: #ffffff; --side: #1e1b4b; --side-fg: #eef0ff; --side-mut: #a5a8d6; --side-on: rgba(255, 255, 255, 0.12); --side-line: rgba(255, 255, 255, 0.1);
+  --fg: #111827; --mut: #6b7280; --faint: #9ca3af; --line: #eceef2; --hover: #f7f7fb; --sel: #eef0ff; --strong: #c7cbd3;
+  --acc: #4f46e5; --acc-fg: #ffffff; --acc-soft: #eef0ff; --acc-text: #4338ca;
+  --btn: #ffffff; --btn-line: #e3e5ea; --field: #f6f7f9; --field-line: #e4e6eb; --card: #ffffff; --card-line: #eceef2; --sub-bg: #f8f9fb;
+  --danger: #dc3c43; --danger-soft: #fdecec; --ok: #12924a; --ok-soft: #e6f6ec; --warn: #c26a00; --warn-soft: #fdf1e1;
+  --overlay: rgba(15, 17, 30, 0.42); --float: #ffffff; --float-line: #e5e7eb; --shadow: 0 14px 36px rgba(17, 24, 39, 0.14); --tile: #f3f4f6; --folder: #6366f1;
+}
+.t-dark {
+  --bg: #0e0f16; --side: #17143d; --side-fg: #ecebff; --side-mut: #9d9bd0; --side-on: rgba(255, 255, 255, 0.1); --side-line: rgba(255, 255, 255, 0.08);
+  --fg: #e8e8f2; --mut: #9a9cb2; --faint: #6c6f86; --line: #20222f; --hover: #151724; --sel: rgba(129, 140, 248, 0.16); --strong: #454862;
+  --acc: #6366f1; --acc-fg: #ffffff; --acc-soft: rgba(99, 102, 241, 0.16); --acc-text: #a5b4fc;
+  --btn: #161826; --btn-line: #262839; --field: #131521; --field-line: #262839; --card: #131420; --card-line: #22243a; --sub-bg: #11121c;
+  --danger: #f0646a; --danger-soft: rgba(240, 100, 106, 0.14); --ok: #3ccf7e; --ok-soft: rgba(60, 207, 126, 0.13); --warn: #f5a524; --warn-soft: rgba(245, 165, 36, 0.14);
+  --overlay: rgba(0, 0, 0, 0.6); --float: #181a29; --float-line: #2a2c42; --shadow: 0 18px 44px rgba(0, 0, 0, 0.55); --tile: #161826; --folder: #8b93f9;
+}
+.app .ic { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.app b, .app strong { font-weight: 600; }
+.mut { color: var(--mut); }
+.num { font-variant-numeric: tabular-nums; }
+
+/* shell */
+.sb { background: var(--side); color: var(--side-fg); display: flex; flex-direction: column; gap: 1px; padding: 14px 10px 10px; min-width: 0; }
+.phone .sb { display: none; }
+.brand { display: flex; align-items: center; gap: 8px; padding: 2px 8px 14px; font-weight: 700; font-size: 14.5px; }
+.mark { width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; background: #fff; color: #1e1b4b; flex: none; }
+.mark .ic { width: 14px; height: 14px; stroke-width: 2.2; }
+.nv a { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 9px; border-radius: 7px; color: var(--side-mut); font-weight: 500; }
+.nv a.on { background: var(--side-on); color: #fff; }
+.nv .cnt { margin-left: auto; font-size: 11px; background: var(--warn); color: #1f1300; border-radius: 99px; padding: 0 6px; font-weight: 700; }
+.sec { font-size: 11px; font-weight: 600; color: var(--side-mut); padding: 14px 9px 4px; opacity: 0.85; }
+.dot { width: 8px; height: 8px; border-radius: 3px; background: var(--d); margin: 0 3.5px; flex: none; }
+.grow { flex: 1; }
+.usage { padding: 10px 9px; display: grid; gap: 6px; font-size: 11px; color: var(--side-mut); }
+.usage .row2 { display: flex; justify-content: space-between; }
+.meter { height: 5px; border-radius: 5px; background: var(--meter-bg, rgba(127, 127, 160, 0.2)); overflow: hidden; }
+.meter i { display: block; height: 100%; border-radius: inherit; background: var(--meter, var(--acc)); }
+.sb .meter { --meter-bg: rgba(255, 255, 255, 0.14); --meter: #a5b4fc; }
+.me { display: flex; align-items: center; gap: 9px; padding: 9px; border-top: 1px solid var(--side-line); margin-top: 4px; }
+.me-t { display: grid; line-height: 1.25; flex: 1; min-width: 0; }
+.me-t b { font-size: 12.5px; color: var(--side-fg); }
+.me-t small { font-size: 11px; color: var(--side-mut); }
+.av { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 11.5px; font-weight: 700; background: var(--av, #7c6cf2); color: #fff; flex: none; }
+.av.s { width: 20px; height: 20px; font-size: 9.5px; }
+.av.l { width: 56px; height: 56px; font-size: 22px; }
+.av.b { --av: #0ea5a4; }
+.av.c { --av: #e07a2f; }
+.av.d { --av: #d6457b; }
+.mn { display: flex; flex-direction: column; min-width: 0; position: relative; overflow: hidden; }
+.tb { height: 52px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 20px; border-bottom: 1px solid var(--line); }
+.crumb { display: flex; align-items: center; gap: 6px; color: var(--mut); min-width: 0; white-space: nowrap; }
+.crumb b { color: var(--fg); }
+.crumb .ic { width: 13px; height: 13px; }
+.tb-ttl { display: none; font-weight: 700; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.search { margin-left: auto; width: 270px; height: 32px; display: flex; align-items: center; gap: 7px; padding: 0 6px 0 10px; border-radius: 8px; background: var(--field); border: 1px solid var(--field-line); color: var(--mut); font-size: 12.5px; }
+.app kbd { margin-left: auto; font-family: inherit; font-size: 10px; padding: 1px 5px; border-radius: 4px; border: 1px solid var(--line); color: var(--mut); background: var(--bg); }
+.tb-r { display: flex; gap: 4px; align-items: center; }
+.iconbtn { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; color: var(--mut); position: relative; }
+.iconbtn.on { background: var(--hover); color: var(--fg); }
+.only-phone { display: none !important; }
+.phone .only-phone { display: grid !important; }
+.phone .only-desk { display: none !important; }
+.phone .tb { padding: 0 10px 0 16px; height: 56px; background: var(--side); color: var(--side-fg); border-bottom: 0; }
+.phone .tb .iconbtn { color: var(--side-fg); }
+.phone .tb .av { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25); }
+.phone .crumb, .phone .search { display: none; }
+.phone .tb-ttl { display: block; }
+.phone .tb-r { margin-left: auto; }
+.ct { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 16px; padding: 22px 24px; overflow: hidden; }
+.phone .ct { padding: 14px 12px 96px; gap: 12px; }
+.pb { display: none; position: absolute; left: 0; right: 0; bottom: 0; height: 76px; padding: 6px 8px 18px; background: var(--bg); border-top: 1px solid var(--line); z-index: 4; }
+.phone .pb { display: flex; }
+.pb a { flex: 1; display: grid; place-items: center; align-content: center; gap: 3px; font-size: 10px; color: var(--mut); font-weight: 500; }
+.pb a.on { color: var(--acc-text); font-weight: 600; }
+.pb .ic { width: 21px; height: 21px; }
+.fab { display: none; position: absolute; right: 16px; bottom: 92px; width: 54px; height: 54px; border-radius: 17px; place-items: center; background: var(--acc); color: var(--acc-fg); box-shadow: 0 8px 22px rgba(49, 46, 129, 0.35); z-index: 4; }
+.phone .fab { display: grid; }
+.fab .ic { width: 22px; height: 22px; stroke-width: 2.2; }
+.banner { display: flex; align-items: center; gap: 10px; padding: 9px 20px; background: var(--acc-soft); color: var(--fg); border-bottom: 1px solid var(--line); font-size: 12.5px; }
+.banner .ic { color: var(--acc-text); }
+.banner a { color: var(--acc-text); font-weight: 600; }
+.phone .banner { padding: 9px 14px; flex-wrap: wrap; row-gap: 2px; }
+
+/* parts */
+.hd { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.hd-l { display: flex; align-items: baseline; gap: 9px; min-width: 0; flex-wrap: wrap; }
+.hd h2 { margin: 0; font-size: 21px; font-weight: 700; letter-spacing: -0.02em; }
+.hd .sub { font-size: 12.5px; color: var(--mut); }
+.hd-r { display: flex; align-items: center; gap: 8px; }
+.phone .hd h2 { font-size: 19px; }
+.phone .hd-r .btn:not(.keep) { display: none; }
+.btn { height: 32px; padding: 0 12px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-weight: 600; font-size: 12.5px; background: var(--btn); color: var(--fg); border: 1px solid var(--btn-line); white-space: nowrap; }
+.btn .ic { width: 14px; height: 14px; }
+.btn.pri { background: var(--acc); color: var(--acc-fg); border-color: transparent; }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--mut); }
+.btn.danger { background: var(--danger); color: #fff; border-color: transparent; }
+.btn.danger-ghost { background: transparent; border-color: transparent; color: var(--danger); }
+.btn.lg { height: 42px; font-size: 14px; border-radius: 10px; }
+.btn.full { width: 100%; }
+.btn.sm { height: 28px; padding: 0 9px; font-size: 12px; }
+.seg { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--field); border: 1px solid var(--field-line); }
+.seg i { min-width: 28px; height: 26px; padding: 0 8px; display: grid; place-items: center; border-radius: 6px; color: var(--mut); font-style: normal; font-size: 12px; font-weight: 600; }
+.seg i.on { background: var(--bg); color: var(--fg); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15); }
+.seg .ic { width: 14px; height: 14px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { height: 28px; padding: 0 11px; display: inline-flex; align-items: center; gap: 5px; border-radius: 99px; font-size: 12px; font-weight: 600; color: var(--mut); border: 1px solid var(--line); background: var(--bg); }
+.chip.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.bd { display: inline-flex; align-items: center; gap: 4px; height: 21px; padding: 0 8px; border-radius: 99px; font-size: 11px; font-weight: 600; background: var(--hover); color: var(--mut); white-space: nowrap; }
+.bd.acc { background: var(--acc-soft); color: var(--acc-text); }
+.bd.ok { background: var(--ok-soft); color: var(--ok); }
+.bd.warn { background: var(--warn-soft); color: var(--warn); }
+.bd.danger { background: var(--danger-soft); color: var(--danger); }
+.bd .ic { width: 12px; height: 12px; }
+.panel { background: var(--card); border: 1px solid var(--card-line); border-radius: 12px; }
+.panel-h { display: flex; align-items: center; gap: 8px; padding: 13px 16px; border-bottom: 1px solid var(--line); font-weight: 600; }
+.panel-h .ic { color: var(--acc-text); }
+.panel-b { padding: 14px 16px; display: grid; gap: 10px; }
+.kv { display: flex; justify-content: space-between; gap: 12px; font-size: 12.5px; }
+.kv span:first-child { color: var(--mut); }
+.field { display: grid; gap: 6px; }
+.field label { font-size: 12px; font-weight: 600; color: var(--mut); }
+.input { height: 38px; border-radius: 9px; border: 1px solid var(--field-line); background: var(--field); display: flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--fg); font-size: 13px; }
+.input.ph { color: var(--faint); }
+.input.focus { border-color: var(--acc); box-shadow: 0 0 0 3px var(--acc-soft); background: var(--bg); }
+.input .ic { color: var(--mut); }
+.input .end { margin-left: auto; }
+.hint { font-size: 11.5px; color: var(--mut); }
+.sw { width: 34px; height: 20px; border-radius: 99px; background: var(--strong); position: relative; flex: none; }
+.sw::after { content: ''; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); }
+.sw.on { background: var(--acc); }
+.sw.on::after { left: 16px; }
+.ck { width: 15px; height: 15px; border-radius: 4px; border: 1.5px solid var(--strong); position: relative; flex: none; display: inline-block; }
+.ck.on { background: var(--acc); border-color: var(--acc); }
+.ck.on::after { content: ''; position: absolute; left: 4px; top: 1px; width: 3.5px; height: 7.5px; border: solid #fff; border-width: 0 1.7px 1.7px 0; transform: rotate(45deg); }
+
+/* tables (columns from --cols, phone from --pcols) */
+.tbl { display: grid; }
+.row { display: grid; grid-template-columns: var(--cols); align-items: center; gap: 12px; padding: 0 10px; min-height: 44px; border-bottom: 1px solid var(--line); }
+.row:last-child { border-bottom: 0; }
+.row.th { min-height: 32px; font-size: 11.5px; color: var(--mut); font-weight: 500; }
+.row.hov { background: var(--hover); }
+.row.sel { background: var(--sel); }
+.row .r { text-align: right; }
+.row .sm:not(.btn) { font-size: 12px; color: var(--mut); }
+.phone .row { grid-template-columns: var(--pcols, var(--cols)); padding: 0 4px; min-height: 58px; }
+.phone .row.th { display: none; }
+.phone .ph-hide { display: none !important; }
+.nm { display: flex; align-items: center; gap: 10px; min-width: 0; font-weight: 500; }
+.nm-t { min-width: 0; display: grid; }
+.nm-t > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nm-t small { display: none; font-size: 11px; color: var(--mut); font-weight: 400; }
+.phone .nm-t small { display: block; }
+.nm-t small.always { display: block; }
+.fi { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; flex: none; overflow: hidden; position: relative; }
+.phone .fi { width: 40px; height: 40px; border-radius: 10px; }
+.fi .ic { width: 15px; height: 15px; }
+.f-folder { color: var(--folder); }
+.f-folder .ic { width: 20px; height: 20px; fill: currentColor; fill-opacity: 0.2; }
+.phone .f-folder .ic { width: 26px; height: 26px; }
+.f-pdf { color: #e5484d; background: rgba(229, 72, 77, 0.12); }
+.f-zip { color: #d97706; background: rgba(217, 119, 6, 0.13); }
+.f-xls { color: #16a34a; background: rgba(22, 163, 74, 0.12); }
+.f-txt { color: var(--mut); background: var(--hover); }
+.f-cdn { color: #0ea5a4; }
+.f-cdn .ic { width: 20px; height: 20px; }
+.f-vid::after, .tile .play::after { content: ''; position: absolute; left: 50%; top: 50%; transform: translate(-35%, -50%); border-left: 7px solid #fff; border-top: 5px solid transparent; border-bottom: 5px solid transparent; filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.6)); }
+.t1 { background: linear-gradient(170deg, #ffd29a, #ff8a65 40%, #c2456b 70%, #4b2c6b); }
+.t2 { background: linear-gradient(180deg, #bfe6ff, #5fb2ec 45%, #1c6fb8 70%, #0c3d6e); }
+.t3 { background: linear-gradient(175deg, #d6ecff, #9cc7ea 35%, #4f8f5b 58%, #23472f); }
+.t4 { background: radial-gradient(circle at 30% 42%, #ffb347 0 11%, transparent 12%), radial-gradient(circle at 66% 58%, #ff9f1c 0 10%, transparent 11%), radial-gradient(circle at 48% 26%, #ffc06a 0 8%, transparent 9%), linear-gradient(160deg, #8fd07a, #2f6f3d); }
+.t5 { background: linear-gradient(180deg, #ffe3b3 0 30%, #f6a65f 30% 34%, #6b8f71 34% 60%, #3a5a40); }
+.t6 { background: linear-gradient(185deg, #e7f8ff, #9fe3e8 40%, #3cb4b9 60%, #f2e3c6 61%, #e9d3a8); }
+.t7 { background: radial-gradient(circle at 70% 30%, #fff4dc 0 18%, transparent 19%), linear-gradient(160deg, #c9a27c, #6f4e37); }
+.t8 { background: linear-gradient(160deg, #5b5f6b, #2f3138 60%, #1b1c20); }
+.t9 { background: linear-gradient(160deg, #ffd6e7, #ff8fb1 50%, #b84a7a); }
+
+/* gallery */
+.gal { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px 12px; }
+.phone .gal { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; }
+.tile { display: grid; gap: 6px; min-width: 0; }
+.tile .im { aspect-ratio: 4 / 3; border-radius: 10px; position: relative; overflow: hidden; }
+.tile .im.f { background: var(--tile); display: grid; place-items: center; color: var(--folder); }
+.tile .im.f .ic { width: 34px; height: 34px; fill: currentColor; fill-opacity: 0.2; }
+.tile .play { position: absolute; inset: 0; }
+.tile .dur { position: absolute; right: 6px; bottom: 6px; font-size: 10.5px; font-weight: 600; color: #fff; background: rgba(0, 0, 0, 0.5); padding: 0 6px; border-radius: 5px; }
+.tile .tck { position: absolute; left: 7px; top: 7px; width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.9); background: rgba(0, 0, 0, 0.15); }
+.tile.sel .im { outline: 2.5px solid var(--acc); outline-offset: 2px; }
+.tile.sel .tck { background: var(--acc); border-color: #fff; }
+.tile.sel .tck::after { content: ''; position: absolute; left: 4.5px; top: 1.5px; width: 3.5px; height: 7.5px; border: solid #fff; border-width: 0 1.7px 1.7px 0; transform: rotate(45deg); }
+.tile b { font-size: 12.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 2px; }
+.tile small { font-size: 11px; color: var(--mut); padding: 0 2px; margin-top: -4px; }
+
+/* floating things */
+.dim { position: absolute; inset: 0; background: var(--overlay); z-index: 10; }
+.menu { position: absolute; z-index: 11; width: 210px; padding: 5px; border-radius: 11px; background: var(--float); border: 1px solid var(--float-line); box-shadow: var(--shadow); }
+.menu a { display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 9px; border-radius: 7px; color: var(--fg); font-size: 12.5px; }
+.menu a .ic { color: var(--mut); }
+.menu a.hl { background: var(--hover); }
+.menu a.danger, .menu a.danger .ic { color: var(--danger); }
+.menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
+.menu .mh { padding: 6px 9px 4px; font-size: 11px; color: var(--mut); font-weight: 600; }
+.phone .menu { left: 8px !important; right: 8px; top: auto !important; bottom: 8px; width: auto; border-radius: 18px; padding: 8px; }
+.phone .menu a { height: 44px; font-size: 14px; }
+.dialog { position: absolute; z-index: 11; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 420px; padding: 22px; border-radius: 14px; background: var(--float); border: 1px solid var(--float-line); box-shadow: var(--shadow); display: grid; gap: 16px; }
+.dialog h3 { margin: 0; font-size: 17px; font-weight: 700; }
+.dialog p { margin: 0; color: var(--mut); font-size: 13px; }
+.dialog .acts { display: flex; justify-content: flex-end; gap: 8px; }
+.dialog .x { position: absolute; right: 12px; top: 12px; color: var(--mut); }
+.phone .dialog { left: 0; right: 0; top: auto; bottom: 0; transform: none; width: auto; border-radius: 20px 20px 0 0; padding: 22px 18px 30px; }
+.phone .dialog::before { content: ''; justify-self: center; width: 40px; height: 4px; border-radius: 9px; background: var(--strong); margin-top: -10px; }
+.phone .dialog .acts { display: grid; grid-template-columns: 1fr 1fr; }
+.phone .dialog .acts .btn { height: 44px; font-size: 14px; }
+.selbar { position: absolute; z-index: 5; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 14px; border-radius: 12px; background: var(--float); border: 1px solid var(--float-line); box-shadow: var(--shadow); white-space: nowrap; }
+.selbar b { margin-right: 6px; }
+.phone .selbar { bottom: 90px; left: 10px; right: 10px; transform: none; justify-content: space-between; }
+.phone .selbar .btn span { display: none; }
+.uppanel { position: absolute; z-index: 5; right: 20px; bottom: 20px; width: 340px; border-radius: 14px; background: var(--float); border: 1px solid var(--float-line); box-shadow: var(--shadow); overflow: hidden; }
+.uppanel .uh { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.uppanel .ui { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 9px 14px; }
+.uppanel .ui .meter { margin-top: 5px; height: 4px; }
+.phone .uppanel { left: 10px; right: 10px; width: auto; bottom: 90px; }
+.empty { flex: 1; display: grid; place-items: center; align-content: center; gap: 10px; text-align: center; padding: 30px; }
+.empty .big { width: 64px; height: 64px; border-radius: 18px; display: grid; place-items: center; background: var(--acc-soft); color: var(--acc-text); }
+.empty .big .ic { width: 28px; height: 28px; }
+.empty h3 { margin: 0; font-size: 16px; }
+.empty p { margin: 0; color: var(--mut); max-width: 300px; }
+
+/* preview */
+.pv { position: absolute; inset: 0; z-index: 12; background: #0b0b10; color: #ececf2; display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: 52px minmax(0, 1fr) 76px; }
+.pv-top { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 0 14px 0 18px; border-bottom: 1px solid #1e1f28; }
+.pv-top .iconbtn { color: #c9cad6; }
+.pv-img { display: grid; place-items: center; padding: 24px; position: relative; }
+.pv-img .ph { width: 100%; max-width: 640px; aspect-ratio: 4 / 3; border-radius: 6px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5); }
+.pv-arrow { position: absolute; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.08); color: #fff; }
+.pv-info { grid-row: 2 / 4; grid-column: 2; border-left: 1px solid #1e1f28; padding: 18px; display: grid; align-content: start; gap: 12px; background: #101018; }
+.pv-info .kv span:first-child { color: #8d8fa3; }
+.pv-strip { display: flex; gap: 8px; align-items: center; justify-content: center; padding: 0 16px; border-top: 1px solid #1e1f28; }
+.pv-strip i { width: 54px; height: 40px; border-radius: 6px; opacity: 0.55; }
+.pv-strip i.on { opacity: 1; outline: 2px solid #a5b4fc; outline-offset: 2px; }
+.phone .pv { grid-template-columns: minmax(0, 1fr); grid-template-rows: 56px minmax(0, 1fr) 150px; }
+.phone .pv-info { grid-row: 3; grid-column: 1; border-left: 0; border-top: 1px solid #1e1f28; padding: 14px 16px; gap: 7px; }
+.phone .pv-strip, .phone .pv-arrow { display: none; }
+.phone .pv-img { padding: 0; }
+.phone .pv-img .ph { border-radius: 0; box-shadow: none; max-width: none; }
+
+/* stand-alone pages (login, setup, share) */
+.solo-bg { position: absolute; inset: 0; background: var(--sub-bg); display: grid; place-items: center; padding: 30px; }
+.auth { width: 860px; height: 560px; display: grid; grid-template-columns: 1fr 400px; border-radius: 18px; overflow: hidden; background: var(--card); border: 1px solid var(--card-line); box-shadow: var(--shadow); }
+.auth-l { background: var(--side); color: var(--side-fg); padding: 32px; display: flex; flex-direction: column; gap: 18px; }
+.auth-l h1 { margin: auto 0 0; font-size: 34px; line-height: 1.2; letter-spacing: -0.03em; font-weight: 700; }
+.auth-l p { margin: 0; color: var(--side-mut); font-size: 13.5px; }
+.auth-l .foot2 { font-size: 11.5px; color: var(--side-mut); display: flex; gap: 8px; align-items: center; }
+.auth-r { padding: 32px; display: flex; flex-direction: column; gap: 14px; justify-content: center; }
+.tabs-u { display: flex; gap: 18px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.tabs-u span { padding: 0 2px 10px; font-weight: 600; color: var(--mut); font-size: 14px; position: relative; }
+.tabs-u span.on { color: var(--fg); }
+.tabs-u span.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 2px; background: var(--acc); }
+.row-flex { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.center { text-align: center; font-size: 12.5px; color: var(--mut); }
+.center a { color: var(--acc-text); font-weight: 600; }
+.steps { display: grid; gap: 4px; margin-top: 10px; }
+.step { display: flex; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 9px; color: var(--side-mut); }
+.step.on { background: var(--side-on); color: #fff; }
+.step .n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; border: 1.5px solid currentColor; }
+.step.done .n { background: #a5b4fc; color: #1e1b4b; border-color: #a5b4fc; }
+.step small { display: block; font-size: 11px; opacity: 0.8; }
+.code { display: flex; gap: 8px; }
+.code span { flex: 1; height: 46px; border-radius: 10px; border: 1px solid var(--field-line); background: var(--field); display: grid; place-items: center; font-size: 19px; font-weight: 700; }
+.code span.focus { border-color: var(--acc); box-shadow: 0 0 0 3px var(--acc-soft); background: var(--bg); }
+.legal { height: 220px; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-size: 12px; color: var(--mut); background: var(--sub-bg); display: grid; gap: 6px; align-content: start; }
+.legal b { color: var(--fg); }
+.phone .solo-bg { padding: 0; place-items: stretch; background: var(--bg); }
+.phone .auth { width: auto; height: auto; grid-template-columns: 1fr; grid-template-rows: auto 1fr; border-radius: 0; border: 0; box-shadow: none; }
+.phone .auth-l { padding: 22px 20px 26px; gap: 12px; }
+.phone .auth-l h1 { margin: 6px 0 0; font-size: 24px; }
+.phone .auth-l .foot2, .phone .auth-l .steps-hide { display: none; }
+.phone .auth-r { padding: 22px 20px; justify-content: flex-start; }
+.share-top { height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 22px; background: var(--side); color: var(--side-fg); }
+.share-top .who { font-size: 12.5px; color: var(--side-mut); }
+.phone .share-top { padding: 0 14px; }
+.phone .share-top .who { display: none; }
+.share-body { padding: 22px 26px; display: grid; gap: 16px; }
+.phone .share-body { padding: 14px 12px; }
+.lockcard { width: 360px; padding: 28px; border-radius: 16px; background: var(--card); border: 1px solid var(--card-line); box-shadow: var(--shadow); display: grid; gap: 14px; text-align: center; }
+.lockcard .big { justify-self: center; width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; background: var(--acc-soft); color: var(--acc-text); }
+.lockcard .big .ic { width: 26px; height: 26px; }
+.lockcard h3 { margin: 0; font-size: 18px; }
+.phone .lockcard { width: auto; margin: 0 16px; align-self: center; }
+
+/* admin */
+.atabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin-top: -4px; }
+.atabs span { padding: 8px 12px 10px; font-weight: 600; color: var(--mut); position: relative; white-space: nowrap; }
+.atabs span.on { color: var(--fg); }
+.atabs span.on::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--acc); }
+.atabs .cnt { margin-left: 5px; font-size: 10.5px; background: var(--warn); color: #1f1300; border-radius: 99px; padding: 0 6px; font-weight: 700; }
+.phone .atabs { overflow: hidden; margin: 0 -12px; padding: 0 8px; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.phone .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.stat { padding: 14px; display: flex; align-items: center; gap: 12px; }
+.stat .si { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--acc-soft); color: var(--acc-text); }
+.stat .si.ok { background: var(--ok-soft); color: var(--ok); }
+.stat .si.warn { background: var(--warn-soft); color: var(--warn); }
+.stat .si.danger { background: var(--danger-soft); color: var(--danger); }
+.stat b { display: block; font-size: 20px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.stat small { font-size: 11.5px; color: var(--mut); }
+.cols2 { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 12px; }
+.cols2.even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.phone .cols2 { grid-template-columns: minmax(0, 1fr); }
+.chart { display: flex; align-items: flex-end; gap: 10px; height: 120px; padding-top: 6px; }
+.chart .d { flex: 1; display: flex; align-items: flex-end; justify-content: center; gap: 3px; height: 100%; }
+.chart .d i { width: 9px; border-radius: 3px 3px 0 0; background: #a5b4fc; }
+.chart .d i + i { background: var(--acc); }
+.chart-x { display: flex; gap: 10px; font-size: 10.5px; color: var(--mut); }
+.chart-x span { flex: 1; text-align: center; }
+.legend { display: flex; gap: 14px; font-size: 11.5px; color: var(--mut); }
+.legend i { display: inline-block; width: 8px; height: 8px; border-radius: 3px; margin-right: 5px; background: #a5b4fc; }
+.legend i.u { background: var(--acc); }
+.form { display: grid; }
+.frow { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 24px; padding: 14px 0; border-bottom: 1px solid var(--line); align-items: center; }
+.frow:last-child { border-bottom: 0; }
+.frow .fl b { display: block; font-size: 13px; }
+.frow .fl small { font-size: 11.5px; color: var(--mut); }
+.phone .frow { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+.phone .frow.stack { grid-template-columns: minmax(0, 1fr); }
+.savebar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; justify-content: flex-end; gap: 8px; padding: 12px 24px; background: var(--bg); border-top: 1px solid var(--line); }
+.phone .savebar { bottom: 76px; padding: 10px 12px; }
+.phone .savebar .btn { flex: 1; height: 40px; }
+.feed .row { min-height: 50px; }
+.dev { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: var(--hover); color: var(--mut); }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-drive" viewBox="0 0 24 24"><path d="M22 12H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><path d="M6 16h.01M10 16h.01"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><path d="M8 12h8"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4-4"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M20 15v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M20 15v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+    <symbol id="i-folder-plus" viewBox="0 0 24 24"><path d="M12 10v6M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M9 13h6M9 17h4"/></symbol>
+    <symbol id="i-zip" viewBox="0 0 24 24"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></symbol>
+    <symbol id="i-sheet" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></symbol>
+    <symbol id="i-move" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="m12 10 3 3-3 3M8 13h7"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1Z"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-restore" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 10h.01M12 10h.01M16 10h.01"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-laptop" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><path d="M6 7h.01M6 17h.01"/></symbol>
+    <symbol id="i-hdd" viewBox="0 0 24 24"><path d="M22 12H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol>
+    <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2M13 17v2M13 11v2"/></symbol>
+    <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></symbol>
+  </defs>
+</svg>
+
+<div class="wrap">
+  <header class="top">
+    <h1>Aurora 전체 화면 견본</h1>
+    <p>고르신 안(인디고 사이드바 + 사진 폴더는 갤러리 보기)으로 앱의 화면을 빠짐없이 그렸어요. 라이트·다크와 PC·폰을 바꿔 볼 수 있어요. 글꼴은 전부 Noto Sans KR이에요. 이름·파일은 보기용 예시예요.</p>
+  </header>
+
+  <div class="controls">
+    <div class="seg-ui" role="group" aria-label="밝기">
+      <button type="button" id="th-light" aria-pressed="true">라이트</button>
+      <button type="button" id="th-dark" aria-pressed="false">다크</button>
+    </div>
+    <div class="seg-ui" role="group" aria-label="화면 크기">
+      <button type="button" id="md-desk" aria-pressed="true">PC</button>
+      <button type="button" id="md-phone" aria-pressed="false">폰</button>
+    </div>
+    <span class="spacer"></span>
+    <button type="button" class="nav-btn" id="prev">이전 화면</button>
+    <button type="button" class="nav-btn" id="next">다음 화면</button>
+  </div>
+
+  <section class="viewer" id="viewer" aria-live="polite">
+    <div class="stage-big"><div class="stage" id="big"></div></div>
+    <div class="note">
+      <div class="grp" id="v-grp"></div>
+      <h2 id="v-name"></h2>
+      <p id="v-desc"></p>
+      <div class="pos" id="v-pos"></div>
+    </div>
+  </section>
+
+  <div class="groups" id="groups"></div>
+  <p class="foot">견본이라 눌러도 움직이지 않아요. 이 모양이 괜찮으면 실제 앱을 이대로 새로 짜요. 고치고 싶은 화면은 이름을 말씀해 주세요.</p>
+</div>
+
+<script>
+const I = (id, cls = '') => `<svg class="ic ${cls}"><use href="#i-${id}"/></svg>`;
+const NAV = [['files', 'drive', '스토리지'], ['box', 'box', '내 컨테이너'], ['recent', 'clock', '최근 파일'], ['shares', 'link', '공유 링크'], ['trash', 'trash', '휴지통']];
+
+function shell(o) {
+  const nav = NAV.map(([k, ic, t]) => `<a class="${o.nav === k ? 'on' : ''}">${I(ic)}${t}</a>`).join('');
+  const tab = (k, ic, t) => `<a class="${(o.tab || o.nav) === k ? 'on' : ''}">${I(ic)}${t}</a>`;
+  const crumb = (o.crumb || []).map((c, i, a) => (i === a.length - 1 ? `<b>${c}</b>` : `<span>${c}</span>${I('chev')}`)).join('');
+  return `
+  <aside class="sb">
+    <div class="brand"><span class="mark">${I('layers')}</span>Aurora</div>
+    <nav class="nv">${nav}</nav>
+    <div class="sec">즐겨찾기</div>
+    <nav class="nv"><a><i class="dot" style="--d:#f59e0b"></i>사진</a><a><i class="dot" style="--d:#60a5fa"></i>문서</a><a><i class="dot" style="--d:#34d399"></i>2026 제주</a></nav>
+    <div class="grow"></div>
+    <nav class="nv"><a class="${o.nav === 'admin' ? 'on' : ''}">${I('gear')}관리<span class="cnt">2</span></a></nav>
+    <div class="usage"><div class="row2"><span>저장 공간</span><span class="num">408 / 476 GB</span></div><div class="meter"><i style="width:86%"></i></div></div>
+    <div class="me"><span class="av">하</span><span class="me-t"><b>하루</b><small>최고관리자</small></span>${I('chev')}</div>
+  </aside>
+  <main class="mn">
+    ${o.banner || ''}
+    <header class="tb">
+      <div class="crumb">${crumb}</div>
+      <b class="tb-ttl">${o.ptitle || o.title || ''}</b>
+      <div class="search">${I('search')}모든 폴더에서 찾기<kbd>Ctrl K</kbd></div>
+      <div class="tb-r">
+        <span class="iconbtn only-desk">${I('bell')}</span>
+        <span class="iconbtn only-phone">${I('search')}</span>
+        <span class="av only-phone">하</span>
+      </div>
+    </header>
+    <div class="ct">${o.body}</div>
+    ${o.fab ? `<span class="fab">${I('plus')}</span>` : ''}
+    <nav class="pb">${tab('files', 'drive', '파일')}${tab('recent', 'clock', '최근')}${tab('shares', 'link', '공유')}${tab('admin', 'gear', '관리')}${tab('me', 'user', '내 정보')}</nav>
+    ${o.inner || ''}
+  </main>
+  ${o.over || ''}`;
+}
+
+/* rows: [kind, name, size, date, owner, thumb] */
+const ROOT = [
+  ['folder', '사진', '248개 항목', '오늘 14:20', '하루'],
+  ['folder', '영상', '32개 항목', '어제', '민아'],
+  ['folder', '문서', '57개 항목', '12월 1일', '하루'],
+  ['cdn', 'CDN', '공개 · 12개', '11월 30일', '하루'],
+  ['xls', '가계부 2026.xlsx', '84 KB', '오늘 09:02', '하루'],
+  ['pdf', '여행 일정.pdf', '340 KB', '11월 20일', '민아'],
+  ['zip', '원본 백업.zip', '1.1 GB', '11월 18일', '하루'],
+  ['txt', '메모.txt', '2 KB', '11월 2일', '하루'],
+];
+const OWN = { 하루: '', 민아: 'b', 준호: 'c', 서연: 'd' };
+function fileIcon(k, t) {
+  if (k === 'folder') return `<span class="fi f-folder">${I('folder')}</span>`;
+  if (k === 'cdn') return `<span class="fi f-cdn">${I('globe')}</span>`;
+  if (k === 'pdf') return `<span class="fi f-pdf">${I('file')}</span>`;
+  if (k === 'zip') return `<span class="fi f-zip">${I('zip')}</span>`;
+  if (k === 'xls') return `<span class="fi f-xls">${I('sheet')}</span>`;
+  if (k === 'txt') return `<span class="fi f-txt">${I('file')}</span>`;
+  if (k === 'vid') return `<span class="fi ${t} f-vid"></span>`;
+  return `<span class="fi ${t}"></span>`;
+}
+function fileTable(rows, o = {}) {
+  const cols = '--cols:22px minmax(0,1fr) 96px 110px 96px 24px;--pcols:minmax(0,1fr) 24px';
+  const loc = o.loc ? '--cols:22px minmax(0,1fr) 170px 90px 96px 24px;--pcols:minmax(0,1fr) 24px' : cols;
+  const head = `<div class="row th" style="${loc}"><span class="ck ph-hide${o.all ? ' on' : ''}"></span><span>이름</span><span class="${o.loc ? '' : 'r'}">${o.loc ? '위치' : '크기'}</span><span>${o.loc ? '크기' : '수정한 날'}</span><span>올린 사람</span><span></span></div>`;
+  const body = rows.map((r, i) => {
+    const [k, name, size, date, owner, t, where] = r;
+    const sel = (o.sel || []).includes(i);
+    const cls = sel ? 'sel' : o.hov === i ? 'hov' : '';
+    return `<div class="row ${cls}" style="${loc}"><span class="ck ph-hide${sel ? ' on' : ''}"></span>
+      <span class="nm">${fileIcon(k, t)}<span class="nm-t"><span>${name}</span><small>${o.loc ? where + ' · ' : ''}${size} · ${date}</small></span></span>
+      <span class="${o.loc ? '' : 'r '}sm ph-hide">${o.loc ? where : size}</span><span class="sm ph-hide">${o.loc ? size : date}</span>
+      <span class="sm ph-hide" style="display:flex;align-items:center;gap:6px"><i class="av s ${OWN[owner] || ''}">${owner[0]}</i>${owner}</span>
+      <span class="mut" style="display:grid;place-items:center">${I('dots')}</span></div>`;
+  }).join('');
+  return `<div class="tbl">${head}${body}</div>`;
+}
+const pageHead = (title, sub, right = '') => `<div class="hd"><div class="hd-l"><h2>${title}</h2><span class="sub">${sub}</span></div><div class="hd-r">${right}</div></div>`;
+const viewSeg = (grid) => `<span class="seg"><i class="${grid ? '' : 'on'}">${I('list')}</i><i class="${grid ? 'on' : ''}">${I('grid')}</i></span>`;
+const fileActions = (grid) => `${viewSeg(grid)}<span class="btn">${I('folder-plus')}새 폴더</span><span class="btn pri">${I('upload')}업로드</span>`;
+
+const PHOTOS = [
+  ['f', '노을 모음', '18개'], ['f', '가족', '64개'],
+  ['t1', '노을.png', '4.2 MB'], ['t2', '협재 바다.jpg', '3.1 MB'], ['t3', '한라산 드론.mp4', '182 MB', '0:48'],
+  ['t4', '귤밭.heic', '2.8 MB'], ['t5', '성산일출봉.jpg', '3.6 MB'], ['t6', '함덕 해변.jpg', '2.9 MB'], ['t7', '카페 창가.jpg', '1.8 MB'], ['t9', '동백꽃.heic', '2.2 MB'],
+];
+function gallery(sel = []) {
+  return `<div class="gal">${PHOTOS.map((p, i) => {
+    const [t, n, s, dur] = p;
+    const im = t === 'f' ? `<div class="im f">${I('folder')}</div>` : `<div class="im ${t}">${dur ? `<span class="play"></span><span class="dur">${dur}</span>` : ''}${t !== 'f' ? '<span class="tck"></span>' : ''}</div>`;
+    return `<div class="tile ${sel.includes(i) ? 'sel' : ''}">${im}<b>${n}</b><small>${s}</small></div>`;
+  }).join('')}</div>`;
+}
+
+const S = [];
+const add = (g, id, name, desc, render) => S.push({ g, id, name, desc, render });
+
+/* ---------------- 시작 */
+function authShell(left, right) {
+  return `<div class="solo-bg"><div class="auth"><section class="auth-l">${left}</section><section class="auth-r">${right}</section></div></div>`;
+}
+const authLeft = `<div class="brand" style="padding:0">${'<span class="mark">' + I('layers') + '</span>'}Aurora</div><h1>내 스토리지,<br>어디서든.</h1><p>사진, 영상, 문서를 어디서든 보고 내려받으세요. 관리자가 승인한 사람만 들어올 수 있어요.</p><div class="foot2">${I('shield')}ftp.h4ru.xyz · 안전하게 연결됨 · 이용약관 · 개인정보 처리방침</div>`;
+add('시작', 'login', '로그인', '왼쪽은 인디고 판에 사이트 이름과 안내, 오른쪽은 로그인 칸이에요. 폰에서는 위아래로 쌓여요.', () => authShell(authLeft, `
+  <div class="tabs-u"><span class="on">로그인</span><span>회원가입</span></div>
+  <div class="field"><label>아이디</label><div class="input focus">haru</div></div>
+  <div class="field"><label>비밀번호</label><div class="input">••••••••••<span class="end mut">${I('eye')}</span></div></div>
+  <div class="row-flex"><span class="ck on"></span>로그인 상태 유지</div>
+  <span class="btn pri lg full">로그인</span>
+  <p class="center">처음이신가요? <a>회원가입</a></p>`));
+add('시작', 'signup', '회원가입', '가입 신청 양식이에요. 신청하면 메일 코드 확인 → 관리자 승인 순서로 들어와요.', () => authShell(authLeft, `
+  <div class="tabs-u"><span>로그인</span><span class="on">회원가입</span></div>
+  <div class="field"><label>이름</label><div class="input">김민아</div></div>
+  <div class="field"><label>아이디</label><div class="input">mina01</div></div>
+  <div class="field"><label>이메일</label><div class="input">mina@example.com</div></div>
+  <div class="field"><label>비밀번호</label><div class="input focus">••••••</div><span class="hint">8자 이상</span></div>
+  <div class="field"><label>초대 코드 (있으면)</label><div class="input ph">예: K7Q2-MX</div></div>
+  <div class="row-flex"><span class="ck on"></span>이용약관과 개인정보 처리방침에 동의해요</div>
+  <span class="btn pri lg full">가입 신청</span>`));
+add('시작', 'code', '메일 인증 코드', '가입 신청 뒤 메일로 받은 8자리 코드를 넣는 화면이에요.', () => authShell(authLeft, `
+  <div style="display:grid;gap:6px"><b style="font-size:18px">메일을 확인해 주세요</b><span class="mut">mina@example.com 으로 8자리 코드를 보냈어요. 10분 안에 넣어 주세요.</span></div>
+  <div class="code"><span>4</span><span>8</span><span>1</span><span>9</span><span>0</span><span>3</span><span class="focus"></span><span></span></div>
+  <span class="btn pri lg full">확인</span>
+  <p class="center">메일이 안 왔나요? <a>다시 보내기</a> · 스팸함도 봐 주세요</p>`));
+add('시작', 'discord', '디스코드 연결', '관리자가 연락할 수 있게 디스코드 계정을 이어 달라는 화면이에요.', () => authShell(authLeft, `
+  <div class="empty" style="padding:0;flex:0;gap:12px"><span class="big">${I('chat')}</span><h3>디스코드를 연결해 주세요</h3><p>관리자가 필요할 때 연락할 수 있게 디스코드 계정을 이어 주세요. 아이디와 이름만 받아요.</p></div>
+  <span class="btn pri lg full">${I('chat')}디스코드로 연결</span>
+  <p class="center"><a>로그아웃</a></p>`));
+add('시작', 'consent', '약관 동의', '약관이 바뀌었을 때 다시 동의를 받는 화면이에요.', () => authShell(authLeft, `
+  <div style="display:grid;gap:4px"><b style="font-size:18px">약관이 바뀌었어요</b><span class="mut">2026년 12월 3일부터 바뀐 내용이에요. 읽고 동의해 주세요.</span></div>
+  <div class="tabs-u"><span class="on">이용약관</span><span>개인정보 처리방침</span></div>
+  <div class="legal"><b>제1조 (목적)</b><span>이 약관은 하루가 운영하는 Aurora(이하 "사이트")를 쓰는 조건과 절차를 정해요.</span><b>제2조 (가입)</b><span>가입 신청 후 운영자가 승인하면 쓸 수 있어요. 운영자는 이유를 밝히고 승인하지 않을 수 있어요.</span><b>제3조 (파일)</b><span>올린 파일의 책임은 올린 사람에게 있어요…</span></div>
+  <div class="row-flex"><span class="ck on"></span>위 내용을 읽었고 동의해요</div>
+  <span class="btn pri lg full">동의하고 계속</span>`));
+add('시작', 'setup', '설치 마법사', '처음 설치할 때 한 번 보는 화면이에요. 왼쪽에 단계, 오른쪽에 지금 단계 양식이 있어요.', () => `<div class="solo-bg"><div class="auth" style="grid-template-columns:300px 1fr">
+  <section class="auth-l"><div class="brand" style="padding:0"><span class="mark">${I('layers')}</span>Aurora</div>
+    <div><b style="font-size:20px">설치 마법사</b><p style="margin-top:4px">몇 가지만 정하면 바로 쓸 수 있어요.</p></div>
+    <div class="steps steps-hide"><div class="step done"><span class="n">✓</span><span>이름 정하기<small>Aurora</small></span></div><div class="step on"><span class="n">2</span><span>관리자 계정<small>모든 걸 관리할 계정</small></span></div><div class="step"><span class="n">3</span><span>폴더와 공개 설정<small>시작할 폴더, 가입, CDN</small></span></div></div></section>
+  <section class="auth-r"><span class="mut num" style="font-size:12px">2 / 3</span><b style="font-size:18px">관리자 계정</b>
+    <div class="field"><label>이름</label><div class="input">하루</div></div>
+    <div class="field"><label>아이디</label><div class="input">boss</div><span class="hint">영문·숫자 4~20자</span></div>
+    <div class="field"><label>비밀번호</label><div class="input focus">••••••••</div><span class="hint">8자 이상</span></div>
+    <div style="display:flex;gap:8px;justify-content:space-between;margin-top:6px"><span class="btn lg">이전</span><span class="btn pri lg">다음 ${I('chev')}</span></div></section></div></div>`);
+
+/* ---------------- 파일 */
+add('파일', 'root', '스토리지 (목록 보기)', '맨 처음 보는 파일 화면이에요. 폴더는 위, 파일은 아래에 있고, 종류마다 아이콘 색이 달라요.', () => shell({ nav: 'files', tab: 'files', crumb: ['스토리지'], title: '스토리지', fab: true,
+  body: pageHead('스토리지', '8개 항목 · 408 GB', fileActions(false)) + fileTable(ROOT, { hov: 1 }) }));
+add('파일', 'gallery', '사진 폴더 (갤러리 보기)', '사진·영상이 대부분인 폴더는 처음부터 큰 사진 타일로 열려요. 위의 버튼으로 목록 보기로 바꿀 수 있고, 폴더마다 기억해요.', () => shell({ nav: 'files', tab: 'files', crumb: ['스토리지', '사진', '2026 제주'], title: '2026 제주', fab: true,
+  body: pageHead('2026 제주', '10개 항목 · 1.4 GB', fileActions(true)) + `<div class="chips"><span class="chip on">전체</span><span class="chip">사진 7</span><span class="chip">영상 1</span><span class="chip">폴더 2</span></div>` + gallery([2]) }));
+add('파일', 'select', '여러 개 선택', '여러 파일을 고르면 아래에 할 일 막대가 떠요. 갤러리 보기에서도 사진 왼쪽 위 동그라미로 골라요.', () => shell({ nav: 'files', tab: 'files', crumb: ['스토리지', '사진', '2026 제주'], title: '3개 선택',
+  body: pageHead('2026 제주', '10개 항목 · 1.4 GB', fileActions(true)) + gallery([2, 3, 5]),
+  inner: `<div class="selbar"><b class="num">3개 선택</b><span class="btn ghost">${I('download')}<span>내려받기</span></span><span class="btn ghost">${I('move')}<span>옮기기</span></span><span class="btn ghost">${I('link')}<span>공유</span></span><span class="btn danger-ghost">${I('trash')}<span>휴지통으로</span></span><span class="btn ghost">${I('x')}</span></div>` }));
+add('파일', 'menu', '파일 메뉴', '파일 옆 ⋯ 을 누르면 나오는 메뉴예요. 폰에서는 아래에서 올라오는 시트로 떠요.', (ph) => shell({ nav: 'files', tab: 'files', crumb: ['스토리지'], title: '스토리지',
+  body: pageHead('스토리지', '8개 항목 · 408 GB', fileActions(false)) + fileTable(ROOT, { sel: [5] }),
+  over: (ph ? '<div class="dim"></div>' : '') + `<div class="menu" style="left:${ph ? 0 : 930}px;top:${ph ? 0 : 400}px">${ph ? '<div class="mh">여행 일정.pdf</div>' : ''}<a>${I('eye')}열기</a><a class="hl">${I('download')}내려받기</a><a>${I('link')}공유 링크 만들기</a><hr><a>${I('pencil')}이름 바꾸기</a><a>${I('move')}옮기기</a><a>${I('star')}즐겨찾기에 추가</a><hr><a class="danger">${I('trash')}휴지통으로</a></div>` }));
+add('파일', 'preview', '사진 미리보기', '사진을 누르면 화면을 가득 채워 보여 줘요. 오른쪽에 찍은 날·카메라 같은 정보, 아래에 같은 폴더 사진이 있어요.', () => shell({ nav: 'files', crumb: ['스토리지'], title: '노을.png', body: '',
+  over: `<div class="pv"><div class="pv-top"><b>노을.png</b><span style="color:#8d8fa3" class="num">3 / 10</span><span style="margin-left:auto;display:flex;gap:2px"><span class="iconbtn">${I('download')}</span><span class="iconbtn">${I('link')}</span><span class="iconbtn">${I('info')}</span><span class="iconbtn">${I('x')}</span></span></div>
+  <div class="pv-img"><div class="ph t1"></div><span class="pv-arrow" style="left:16px">${I('chev-l')}</span><span class="pv-arrow" style="right:16px">${I('chev')}</span></div>
+  <div class="pv-info"><b>정보</b><div class="kv"><span>크기</span><span class="num">4.2 MB</span></div><div class="kv"><span>사진 크기</span><span class="num">4032 × 3024</span></div><div class="kv"><span>찍은 날</span><span class="num">2026. 11. 28. 오후 6:42</span></div><div class="kv"><span>카메라</span><span>iPhone 16 Pro</span></div><div class="kv"><span>찍은 곳</span><span>제주 서귀포시</span></div><div class="kv"><span>올린 사람</span><span>하루</span></div><div class="kv"><span>위치</span><span>사진 › 2026 제주</span></div></div>
+  <div class="pv-strip"><i class="t2"></i><i class="t3"></i><i class="t1 on"></i><i class="t4"></i><i class="t5"></i><i class="t6"></i><i class="t7"></i></div></div>` }));
+add('파일', 'upload', '업로드 중', '오른쪽 아래에 올리는 중인 파일과 속도, 남은 시간이 보여요. 끊겨도 이어서 올라가요.', () => shell({ nav: 'files', tab: 'files', crumb: ['스토리지', '영상'], title: '영상', fab: true,
+  body: pageHead('영상', '32개 항목 · 86 GB', fileActions(false)) + fileTable([['vid', '한라산 드론.mp4', '182 MB', '방금', '하루', 't3'], ['vid', '바다 타임랩스.mov', '1.4 GB', '12월 1일', '민아', 't2'], ['folder', '2025 여름', '12개 항목', '9월 2일', '하루'], ['vid', '돌잔치.mp4', '2.2 GB', '8월 30일', '준호', 't9']]),
+  inner: `<div class="uppanel"><div class="uh"><div style="flex:1"><b>3개 올리는 중</b><div class="sm mut num">42 MB/s · 약 12초 남음</div></div><span class="iconbtn">${I('x')}</span></div>
+  <div class="ui"><span class="fi t3 f-vid"></span><div><div style="display:flex;justify-content:space-between"><span>드론 원본.mp4</span><span class="sm mut num">64%</span></div><div class="meter"><i style="width:64%"></i></div></div><span></span></div>
+  <div class="ui"><span class="fi t1"></span><div><div style="display:flex;justify-content:space-between"><span>노을 원본.dng</span><span class="sm" style="color:var(--ok)">완료</span></div><div class="meter" style="--meter:var(--ok)"><i style="width:100%"></i></div></div><span></span></div>
+  <div class="ui"><span class="fi f-pdf">${I('file')}</span><div><div style="display:flex;justify-content:space-between"><span>일정표.pdf</span><span class="sm mut">기다리는 중</span></div><div class="meter"><i style="width:0%"></i></div></div><span></span></div></div>` }));
+const dialogScreen = (title, inner) => shell({ nav: 'files', tab: 'files', crumb: ['스토리지', '사진'], title: '사진',
+  body: pageHead('사진', '248개 항목 · 96 GB', fileActions(true)) + gallery([]), over: `<div class="dim"></div><div class="dialog"><span class="x">${I('x')}</span>${inner}</div>` });
+add('파일', 'newfolder', '새 폴더', '새 폴더 이름을 넣는 작은 창이에요. 폰에서는 아래에서 올라와요.', () => dialogScreen('새 폴더', `<h3>새 폴더</h3>
+  <div class="field"><label>이름</label><div class="input focus">2026 겨울</div><span class="hint">사진 › 안에 만들어요</span></div>
+  <div class="acts"><span class="btn">취소</span><span class="btn pri">만들기</span></div>`));
+add('파일', 'share', '공유 링크 만들기', '로그인 없이 볼 수 있는 링크를 만들어요. 기간과 비밀번호를 정할 수 있어요.', () => dialogScreen('공유', `<h3>공유 링크 만들기</h3>
+  <div class="row-flex" style="padding:10px;border:1px solid var(--line);border-radius:10px"><span class="fi f-folder">${I('folder')}</span><span style="display:grid"><b>2026 제주</b><span class="sm mut">폴더 · 10개 항목</span></span></div>
+  <div class="field"><label>기간</label><span class="seg" style="width:max-content"><i>1일</i><i class="on">7일</i><i>30일</i><i>무기한</i></span></div>
+  <div class="row-flex" style="justify-content:space-between"><span style="display:grid"><b>비밀번호</b><span class="sm mut">아는 사람만 열 수 있어요</span></span><span class="sw on"></span></div>
+  <div class="input focus">jeju2026</div>
+  <div class="field"><label>링크</label><div class="input"><span class="mut" style="overflow:hidden;white-space:nowrap">ftp.h4ru.xyz/s/k7Qm2Xa9</span><span class="end btn sm">${I('copy')}복사</span></div></div>
+  <div class="acts"><span class="btn">닫기</span><span class="btn pri">링크 만들기</span></div>`));
+add('파일', 'delete', '휴지통으로 옮기기 확인', '지우기 전에 한 번 묻는 창이에요. 30일 안에는 되살릴 수 있다고 알려 줘요.', () => dialogScreen('삭제', `<h3>휴지통으로 옮길까요?</h3>
+  <p>노을.png 외 2개를 휴지통으로 옮겨요. 30일 안에는 휴지통에서 되살릴 수 있어요.</p>
+  <div class="acts"><span class="btn">취소</span><span class="btn danger">휴지통으로</span></div>`));
+add('파일', 'empty', '빈 폴더', '아무것도 없는 폴더예요. 무엇을 하면 되는지 바로 알려 줘요.', () => shell({ nav: 'files', tab: 'files', crumb: ['스토리지', '사진', '2026 겨울'], title: '2026 겨울', fab: true,
+  body: pageHead('2026 겨울', '비어 있음', fileActions(false)) + `<div class="empty"><span class="big">${I('upload')}</span><h3>아직 비어 있어요</h3><p>파일을 여기로 끌어다 놓거나, 업로드를 눌러 올려 주세요. 폰에서는 + 를 누르면 돼요.</p><span class="btn pri">${I('upload')}업로드</span></div>` }));
+add('파일', 'search', '검색 결과', '모든 폴더에서 찾은 결과예요. 어느 폴더에 있는지 위치가 같이 보여요.', () => shell({ nav: 'files', tab: 'files', crumb: ['검색'], title: '"제주" 검색',
+  body: pageHead('"제주" 검색 결과', '6개', `<span class="chips"><span class="chip on">전체</span><span class="chip">사진</span><span class="chip">문서</span></span>`) + fileTable([
+    ['folder', '2026 제주', '10개 항목', '', '하루', '', '사진'], ['t1', '제주 노을.png', '4.2 MB', '', '하루', 't1', '사진 › 2026 제주'], ['vid', '제주 드론.mp4', '182 MB', '', '민아', 't3', '영상'],
+    ['pdf', '제주 여행 일정.pdf', '340 KB', '', '민아', '', '문서'], ['xls', '제주 경비.xlsx', '22 KB', '', '하루', '', '문서 › 2026'], ['t2', '제주 바다.jpg', '3.1 MB', '', '서연', 't2', '컨테이너 › seoyeon']], { loc: true, hov: 1 }) }));
+const RECENT_ROWS = [['t1', '노을.png', '4.2 MB', '오늘 14:20', '하루', 't1'], ['xls', '가계부 2026.xlsx', '84 KB', '오늘 09:02', '하루'], ['vid', '한라산 드론.mp4', '182 MB', '어제', '민아', 't3'], ['pdf', '여행 일정.pdf', '340 KB', '어제', '민아']];
+add('파일', 'recent', '최근 파일', '최근에 올라오거나 바뀐 파일을 날짜별로 모아 보여 줘요.', () => shell({ nav: 'recent', tab: 'recent', crumb: ['최근 파일'], title: '최근 파일',
+  body: pageHead('최근 파일', '지난 7일') + `<b class="sm mut">오늘</b>` + fileTable(RECENT_ROWS.slice(0, 2)) + `<b class="sm mut">어제</b>` + fileTable(RECENT_ROWS.slice(2)) }));
+add('파일', 'box', '내 컨테이너', '회원마다 받는 개인 폴더예요. 위에 쓸 수 있는 양이 막대로 보여요.', () => shell({ nav: 'box', tab: 'files', crumb: ['내 컨테이너'], title: '내 컨테이너', fab: true,
+  body: pageHead('내 컨테이너', '나만 보는 폴더', fileActions(false)) + `<div class="panel" style="padding:12px 14px;display:grid;gap:7px"><div class="kv"><b>쓴 양</b><span class="num">6.2 GB / 16 GB</span></div><div class="meter"><i style="width:39%"></i></div></div>` + fileTable([['folder', '스캔', '41개 항목', '12월 2일', '하루'], ['pdf', '건강검진 결과.pdf', '1.2 MB', '11월 28일', '하루'], ['zip', '폰 백업 2026-11.zip', '5.8 GB', '11월 27일', '하루']]) }));
+
+/* ---------------- 나눔 · 나 */
+add('나눔 · 나', 'shares', '공유 링크', '내가 만든 공유 링크 목록이에요. 남은 기간, 비밀번호, 몇 번 열렸는지 보여요.', () => shell({ nav: 'shares', tab: 'shares', crumb: ['공유 링크'], title: '공유 링크',
+  body: pageHead('공유 링크', '4개') + `<div class="tbl">
+  <div class="row th" style="--cols:minmax(0,1fr) 110px 60px 80px 110px 96px"><span>이름</span><span>기간</span><span>비번</span><span class="r">열어 봄</span><span>만든 날</span><span></span></div>
+  ${[['folder', '2026 제주', '<span class="bd acc">6일 남음</span>', true, 12, '오늘'], ['t1', '노을.png', '<span class="bd">무기한</span>', false, 48, '11월 30일'], ['pdf', '여행 일정.pdf', '<span class="bd warn">내일 끝남</span>', false, 3, '11월 27일'], ['zip', '원본 백업.zip', '<span class="bd danger">끝남</span>', true, 0, '11월 2일']].map(([k, n, b, lock, c, d]) =>
+    `<div class="row" style="--cols:minmax(0,1fr) 110px 60px 80px 110px 96px;--pcols:minmax(0,1fr) auto"><span class="nm">${fileIcon(k, k)}<span class="nm-t"><span>${n}</span><small>열어 봄 ${c}번 · ${d}</small></span></span><span>${b}</span><span class="mut ph-hide">${lock ? I('lock') : '—'}</span><span class="r sm num ph-hide">${c}번</span><span class="sm ph-hide">${d}</span><span class="ph-hide" style="display:flex;gap:4px;justify-content:flex-end"><span class="btn sm">${I('copy')}복사</span><span class="btn sm ghost">끄기</span></span></div>`).join('')}</div>` }));
+add('나눔 · 나', 'visitor', '받은 사람이 보는 화면', '공유 링크를 받은 사람이 보는 화면이에요. 로그인 없이 보고, 전체를 zip 으로 받을 수 있어요.', (ph) => `<div class="mn" style="height:100%;background:var(--bg)">
+  <div class="share-top"><span class="mark">${I('layers')}</span><b>Aurora</b><span class="who">하루님이 공유한 폴더</span><span class="bd" style="margin-left:auto;background:rgba(255,255,255,.14);color:#fff">6일 남음</span></div>
+  <div class="share-body">${pageHead('2026 제주', '10개 항목 · 1.4 GB', `<span class="btn pri keep">${I('download')}${ph ? 'zip' : '전체 내려받기 (zip)'}</span>`)}${gallery([])}</div></div>`);
+add('나눔 · 나', 'locked', '비밀번호 걸린 링크', '비밀번호가 걸린 링크는 이름도 숨기고 비밀번호부터 물어요.', () => `<div class="solo-bg"><div class="lockcard"><span class="big">${I('lock')}</span><h3>비밀번호가 걸린 링크예요</h3><p class="mut" style="margin:0">링크를 보낸 사람에게 받은 비밀번호를 넣어 주세요.</p><div class="input focus">••••••</div><span class="btn pri lg full">열기</span><span class="center">Aurora</span></div></div>`);
+add('나눔 · 나', 'trash', '휴지통', '지운 파일이 30일 동안 머무는 곳이에요. 하나씩 되살리거나 한꺼번에 비울 수 있어요.', () => shell({ nav: 'trash', tab: 'files', crumb: ['휴지통'], title: '휴지통',
+  body: pageHead('휴지통', '5개 · 30일 지나면 자동으로 지워져요', `<span class="btn danger-ghost keep">${I('trash')}비우기</span>`) + `<div class="tbl">
+  <div class="row th" style="--cols:minmax(0,1fr) 170px 100px 90px 100px"><span>이름</span><span>원래 위치</span><span>지운 날</span><span>남은 기간</span><span></span></div>
+  ${[['t7', '카페 창가 2.jpg', '사진 › 2026 제주', '오늘', '30일'], ['folder', '임시', '문서', '어제', '29일'], ['txt', '메모 (1).txt', '스토리지', '11월 30일', '27일'], ['vid', '흔들린 영상.mp4', '영상', '11월 20일', '17일'], ['pdf', '옛 견적서.pdf', '문서 › 2025', '11월 7일', '4일']].map(([k, n, w, d, left]) =>
+    `<div class="row" style="--cols:minmax(0,1fr) 170px 100px 90px 100px;--pcols:minmax(0,1fr) auto"><span class="nm">${fileIcon(k, k)}<span class="nm-t"><span>${n}</span><small>${w} · ${left} 남음</small></span></span><span class="sm ph-hide">${w}</span><span class="sm ph-hide">${d}</span><span class="ph-hide"><span class="bd ${left === '4일' ? 'warn' : ''}">${left}</span></span><span style="display:flex;justify-content:flex-end"><span class="btn sm">${I('restore')}되살리기</span></span></div>`).join('')}</div>` }));
+add('나눔 · 나', 'me', '내 정보', '내 계정, 오늘 쓴 양, 비밀번호, 디스코드 연결, 로그아웃이 모여 있어요.', () => shell({ nav: '', tab: 'me', crumb: ['내 정보'], title: '내 정보',
+  body: `<div class="panel" style="padding:16px;display:flex;gap:14px;align-items:center"><span class="av l">하</span><div style="display:grid;gap:3px;flex:1;min-width:0"><b style="font-size:17px">하루 <span class="bd acc">최고관리자</span></b><span class="sm mut">@boss · haru@example.com · 11월 14일 가입</span></div><span class="btn only-desk">${I('pencil')}이름 바꾸기</span></div>
+  <div class="cols2 even">
+    <div class="panel"><div class="panel-h">${I('activity')}오늘 쓴 양</div><div class="panel-b"><div class="kv"><span>내려받기</span><span class="num">2.4 GB / 제한 없음</span></div><div class="meter"><i style="width:24%"></i></div><div class="kv"><span>올린 파일</span><span class="num">96 GB</span></div><div class="kv"><span>내 컨테이너</span><span class="num">6.2 / 16 GB</span></div></div></div>
+    <div class="panel"><div class="panel-h">${I('shield')}보안</div><div class="panel-b"><div class="kv"><span>비밀번호</span><span class="btn sm">바꾸기</span></div><div class="kv"><span>로그인된 기기</span><span>3대</span></div><div class="kv"><span>디스코드</span><span class="bd ok">${I('check')}@haru 연결됨</span></div><div class="kv"><span>약관 동의</span><span class="num">2026. 12. 3.</span></div></div></div>
+  </div>
+  <div><span class="btn danger-ghost">${I('logout')}로그아웃</span></div>` }));
+
+/* ---------------- 관리 */
+const atabs = (on) => `<div class="atabs">${['개요', '회원', '설정', '접속 기기', '활동 기록'].map((t) => `<span class="${t === on ? 'on' : ''}">${t}${t === '회원' ? '<span class="cnt">2</span>' : ''}</span>`).join('')}</div>`;
+const adminHead = (on, right = '') => pageHead('관리', '서버 상태, 회원, 설정, 기기, 기록', right) + atabs(on);
+add('관리', 'overview', '관리 · 개요', '숫자 네 개로 지금 상태를 보고, 7일 그래프와 저장 공간, 서버 정보를 봐요. 새 버전이 나오면 맨 위에 띠가 떠요(최고관리자만).', () => shell({ nav: 'admin', tab: 'admin', crumb: ['관리'], title: '관리',
+  banner: `<div class="banner">${I('up')}<span><b>새 버전이 나왔어요: Aurora V1.3</b> <span class="mut">(지금 V1.2.4)</span></span><a>업데이트 방법</a><a class="mut" style="font-weight:500">이 버전 다시 안 보기</a><span style="margin-left:auto" class="mut">${I('x')}</span></div>`,
+  body: adminHead('개요') + `<div class="stats">
+    <div class="panel stat"><span class="si">${I('users')}</span><span><b>7</b><small>활성 회원 · 대기 2</small></span></div>
+    <div class="panel stat"><span class="si ok">${I('laptop')}</span><span><b>4</b><small>로그인된 기기</small></span></div>
+    <div class="panel stat"><span class="si warn">${I('link')}</span><span><b>3</b><small>활성 공유 링크</small></span></div>
+    <div class="panel stat"><span class="si danger">${I('trash')}</span><span><b>5</b><small>휴지통 · 3.6 GB</small></span></div></div>
+  <div class="cols2"><div class="panel"><div class="panel-h">${I('activity')}최근 7일</div><div class="panel-b"><div class="chart">${[[30, 20], [55, 35], [20, 60], [70, 25], [45, 40], [90, 50], [60, 80]].map(([a, b]) => `<div class="d"><i style="height:${a}%"></i><i style="height:${b}%"></i></div>`).join('')}</div><div class="chart-x">${['27일', '28일', '29일', '30일', '1일', '2일', '3일'].map((d) => `<span>${d}</span>`).join('')}</div><div class="legend"><span><i></i>내려받기</span><span><i class="u"></i>올리기</span></div></div></div>
+  <div class="panel"><div class="panel-h">${I('hdd')}저장 공간</div><div class="panel-b"><b style="font-size:22px" class="num">85.7%</b><div class="meter"><i style="width:86%"></i></div><div class="kv"><span>쓴 양</span><span class="num">408 GB / 476 GB</span></div><div class="kv"><span>데이터베이스</span><span class="num">708 KB</span></div><div class="kv"><span>썸네일</span><span class="num">1.2 GB</span></div></div></div></div>` }));
+add('관리', 'members', '관리 · 회원', '승인을 기다리는 사람이 맨 위에 있고, 아래에 회원 목록이 있어요. 메일 확인·디스코드 연결 여부가 배지로 보여요.', () => shell({ nav: 'admin', tab: 'admin', crumb: ['관리', '회원'], title: '회원',
+  body: adminHead('회원', `<span class="btn keep">${I('ticket')}초대 코드</span>`) + `<div class="panel"><div class="panel-h" style="color:var(--warn)">${I('users')}<span style="color:var(--fg)">승인 대기 2명</span></div>
+  ${[['서연', 'seoyeon', 'd', '오늘 10:41'], ['준호', 'junho_k', 'c', '어제']].map(([n, id, c, d]) => `<div class="row" style="--cols:minmax(0,1fr) auto;padding:6px 16px"><span class="nm"><i class="av ${c}">${n[0]}</i><span class="nm-t"><span>${n} <span class="mut sm">@${id}</span></span><small class="always"><span class="bd ok" style="height:18px">메일 확인</span> <span class="bd ok" style="height:18px">디스코드</span> · ${d} 신청</small></span></span><span style="display:flex;gap:6px"><span class="btn sm danger-ghost">거절</span><span class="btn sm pri">승인</span></span></div>`).join('')}</div>
+  <div class="tbl"><div class="row th" style="--cols:minmax(0,1fr) 110px 130px 120px 60px"><span>회원</span><span>역할</span><span>그룹</span><span>마지막 접속</span><span></span></div>
+  ${[['하루', 'boss', '', '<span class="bd acc">최고관리자</span>', '—', '지금'], ['민아', 'mina01', 'b', '<span class="bd">회원</span>', '가족', '1시간 전'], ['지우', 'jiwoo', 'c', '<span class="bd">관리자</span>', '—', '어제'], ['도윤', 'doyoon', 'd', '<span class="bd danger">정지</span>', '친구', '11월 2일']].map(([n, id, c, role, grp, last]) =>
+    `<div class="row" style="--cols:minmax(0,1fr) 110px 130px 120px 60px;--pcols:minmax(0,1fr) auto"><span class="nm"><i class="av ${c}">${n[0]}</i><span class="nm-t"><span>${n} <span class="mut sm">@${id}</span></span><small>${grp} · ${last}</small></span></span><span>${role}</span><span class="sm ph-hide">${grp}</span><span class="sm ph-hide">${last}</span><span class="mut ph-hide" style="display:grid;place-items:center">${I('dots')}</span></div>`).join('')}</div>` }));
+add('관리', 'settings', '관리 · 설정', '사이트 이름, 가입, CDN, 크기 제한 같은 설정이에요. 바꾸면 아래 저장 막대가 떠요.', () => shell({ nav: 'admin', tab: 'admin', crumb: ['관리', '설정'], title: '설정',
+  body: adminHead('설정') + `<div class="form">
+  <div class="frow stack"><div class="fl"><b>사이트 이름</b><small>로고 옆, 브라우저 탭, zip 이름</small></div><div class="input" style="max-width:320px">Aurora</div></div>
+  <div class="frow"><div class="fl"><b>누구나 가입 신청</b><small>끄면 초대 코드로만 가입해요</small></div><span class="sw on"></span></div>
+  <div class="frow"><div class="fl"><b>CDN 공개 폴더</b><small>이 폴더 파일은 로그인 없이 링크로 열려요</small></div><span style="display:flex;gap:10px;align-items:center"><span class="sw on"></span><span class="input only-desk" style="width:160px">CDN</span></span></div>
+  <div class="frow"><div class="fl"><b>업로드 최대 크기</b><small>파일 하나당</small></div><span class="input" style="width:110px">50 GB</span></div>
+  <div class="frow"><div class="fl"><b>휴지통 보관 기간</b><small>지나면 완전히 지워져요</small></div><span class="input" style="width:110px">30일</span></div>
+  <div class="frow"><div class="fl"><b>새 버전 알림</b><small>새 버전이 나오면 최고관리자에게 알려요</small></div><span class="sw on"></span></div></div>`,
+  inner: `<div class="savebar"><span class="mut sm only-desk" style="margin-right:auto;align-self:center">바뀐 설정 2개</span><span class="btn">되돌리기</span><span class="btn pri">저장</span></div>` }));
+add('관리', 'sessions', '관리 · 접속 기기', '지금 로그인된 기기와 차단된 IP 예요. 기기마다 로그아웃시킬 수 있어요.', () => shell({ nav: 'admin', tab: 'admin', crumb: ['관리', '접속 기기'], title: '접속 기기',
+  body: adminHead('접속 기기', `<span class="btn keep">${I('logout')}나 빼고 모두 로그아웃</span>`) + `<div class="tbl">
+  <div class="row th" style="--cols:minmax(0,1fr) 150px 140px 110px 90px"><span>기기</span><span>누구</span><span>IP · 나라</span><span>마지막 활동</span><span></span></div>
+  ${[['laptop', 'Chrome · Windows', '<span class="bd acc">이 기기</span>', '하루', '192.168.219.20 · 집', '지금'], ['phone', 'Safari · iPhone', '', '하루', '211.36.x.x · 한국', '10분 전'], ['phone', 'Chrome · Android', '', '민아', '175.223.x.x · 한국', '1시간 전'], ['laptop', 'Edge · Windows', '', '지우', '121.88.x.x · 한국', '어제']].map(([ic, name, tag, who, ip, last]) =>
+    `<div class="row" style="--cols:minmax(0,1fr) 150px 140px 110px 90px;--pcols:minmax(0,1fr) auto"><span class="nm"><span class="dev">${I(ic)}</span><span class="nm-t"><span>${name} ${tag}</span><small>${who} · ${last}</small></span></span><span class="sm ph-hide">${who}</span><span class="sm ph-hide">${ip}</span><span class="sm ph-hide">${last}</span><span style="display:flex;justify-content:flex-end">${tag ? '' : '<span class="btn sm">로그아웃</span>'}</span></div>`).join('')}</div>
+  <div class="panel"><div class="panel-h">${I('ban')}차단된 IP 1개</div><div class="row" style="--cols:minmax(0,1fr) auto;padding:6px 16px"><span class="nm-t"><span class="num">45.143.x.x · 네덜란드</span><small class="always">비밀번호 4번 틀림 · 어제 03:12</small></span><span class="btn sm">차단 풀기</span></div></div>` }));
+add('관리', 'activity', '관리 · 활동 기록', '누가 언제 무엇을 했는지 줄줄이 보여요. 위의 칩으로 종류를 골라 볼 수 있어요.', () => shell({ nav: 'admin', tab: 'admin', crumb: ['관리', '활동 기록'], title: '활동 기록',
+  body: adminHead('활동 기록') + `<div class="chips"><span class="chip on">전체</span><span class="chip">내려받기</span><span class="chip">올리기</span><span class="chip">로그인</span><span class="chip">공유</span><span class="chip">관리</span></div>
+  <div class="tbl feed">${[['오늘 14:22', '하루', '', 'upload', '<b>노을.png</b> 올림', '4.2 MB', '집 · Chrome'], ['오늘 14:05', '민아', 'b', 'download', '<b>2026 제주</b> zip 으로 받음', '1.4 GB', '한국 · Android'], ['오늘 13:40', '방문자', 'c', 'link', '공유 링크 <b>2026 제주</b> 열어 봄', '', '한국 · Safari'], ['오늘 11:12', '지우', 'd', 'logout', '로그인', '', '한국 · Edge'], ['오늘 03:12', '알 수 없음', 'd', 'ban', '<b>로그인 실패</b> 4번 → IP 차단', '', '네덜란드'], ['어제 22:41', '하루', '', 'gear', '설정 바꿈: <b>휴지통 보관 기간</b> 30일', '', '집 · Chrome']].map(([t, who, c, ic, text, size, where]) =>
+    `<div class="row" style="--cols:96px minmax(0,1fr) 90px 140px;--pcols:minmax(0,1fr)"><span class="sm num ph-hide">${t}</span><span class="nm"><i class="av s ${c}">${who[0]}</i><span class="nm-t"><span>${who} · ${text}</span><small>${t} · ${where}</small></span></span><span class="sm r num ph-hide">${size}</span><span class="sm ph-hide">${where}</span></div>`).join('')}</div>` }));
+
+/* ---------------- page */
+const big = document.getElementById('big');
+const groupsEl = document.getElementById('groups');
+const viewer = document.getElementById('viewer');
+let theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+let mode = window.matchMedia('(max-width: 640px)').matches ? 'phone' : 'desk';
+let cur = 0;
+
+function make(s) {
+  const el = document.createElement('div');
+  const standalone = ['login', 'signup', 'code', 'discord', 'consent', 'setup', 'visitor', 'locked'].includes(s.id);
+  el.className = `app t-${theme} ${mode === 'phone' ? 'phone' : ''} ${standalone ? 'solo' : ''}`;
+  el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = s.render(mode === 'phone');
+  return el;
+}
+function fit(stage) {
+  const m = stage.querySelector('.app');
+  if (!m || !stage.clientWidth) return;
+  const k = stage.clientWidth / m.offsetWidth;
+  m.style.transform = `scale(${k})`;
+  stage.style.height = `${m.offsetHeight * k}px`;
+}
+const ro = new ResizeObserver((es) => es.forEach((e) => fit(e.target)));
+
+function renderGroups() {
+  groupsEl.textContent = '';
+  const names = [...new Set(S.map((s) => s.g))];
+  names.forEach((g) => {
+    const sec = document.createElement('section');
+    sec.className = 'group';
+    const h = document.createElement('h3');
+    h.textContent = g;
+    const grid = document.createElement('div');
+    grid.className = 'thumbs' + (mode === 'phone' ? ' phone' : '');
+    S.forEach((s, i) => {
+      if (s.g !== g) return;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'thumb';
+      b.dataset.i = String(i);
+      b.setAttribute('aria-label', `${s.name} 크게 보기`);
+      const st = document.createElement('div');
+      st.className = 'stage';
+      st.appendChild(make(s));
+      const cap = document.createElement('div');
+      cap.className = 'cap';
+      const n = document.createElement('i');
+      n.textContent = String(i + 1);
+      cap.append(n, s.name);
+      b.append(st, cap);
+      b.addEventListener('click', () => {
+        show(i);
+        viewer.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+      });
+      grid.appendChild(b);
+      ro.observe(st);
+      fit(st);
+    });
+    sec.append(h, grid);
+    groupsEl.appendChild(sec);
+  });
+  mark();
+}
+function mark() {
+  groupsEl.querySelectorAll('.thumb').forEach((el) => el.setAttribute('aria-current', Number(el.dataset.i) === cur ? 'true' : 'false'));
+}
+function show(i) {
+  cur = (i + S.length) % S.length;
+  const s = S[cur];
+  big.textContent = '';
+  big.appendChild(make(s));
+  fit(big);
+  document.getElementById('v-grp').textContent = s.g;
+  document.getElementById('v-name').textContent = s.name;
+  document.getElementById('v-desc').textContent = s.desc;
+  document.getElementById('v-pos').textContent = `${cur + 1} / ${S.length} · ${theme === 'dark' ? '다크' : '라이트'} · ${mode === 'phone' ? '폰' : 'PC'}`;
+  mark();
+  const h = `#${s.id}`;
+  if (location.hash !== h) history.replaceState(null, '', h);
+}
+function setView(t, m) {
+  theme = t;
+  mode = m;
+  document.getElementById('th-light').setAttribute('aria-pressed', String(t === 'light'));
+  document.getElementById('th-dark').setAttribute('aria-pressed', String(t === 'dark'));
+  document.getElementById('md-desk').setAttribute('aria-pressed', String(m === 'desk'));
+  document.getElementById('md-phone').setAttribute('aria-pressed', String(m === 'phone'));
+  viewer.classList.toggle('phone', m === 'phone');
+  renderGroups();
+  show(cur);
+}
+const fromHash = () => Math.max(0, S.findIndex((s) => `#${s.id}` === location.hash));
+document.getElementById('th-light').addEventListener('click', () => setView('light', mode));
+document.getElementById('th-dark').addEventListener('click', () => setView('dark', mode));
+document.getElementById('md-desk').addEventListener('click', () => setView(theme, 'desk'));
+document.getElementById('md-phone').addEventListener('click', () => setView(theme, 'phone'));
+document.getElementById('prev').addEventListener('click', () => show(cur - 1));
+document.getElementById('next').addEventListener('click', () => show(cur + 1));
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowLeft') show(cur - 1);
+  if (e.key === 'ArrowRight') show(cur + 1);
+});
+window.addEventListener('hashchange', () => show(fromHash()));
+ro.observe(big);
+cur = fromHash();
+setView(theme, mode);
+</script>
