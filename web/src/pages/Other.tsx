@@ -24,7 +24,7 @@ function PageHead({ title, sub, children }: { title: string; sub: string; childr
     <section className="mb-6 flex flex-wrap items-end gap-4">
       <div className="min-w-0 flex-1">
         <p className="text-[13px] text-muted-foreground">{sub}</p>
-        <h1 className="mt-1 text-[26px] font-bold tracking-tight sm:text-[28px]">{title}</h1>
+        <h1 className="mt-0.5 text-[22px] font-bold tracking-tight sm:text-[24px]">{title}</h1>
       </div>
       {children}
     </section>

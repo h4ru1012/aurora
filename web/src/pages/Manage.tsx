@@ -134,7 +134,7 @@ function Card({ title, icon, children, className, action }: { title: string; ico
   return (
     <section className={cn('glass rounded-2xl p-5', className)}>
       <header className="mb-4 flex items-center gap-2.5">
-        <span className="grid size-8 place-items-center rounded-lg bg-tint/[0.05] text-link [&_svg]:size-4">{icon}</span>
+        <span className="grid size-8 place-items-center rounded-lg bg-selected text-link [&_svg]:size-4">{icon}</span>
         <h2 className="flex-1 text-[15px] font-semibold">{title}</h2>
         {action}
       </header>
@@ -1001,7 +1001,7 @@ export function ManagePage() {
     <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8">
       <section className="mb-6">
         <p className="text-[13px] text-muted-foreground">서버 상태, 회원, 설정, 로그인된 기기, 활동 기록</p>
-        <h1 className="mt-1 text-[26px] font-bold tracking-tight sm:text-[28px]">관리</h1>
+        <h1 className="mt-0.5 text-[22px] font-bold tracking-tight sm:text-[24px]">관리</h1>
       </section>
       <Tabs value={tab} onValueChange={(v) => setParams(v === 'overview' ? {} : { tab: v }, { replace: true })}>
         <TabsList className="mb-4 inline-grid w-full max-w-[680px]">
