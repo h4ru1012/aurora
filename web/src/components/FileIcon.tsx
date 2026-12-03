@@ -9,9 +9,8 @@ import {
   FileSpreadsheet,
   Presentation,
   FileType2,
-  Layers,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, useId } from 'react';
 import type { Kind } from '@/lib/api';
 import { cn, extOf } from '@/lib/utils';
 
@@ -88,11 +87,30 @@ export function FileIcon({
   );
 }
 
+/** Aurora's mark: "my own cloud" — a cloud with a disk bay in it, on an indigo tile (same drawing as web/public/favicon.svg). */
+export function LogoMark({ className }: { className?: string }) {
+  const id = useId();
+  return (
+    <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#5b55f0" />
+          <stop offset="1" stopColor="#2e2a86" />
+        </linearGradient>
+      </defs>
+      <rect width="64" height="64" fill={`url(#${id})`} />
+      <path d="M20.5 47a10.5 10.5 0 0 1-1.6-20.9A13.5 13.5 0 0 1 44.6 23a10.5 10.5 0 0 1 .4 24Z" fill="#fff" />
+      <rect x="22" y="34" width="20" height="6" rx="2" fill="#c7d2fe" />
+      <circle cx="38" cy="37" r="1.5" fill="#14b8a6" />
+    </svg>
+  );
+}
+
 export function Logo({ className, name = 'Aurora' }: { className?: string; name?: string }) {
   return (
     <span className={cn('flex items-center gap-2.5', className)}>
-      <span className="bg-logo-gradient grid size-9 place-items-center rounded-[11px] text-white shadow-[0_6px_20px_rgba(90,79,207,0.45)]">
-        <Layers className="size-[19px]" strokeWidth={2.2} />
+      <span className="grid size-9 shrink-0 overflow-hidden rounded-[11px] shadow-[0_6px_18px_rgba(46,42,134,0.35)]">
+        <LogoMark className="size-full" />
       </span>
       <span className="text-[17px] font-bold tracking-tight">{name}</span>
     </span>
