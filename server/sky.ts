@@ -52,7 +52,9 @@ async function fetchWeather(p: SkyPlace, key: string): Promise<void> {
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(6000), headers: { 'user-agent': 'aurora-nas' } });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const j = (await res.json()) as { current?: { temperature_2m?: unknown; weather_code?: unknown; cloud_cover?: unknown } };
+    const text = await res.text();
+    if (text.length > 64_000) throw new Error('reply too big'); // a few hundred bytes is normal
+    const j = JSON.parse(text) as { current?: { temperature_2m?: unknown; weather_code?: unknown; cloud_cover?: unknown } };
     const cur = j.current;
     if (!cur || typeof cur.weather_code !== 'number') throw new Error('bad reply');
     const temp = typeof cur.temperature_2m === 'number' && Number.isFinite(cur.temperature_2m) ? Math.round(cur.temperature_2m) : null;
@@ -63,15 +65,19 @@ async function fetchWeather(p: SkyPlace, key: string): Promise<void> {
   }
 }
 
-export async function skyWeather(): Promise<SkyWeather | null> {
-  if (!getSettings().skyWeather) return null;
+/**
+ * The weather at the place, asking again when it is old. Waits at most a moment for a fresh answer:
+ * the banner shouldn't stay empty because the weather service is slow. pending = still asking.
+ */
+export async function skyWeather(): Promise<{ weather: SkyWeather | null; pending: boolean }> {
+  if (!getSettings().skyWeather) return { weather: null, pending: false };
   const p = skyPlace();
   const key = `${p.lat.toFixed(3)},${p.lon.toFixed(3)}`;
   if (cache.key !== key || Date.now() - cache.tried > FRESH) {
     inflight ??= fetchWeather(p, key).finally(() => (inflight = null));
-    await inflight;
+    await Promise.race([inflight, new Promise((r) => setTimeout(r, 2500))]);
   }
-  return cache.key === key ? cache.w : null;
+  return { weather: cache.key === key ? cache.w : null, pending: !!inflight };
 }
 
 /** For tests. */
@@ -80,5 +86,8 @@ export function resetSkyCache(): void {
 }
 
 export async function skyRoutes(app: FastifyInstance) {
-  app.get('/api/sky', { preHandler: requireUser }, async () => ({ place: skyPlace(), weather: await skyWeather() }));
+  app.get('/api/sky', { preHandler: requireUser }, async () => {
+    const { weather, pending } = await skyWeather();
+    return { place: skyPlace(), weather, pending };
+  });
 }

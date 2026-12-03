@@ -757,7 +757,7 @@ export function FilesPage({ box }: { box?: boolean }) {
     <FileBrowser
       key={rel}
       title={title}
-      crumbs={boxList ? note('회원마다 하나씩 있는 개인 공간이에요. 스토리지와는 따로예요.') : ownTop && !isAdmin ? note('나만의 스토리지') : rel ? <Crumbs rel={rel} /> : note(`안녕하세요, ${user.name}님`)}
+      crumbs={boxList ? note('회원마다 하나씩 있는 개인 공간이에요. 스토리지와는 따로예요.') : ownTop && !isAdmin ? note('나만의 스토리지') : rel ? <Crumbs rel={rel} /> : null /* the sky above already says hello */}
       entries={data?.entries}
       loading={isLoading}
       error={error ? errorMessage(error) : undefined}

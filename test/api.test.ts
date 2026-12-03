@@ -1240,6 +1240,7 @@ test('하늘 배너: place from the settings, no weather call when it is off, ch
   assert.equal(r.status, 200);
   assert.equal(r.json.place.name, '광주');
   assert.equal(r.json.weather, null);
+  assert.equal(r.json.pending, false);
   assert.equal((await admin.req('PATCH', '/api/admin/settings', { skyCity: 'atlantis' })).status, 400);
   assert.equal((await admin.req('PATCH', '/api/admin/settings', { skyLat: 95 })).status, 400);
   assert.equal((await admin.req('PATCH', '/api/admin/settings', { skyLon: 'x' })).status, 400);
