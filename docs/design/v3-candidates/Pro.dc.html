@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>프로 — 폴더 나무, 목록, 미리보기</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4338CA}a:hover{color:#312E81}
+</style>
+</helmet>
+<div style="width: 1280px; height: 820px; box-sizing: border-box; background: #ECEDF3; font-family: 'Noto Sans KR', sans-serif; color: #17182B; font-size: 13px; display: flex; overflow: hidden">
+  <nav aria-label="주 메뉴" style="width: 60px; flex-shrink: 0; background: #17182B; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 0">
+    <div style="width: 34px; height: 34px; border-radius: 10px; background: {{accent}}; display: grid; place-items: center; margin-bottom: 14px">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M4 18 12 5l8 13"/><path d="M8 13h8"/></svg>
+    </div>
+    <a href="#" aria-label="스토리지" style="width: 44px; height: 44px; border-radius: 12px; background: #2C2E4A; color: #fff; display: grid; place-items: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/></svg></a>
+    <a href="#" aria-label="최근 파일" style="width: 44px; height: 44px; border-radius: 12px; color: #A3A6C9; display: grid; place-items: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></a>
+    <a href="#" aria-label="공유 링크" style="width: 44px; height: 44px; border-radius: 12px; color: #A3A6C9; display: grid; place-items: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></a>
+    <a href="#" aria-label="휴지통" style="width: 44px; height: 44px; border-radius: 12px; color: #A3A6C9; display: grid; place-items: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></a>
+    <div style="flex: 1"></div>
+    <button type="button" aria-label="내 정보" style="width: 34px; height: 34px; border-radius: 999px; border: 0; background: #FDE68A; color: #78350F; font-weight: 800; font-family: inherit">H</button>
+  </nav>
+
+  <aside style="width: 236px; flex-shrink: 0; background: #F6F6FA; border-right: 1px solid #DCDDE8; padding: 16px 10px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px">
+    <div style="font-size: 11.5px; font-weight: 700; color: #5B5D78; padding: 4px 10px 8px">폴더</div>
+    <sc-for list="{{tree}}" as="t" hint-placeholder-count="9">
+      <a href="#" style="text-decoration: none; color: {{t.color}}; background: {{t.bg}}; font-weight: {{t.weight}}; display: flex; align-items: center; gap: 8px; height: 32px; border-radius: 8px; padding: 0 10px; padding-left: {{t.pad}}">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="{{t.dot}}" stroke="{{t.dot}}" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+        <span style="flex: 1">{{t.name}}</span>
+        <span style="color: #6E7090; font-size: 11.5px">{{t.n}}</span>
+      </a>
+    </sc-for>
+    <div style="flex: 1"></div>
+    <div style="padding: 12px 10px; border-top: 1px solid #DCDDE8">
+      <div style="display: flex; justify-content: space-between; font-size: 12px"><span style="font-weight: 700">저장 공간</span><span style="color: #5B5D78">1.3 / 4 TB</span></div>
+      <div style="margin-top: 8px; height: 6px; border-radius: 99px; background: #DCDDE8; overflow: hidden; display: flex"><div style="width: 16%; background: #F97316"></div><div style="width: 10%; background: #EC4899"></div><div style="width: 5%; background: #0EA5E9"></div><div style="width: 2%; background: {{accent}}"></div></div>
+    </div>
+  </aside>
+
+  <main style="flex: 1; min-width: 0; background: #FFFFFF; display: flex; flex-direction: column">
+    <div style="height: 54px; display: flex; align-items: center; gap: 10px; padding: 0 18px; border-bottom: 1px solid #E6E7EF">
+      <nav aria-label="경로" style="display: flex; align-items: center; gap: 6px; font-size: 14px">
+        <a href="#" style="text-decoration: none; color: #5B5D78">스토리지</a><span style="color: #A3A6C9">/</span>
+        <a href="#" style="text-decoration: none; color: #5B5D78">사진</a><span style="color: #A3A6C9">/</span>
+        <span style="font-weight: 700">2026 제주</span>
+      </nav>
+      <div style="flex: 1"></div>
+      <label style="height: 34px; width: 220px; border-radius: 9px; background: #F1F2F7; display: flex; align-items: center; gap: 8px; padding: 0 10px; box-sizing: border-box">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#5B5D78" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+        <input type="search" aria-label="이 폴더에서 검색" placeholder="이 폴더에서 검색" style="flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-family: inherit; font-size: 13px">
+      </label>
+      <div role="group" aria-label="보기" style="display: flex; background: #F1F2F7; border-radius: 9px; padding: 3px">
+        <button type="button" aria-label="목록 보기" style="width: 30px; height: 28px; border: 0; border-radius: 7px; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0,0,0,0.12); display: grid; place-items: center"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#17182B" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></button>
+        <button type="button" aria-label="격자 보기" style="width: 30px; height: 28px; border: 0; border-radius: 7px; background: transparent; display: grid; place-items: center"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#5B5D78" stroke-width="2.2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg></button>
+      </div>
+      <button type="button" style="height: 34px; padding: 0 14px; border: 0; border-radius: 9px; background: {{accent}}; color: #fff; font-family: inherit; font-weight: 700; font-size: 13px">올리기</button>
+    </div>
+    <div style="display: grid; grid-template-columns: 34px 1fr 90px 130px 80px; align-items: center; height: 34px; padding: 0 18px; font-size: 11.5px; font-weight: 700; color: #5B5D78; border-bottom: 1px solid #E6E7EF">
+      <span></span><span>이름</span><span style="text-align: right">크기</span><span style="padding-left: 22px">수정한 날</span><span>종류</span>
+    </div>
+    <ul style="list-style: none; margin: 0; padding: 4px 8px; flex: 1">
+      <sc-for list="{{files}}" as="f" hint-placeholder-count="14">
+        <li style="display: grid; grid-template-columns: 34px 1fr 90px 130px 80px; align-items: center; height: 38px; padding: 0 10px; border-radius: 8px; background: {{f.bg}}; color: {{f.fg}}">
+          <span style="width: 22px; height: 22px; border-radius: 5px; background: {{f.thumb}}"></span>
+          <span style="font-weight: 500">{{f.name}}</span>
+          <span style="text-align: right; font-variant-numeric: tabular-nums">{{f.size}}</span>
+          <span style="padding-left: 22px">{{f.date}}</span>
+          <span>{{f.kind}}</span>
+        </li>
+      </sc-for>
+    </ul>
+    <div style="height: 30px; border-top: 1px solid #E6E7EF; display: flex; align-items: center; padding: 0 18px; font-size: 11.5px; color: #5B5D78">14개 중 1개 선택 · 6.1 MB</div>
+  </main>
+
+  <aside aria-label="미리보기" style="width: 300px; flex-shrink: 0; background: #F6F6FA; border-left: 1px solid #DCDDE8; padding: 18px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+    <div style="height: 196px; border-radius: 12px; background: #7FB7D9; position: relative; overflow: hidden">
+      <div style="position: absolute; left: 0; right: 0; bottom: 0; height: 80px; background: #3F7C5A"></div>
+      <div style="position: absolute; right: 40px; top: 30px; width: 46px; height: 46px; border-radius: 99px; background: #FFE8A3"></div>
+    </div>
+    <div>
+      <div style="font-size: 16px; font-weight: 800">IMG_2041.jpg</div>
+      <div style="color: #5B5D78; margin-top: 2px">JPEG 사진 · 6.1 MB</div>
+    </div>
+    <dl style="margin: 0; display: grid; grid-template-columns: 76px 1fr; row-gap: 8px">
+      <dt style="color: #5B5D78">크기</dt><dd style="margin: 0">4032 × 3024</dd>
+      <dt style="color: #5B5D78">찍은 날</dt><dd style="margin: 0">2026년 11월 28일</dd>
+      <dt style="color: #5B5D78">올린 사람</dt><dd style="margin: 0">관리자</dd>
+      <dt style="color: #5B5D78">위치</dt><dd style="margin: 0">사진 / 2026 제주</dd>
+    </dl>
+    <div style="flex: 1"></div>
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+      <button type="button" style="height: 38px; border-radius: 9px; border: 1px solid #DCDDE8; background: #FFFFFF; font-family: inherit; font-weight: 700; font-size: 13px">내려받기</button>
+      <button type="button" style="height: 38px; border-radius: 9px; border: 0; background: {{accent}}; color: #fff; font-family: inherit; font-weight: 700; font-size: 13px">링크 공유</button>
+    </div>
+  </aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#4F46E5","options":["#4F46E5","#0F766E","#BE185D","#C2410C"]},"$preview":{"width":1280,"height":820}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#4F46E5';
+    const t = (name, n, dot, pad, on) => ({ name, n, dot, pad: pad + 'px', bg: on ? '#E3E2FB' : 'transparent', color: on ? '#2E2A8A' : '#17182B', weight: on ? 700 : 500 });
+    const plain = { bg: 'transparent', fg: '#17182B' };
+    const f = (name, size, date, kind, thumb, on) => Object.assign({ name, size, date, kind, thumb }, on ? { bg: accent, fg: '#FFFFFF' } : plain);
+    return {
+      accent,
+      tree: [
+        t('사진', '3,412', '#EC4899', 10),
+        t('2026 제주', '14', '#F9A8D4', 28, true),
+        t('2025 가을', '212', '#F9A8D4', 28),
+        t('영상', '218', '#F97316', 10),
+        t('문서', '1,052', '#3B82F6', 10),
+        t('CDN', '96', '#14B8A6', 10),
+        t('음악', '804', '#8B5CF6', 10),
+        t('백업', '12', '#F59E0B', 10),
+        t('받은 파일', '33', '#94A3B8', 10)
+      ],
+      files: [
+        f('IMG_2038.jpg', '5.8 MB', '11월 28일 09:12', 'JPEG', '#F4C095'),
+        f('IMG_2039.jpg', '6.4 MB', '11월 28일 09:14', 'JPEG', '#9CC9E8'),
+        f('IMG_2040.jpg', '5.2 MB', '11월 28일 10:02', 'JPEG', '#A9D6B5'),
+        f('IMG_2041.jpg', '6.1 MB', '11월 28일 10:05', 'JPEG', '#7FB7D9', true),
+        f('IMG_2042.HEIC', '3.9 MB', '11월 28일 13:40', 'HEIC', '#F2A7A0'),
+        f('IMG_2043.HEIC', '4.1 MB', '11월 28일 13:41', 'HEIC', '#D8C3F0'),
+        f('성산 일출.mov', '412 MB', '11월 29일 06:58', '영상', '#FDBA74'),
+        f('IMG_2050.jpg', '5.5 MB', '11월 29일 11:20', 'JPEG', '#B5E0D3'),
+        f('IMG_2051.jpg', '5.9 MB', '11월 29일 11:22', 'JPEG', '#F5D28A'),
+        f('IMG_2058.jpg', '6.3 MB', '11월 30일 15:01', 'JPEG', '#A7C4F2'),
+        f('IMG_2059.jpg', '6.0 MB', '11월 30일 15:03', 'JPEG', '#E9B8CF'),
+        f('숙소 영수증.pdf', '220 KB', '11월 30일 20:44', 'PDF', '#C7CAD9'),
+        f('일정표.xlsx', '48 KB', '11월 25일 22:10', '표', '#A3D9A5'),
+        f('IMG_2066.jpg', '5.7 MB', '12월 1일 08:30', 'JPEG', '#F6C6A8')
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
