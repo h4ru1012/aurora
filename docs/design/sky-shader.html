@@ -34,7 +34,8 @@
   .ctl { position: fixed; right: 16px; bottom: 16px; background: #fff; border: 1px solid #E8E9F2; border-radius: 14px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.12); display: flex; flex-direction: column; gap: 8px; font-size: 13px; z-index: 9; }
   .ctl .btns { display: flex; gap: 6px; }
   .ctl button { font: inherit; border: 1px solid #D9DBE8; background: #fff; border-radius: 8px; padding: 4px 10px; cursor: pointer; }
-  .ctl input[type=range] { width: 220px; }
+  .ctl input[type=range] { width: 300px; }
+  .ctl select, .ctl input[type=date] { font: inherit; }
 </style>
 </head>
 <body>
@@ -68,15 +69,31 @@
 </div>
 
 <div class="ctl">
-  <div>시간 <b id="hv"></b></div>
+  <div class="btns">
+    <label>도시
+      <select id="city" aria-label="도시">
+        <option value="gwangju">광주</option><option value="seoul">서울</option><option value="busan">부산</option><option value="daegu">대구</option>
+        <option value="incheon">인천</option><option value="daejeon">대전</option><option value="ulsan">울산</option><option value="jeju">제주</option>
+      </select>
+    </label>
+    <label><input id="live" type="checkbox" checked> 지금 시각</label>
+  </div>
+  <div>날짜 <input id="date" type="date" aria-label="날짜"> 시간 <b id="hv"></b></div>
   <input id="hour" type="range" min="0" max="24" step="0.25" value="14" aria-label="시간">
   <div class="btns">
     <button type="button" data-h="7">아침 7시</button><button type="button" data-h="13">낮 1시</button>
-    <button type="button" data-h="18">저녁 6시</button><button type="button" data-h="23">밤 11시</button>
+    <button type="button" data-h="17.5">저녁 5시 반</button><button type="button" data-h="23">밤 11시</button>
   </div>
   <div class="btns">
-    <button type="button" data-moon="-1">보름달</button><button type="button" data-moon="0">반달</button><button type="button" data-moon="0.7">초승달</button>
+    <label>날씨
+      <select id="wx" aria-label="날씨">
+        <option value="live">실제 날씨</option><option value="clear">맑음</option><option value="partly">구름 조금</option><option value="cloudy">흐림</option>
+        <option value="rain">비</option><option value="snow">눈</option><option value="fog">안개</option>
+      </select>
+    </label>
+    <span id="wxnote" style="color:#55566E"></span>
   </div>
+  <div id="astro" style="color:#55566E"></div>
   <label><input id="anim" type="checkbox"> 구름·오로라 움직이기</label>
 </div>
 
@@ -87,9 +104,15 @@ void main(){ gl_Position = vec4(a, 0.0, 1.0); }
 <script id="fs" type="x-shader/x-fragment">
 precision highp float;
 uniform vec2 uRes;
-uniform float uHour;
 uniform float uTime;
-uniform float uPhase;   // moon: -1 full, 0 half (right side lit), 0.75 thin crescent
+uniform float uPhase;    // moon terminator: -1 full, 0 half, near 1 thin crescent
+uniform float uMoonSide; // +1 right side lit (waxing), -1 left side lit (waning)
+uniform vec3 uSunDir;    // already placed for this screen by the page
+uniform vec3 uMoonDir;
+uniform float uCloud;    // 0 clear .. 1 overcast
+uniform float uRain;
+uniform float uSnow;
+uniform float uFog;
 #define PI 3.14159265
 
 // ---------- noise ----------
@@ -269,20 +292,11 @@ void main(){
   vec3 rd = vec3(cos(vEl) * sin(vAz), sin(vEl), -cos(vEl) * cos(vAz));
   float px = fov / (0.5 * uRes.y);        // size of one pixel, in radians
 
-  float h = uHour;
-  float ts = (h - 6.0) / 12.0;
-  // Keep the sun and moon inside the picture: the highest point sits a little under the top edge,
-  // and they travel only as far left and right as this screen is wide.
-  float topEl = pitch + fov - 0.13;
-  float azMax = uRes.x / uRes.y * fov - 0.1;
-  float sunEl = (topEl + 0.03) * pow(max(sin(PI * ts), 0.0), 1.2) - 0.03;
-  if (ts < 0.0 || ts > 1.0) sunEl = -0.6 * sin(PI * clamp(abs(ts < 0.0 ? ts : ts - 1.0), 0.0, 1.0)) - 0.03;
-  float sunAz = mix(-azMax, azMax, clamp(ts, 0.0, 1.0));
-  vec3 sunDir = normalize(vec3(cos(sunEl) * sin(sunAz), sin(sunEl), -cos(sunEl) * cos(sunAz)));
-  float tm = mod(h - 18.0 + 24.0, 24.0) / 12.0;
-  float moonEl = tm <= 1.0 ? topEl * pow(sin(PI * tm), 0.8) : -0.3;
-  float moonAz = mix(-azMax, azMax, clamp(tm, 0.0, 1.0));
-  vec3 moonDir = normalize(vec3(cos(moonEl) * sin(moonAz), sin(moonEl), -cos(moonEl) * cos(moonAz)));
+  vec3 sunDir = normalize(uSunDir);
+  float sunEl = asin(clamp(sunDir.y, -1.0, 1.0));
+  float sunAz = atan(sunDir.x, -sunDir.z);
+  vec3 moonDir = normalize(uMoonDir);
+  float moonEl = asin(clamp(moonDir.y, -1.0, 1.0));
 
   float night = smoothstep(0.02, -0.22, sunEl);
   float moonUp = step(0.0, moonEl) * night;
@@ -300,8 +314,9 @@ void main(){
   float sunR = 0.03;
   float disk = 1.0 - smoothstep(sunR - px, sunR + px, sd);
   float limb = sqrt(max(1.0 - pow(sd / sunR, 2.0), 0.0));
-  sky += sunCol * trans * 60.0 * disk * (0.55 + 0.45 * limb);
-  sky += sunCol * trans * (0.45 * pow(max(mu, 0.0), 60.0) + 0.04 * pow(max(mu, 0.0), 40.0));
+  float veil = 1.0 - smoothstep(0.55, 0.95, uCloud) * 0.97;   // the sun hides behind an overcast sky
+  sky += sunCol * trans * 60.0 * disk * (0.55 + 0.45 * limb) * veil;
+  sky += veil * sunCol * trans * (0.45 * pow(max(mu, 0.0), 60.0) + 0.04 * pow(max(mu, 0.0), 40.0));
 
   // ---- night sky ----
   if (night > 0.0 && rd.y > -0.05) {
@@ -321,7 +336,7 @@ void main(){
       float maria = fbm4(q * 1.6 + 3.0);
       // The lit part ends at the terminator, an ellipse whose width follows the phase.
       float xt = uPhase * sqrt(max(1.0 - q.y * q.y, 0.0));
-      float lit = smoothstep(xt - 0.05, xt + 0.05, q.x);
+      float lit = smoothstep(xt - 0.05, xt + 0.05, q.x * uMoonSide);
       vec3 bright = vec3(0.92, 0.9, 0.82) * (0.7 + 0.35 * maria) * 0.9;
       vec3 earthshine = sky * 0.85 + vec3(0.006, 0.007, 0.009) * (0.8 + 0.4 * maria);
       sky = mix(sky, mix(earthshine, bright, lit), mdisk);
@@ -340,12 +355,12 @@ void main(){
     float detail = 1.0 - smoothstep(4.0, 14.0, t);       // fewer fine wisps far away, so no shimmer
     // cirrus
     vec2 cc = rd.xz * t * 0.25 + vec2(uTime * 0.004, 0.0);
-    float ci = smoothstep(0.55, 0.85, fbm4(vec2(cc.x * 0.6, cc.y * 3.5) + 11.0)) * 0.35 * (1.0 - night * 0.7);
+    float ci = smoothstep(0.55, 0.85, fbm4(vec2(cc.x * 0.6, cc.y * 3.5) + 11.0)) * mix(0.2, 0.45, uCloud) * (1.0 - night * 0.7);
     vec3 ciCol = lightC * 0.9 * phase + skyTop * 1.2;
     sky = mix(sky, mix(ciCol, sky, far * 0.8), ci * (1.0 - far));
     // cumulus
     vec2 cp = rd.xz * t * 0.45 + vec2(uTime * 0.008, 0.0);
-    float cover = mix(0.54, 0.64, night);
+    float cover = mix(0.8, 0.28, uCloud) + night * 0.05;
     float d = cloudShape(cp, cover, detail);
     if (d > 0.001) {
       vec2 sd2 = normalize(sunDir.xz + 1e-4) * 0.07;
@@ -361,14 +376,20 @@ void main(){
     }
   }
 
+  // ---- weather: grey overcast, rain darkens, fog whitens the horizon ----
+  float grey = clamp((uCloud - 0.55) / 0.45, 0.0, 1.0) * 0.75 + uRain * 0.3 + uSnow * 0.2;
+  float lum = dot(sky, vec3(0.3, 0.59, 0.11));
+  sky = mix(sky, vec3(lum) * mix(1.0, 0.65, uRain), clamp(grey, 0.0, 0.9) * (1.0 - night * 0.6));
+
   // ---- mountains: four ridges with mist in the valleys, lit from the sun's side ----
   float az = atan(rd.x, -rd.z);
   float el = asin(clamp(rd.y, -1.0, 1.0));
   vec3 hzCol = atmosphere(normalize(vec3(rd.x, 0.02, rd.z)), sunDir, SUN, tt) + atmosphere(normalize(vec3(rd.x, 0.02, rd.z)), moonDir, SUN * 0.0035, tt) * moonUp + vec3(0.0008, 0.0014, 0.003) * night;
   vec3 amb = skyTop * 0.75 + hzCol * 0.25;
+  sky = mix(sky, hzCol * 1.1, uFog * smoothstep(0.3, 0.0, rd.y) * 0.7);
+  vec3 col = sky;
   vec3 hazeCol = mix(hzCol, skyTop * 1.2, mix(0.88, 0.65, smoothstep(0.0, 0.3, sunEl)));   // distant hills fade into blue, not yellow
   float sunUpF = smoothstep(-0.05, 0.15, sunEl);
-  vec3 col = sky;
   float eps = 0.035;
   // far to near: seed, frequency, base, amplitude, haze at the top, extra mist at the bottom
   for (int k = 0; k < 4; k++) {
@@ -387,10 +408,10 @@ void main(){
         float tf = fbm4(vec2(az * (22.0 + fk * 10.0), el * (30.0 + fk * 12.0)) + fk);
         alb = mix(alb * 0.65, alb * vec3(1.15, 1.35, 0.95), smoothstep(0.35, 0.7, tf));
       }
-      vec3 lit = alb * (amb + lightC * 0.4 * facing * sunUpF + vec3(0.002, 0.003, 0.004) * night);
+      vec3 lit = alb * (amb + lightC * 0.4 * facing * sunUpF * (1.0 - uCloud * 0.7) + vec3(0.002, 0.003, 0.004) * night);
       float depth = top - el;                                 // how far below the ridge line
-      float haze = mix(0.6, 0.04, fk / 3.0);
-      float mist = smoothstep(0.0, 0.07, depth) * mix(0.28, 0.06, fk / 3.0);
+      float haze = mix(0.6, 0.04, fk / 3.0) + uFog * 0.35;
+      float mist = smoothstep(0.0, 0.07, depth) * (mix(0.28, 0.06, fk / 3.0) + uFog * 0.2);
       vec3 mcol = mix(lit, hazeCol, clamp(haze + mist, 0.0, 0.95));
       col = mix(col, mcol, cover);
     }
@@ -399,6 +420,30 @@ void main(){
   float exposure = mix(0.95, 7.5, night);
   col = aces(col * exposure);
   col = pow(col, vec3(1.0 / 2.2));
+  // rain streaks and snowflakes, drawn on top in screen space
+  if (uRain > 0.0) {
+    vec2 rp = gl_FragCoord.xy / uRes.y * vec2(110.0, 7.0);
+    rp.x += gl_FragCoord.y / uRes.y * 22.0;
+    vec2 rc = floor(rp);
+    float rh = hash(rc);
+    float fy = fract(rp.y + rh * 7.0);
+    float streak = step(0.9, rh) * smoothstep(0.0, 0.35, fy) * smoothstep(1.0, 0.6, fy) * pow(max(1.0 - abs(fract(rp.x) - 0.5) * 2.0, 0.0), 6.0);
+    col = mix(col, vec3(0.82, 0.86, 0.92), streak * 0.35 * uRain);
+  }
+  if (uSnow > 0.0) {
+    for (int l = 0; l < 3; l++) {
+      float sc = 26.0 + float(l) * 18.0;
+      vec2 sp = gl_FragCoord.xy / uRes.y * sc + vec2(float(l) * 3.7, 0.0);
+      vec2 scell = floor(sp);
+      float shh = hash(scell + float(l) * 17.0);
+      if (shh > 0.72) {
+        vec2 so = vec2(hash(scell + 3.1), hash(scell + 7.3)) - 0.5;
+        float sd3 = length((fract(sp) - 0.5 - so * 0.6) / sc) * uRes.y;     // distance in pixels
+        float flake = smoothstep(2.4 - float(l) * 0.6, 0.6, sd3);
+        col = mix(col, vec3(0.97), flake * 0.85 * uSnow);
+      }
+    }
+  }
   // gentle vignette and film-like dithering
   col *= 1.0 - 0.12 * pow(length(uv * vec2(0.32, 0.85)), 2.0);
   col += (hash(gl_FragCoord.xy + fract(uTime)) - 0.5) / 255.0;
@@ -407,6 +452,95 @@ void main(){
 </script>
 <script>
 (() => {
+  // ---------- places (release: the admin picks one, or types latitude/longitude) ----------
+  const CITIES = {
+    gwangju: { name: '광주', lat: 35.1595, lon: 126.8526 },
+    seoul: { name: '서울', lat: 37.5665, lon: 126.978 },
+    busan: { name: '부산', lat: 35.1796, lon: 129.0756 },
+    daegu: { name: '대구', lat: 35.8714, lon: 128.6014 },
+    incheon: { name: '인천', lat: 37.4563, lon: 126.7052 },
+    daejeon: { name: '대전', lat: 36.3504, lon: 127.3845 },
+    ulsan: { name: '울산', lat: 35.5384, lon: 129.3114 },
+    jeju: { name: '제주', lat: 33.4996, lon: 126.5312 },
+  };
+  const KST = 9 * 3600e3;
+
+  // ---------- sun and moon (standard low-precision formulas, good to a fraction of a degree) ----------
+  const rad = Math.PI / 180, J1970 = 2440588, J2000 = 2451545, OBL = rad * 23.4397;
+  const toDays = (ms) => ms / 864e5 - 0.5 + J1970 - J2000;
+  const ra = (l, b) => Math.atan2(Math.sin(l) * Math.cos(OBL) - Math.tan(b) * Math.sin(OBL), Math.cos(l));
+  const dec = (l, b) => Math.asin(Math.sin(b) * Math.cos(OBL) + Math.cos(b) * Math.sin(OBL) * Math.sin(l));
+  const sidereal = (d, lw) => rad * (280.16 + 360.9856235 * d) - lw;
+  // azimuth is measured from south, positive toward the west
+  const azim = (H, phi, de) => Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(phi) - Math.tan(de) * Math.cos(phi));
+  const alti = (H, phi, de) => Math.asin(Math.sin(phi) * Math.sin(de) + Math.cos(phi) * Math.cos(de) * Math.cos(H));
+  const sunCoords = (d) => {
+    const M = rad * (357.5291 + 0.98560028 * d);
+    const L = M + rad * (1.9148 * Math.sin(M) + 0.02 * Math.sin(2 * M) + 0.0003 * Math.sin(3 * M)) + rad * 102.9372 + Math.PI;
+    return { dec: dec(L, 0), ra: ra(L, 0) };
+  };
+  const moonCoords = (d) => {
+    const L = rad * (218.316 + 13.176396 * d), M = rad * (134.963 + 13.064993 * d), F = rad * (93.272 + 13.22935 * d);
+    const l = L + rad * 6.289 * Math.sin(M), b = rad * 5.128 * Math.sin(F), dist = 385001 - 20905 * Math.cos(M);
+    return { ra: ra(l, b), dec: dec(l, b), dist };
+  };
+  const sunPos = (ms, lat, lon) => {
+    const d = toDays(ms), lw = -rad * lon, phi = rad * lat, c = sunCoords(d), H = sidereal(d, lw) - c.ra;
+    return { az: azim(H, phi, c.dec), alt: alti(H, phi, c.dec) };
+  };
+  const moonPos = (ms, lat, lon) => {
+    const d = toDays(ms), lw = -rad * lon, phi = rad * lat, c = moonCoords(d), H = sidereal(d, lw) - c.ra;
+    return { az: azim(H, phi, c.dec), alt: alti(H, phi, c.dec) };
+  };
+  const moonIllum = (ms) => {
+    const d = toDays(ms), s = sunCoords(d), m = moonCoords(d), sd = 149598000;
+    const phi = Math.acos(Math.sin(s.dec) * Math.sin(m.dec) + Math.cos(s.dec) * Math.cos(m.dec) * Math.cos(s.ra - m.ra));
+    const inc = Math.atan2(sd * Math.sin(phi), m.dist - sd * Math.cos(phi));
+    const angle = Math.atan2(Math.cos(s.dec) * Math.sin(s.ra - m.ra), Math.sin(s.dec) * Math.cos(m.dec) - Math.cos(s.dec) * Math.sin(m.dec) * Math.cos(s.ra - m.ra));
+    return { fraction: (1 + Math.cos(inc)) / 2, phase: 0.5 + (0.5 * inc * (angle < 0 ? -1 : 1)) / Math.PI };
+  };
+  const moonName = (p, f) => {
+    if (f < 0.04) return '그믐/삭';
+    if (f > 0.96) return '보름달';
+    if (Math.abs(f - 0.5) < 0.12) return p < 0.5 ? '상현달(반달)' : '하현달(반달)';
+    if (f < 0.5) return p < 0.5 ? '초승달' : '그믐달';
+    return p < 0.5 ? '차오르는 달' : '기우는 달';
+  };
+
+  // ---------- weather (sample: straight from Open-Meteo; release: the server fetches and caches it) ----------
+  const WX = {
+    clear: { cloud: 0.1, rain: 0, snow: 0, fog: 0, name: '맑음' },
+    partly: { cloud: 0.45, rain: 0, snow: 0, fog: 0, name: '구름 조금' },
+    cloudy: { cloud: 0.95, rain: 0, snow: 0, fog: 0, name: '흐림' },
+    rain: { cloud: 1, rain: 1, snow: 0, fog: 0.2, name: '비' },
+    snow: { cloud: 1, rain: 0, snow: 1, fog: 0.15, name: '눈' },
+    fog: { cloud: 0.7, rain: 0, snow: 0, fog: 1, name: '안개' },
+  };
+  const fromCode = (code, cover) => {
+    const c = Math.max(0, Math.min(1, (cover ?? 50) / 100));
+    if ([45, 48].includes(code)) return { ...WX.fog, cloud: Math.max(c, 0.5) };
+    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95) return { ...WX.rain, cloud: Math.max(c, 0.9), name: code >= 95 ? '뇌우' : '비' };
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return { ...WX.snow, cloud: Math.max(c, 0.9) };
+    return { cloud: c, rain: 0, snow: 0, fog: 0, name: c < 0.25 ? '맑음' : c < 0.7 ? '구름 조금' : '흐림' };
+  };
+  let live = null;        // { cloud, rain, snow, fog, name, temp }
+  let liveFor = '';
+  const fetchWeather = async (key) => {
+    const c = CITIES[key];
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}&current=temperature_2m,weather_code,cloud_cover&timezone=Asia%2FSeoul`;
+    try {
+      const r = await fetch(url);
+      const j = await r.json();
+      const w = fromCode(j.current.weather_code, j.current.cloud_cover);
+      live = { ...w, temp: Math.round(j.current.temperature_2m) };
+      liveFor = key;
+    } catch {
+      live = null;
+    }
+    render();
+  };
+
+  // ---------- WebGL ----------
   const canvas = document.getElementById('sky');
   const gl = canvas.getContext('webgl', { preserveDrawingBuffer: true, antialias: false });
   if (!gl) { document.querySelector('.banner').style.background = 'linear-gradient(#4C8FE0,#D8ECFB)'; return; }
@@ -423,47 +557,115 @@ void main(){
   const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   const loc = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  const uRes = gl.getUniformLocation(prog, 'uRes'), uHour = gl.getUniformLocation(prog, 'uHour'), uTime = gl.getUniformLocation(prog, 'uTime'), uPhase = gl.getUniformLocation(prog, 'uPhase');
+  const U = {};
+  for (const n of ['uRes', 'uTime', 'uPhase', 'uMoonSide', 'uSunDir', 'uMoonDir', 'uCloud', 'uRain', 'uSnow', 'uFog']) U[n] = gl.getUniformLocation(prog, n);
 
-  let phase = -1, hour = 14, t0 = performance.now(), animate = false, raf = 0;
+  // Same view as the shader: facing south, tilted up a little.
+  const PITCH = 0.22, FOV = 0.42;
   const size = () => {
-    const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1) * 1.5, 3); // drawn larger than shown, then smoothed down
+    const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1) * 1.5, 3);
     const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   };
-  const draw = () => {
-    size();
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.uniform2f(uRes, canvas.width, canvas.height);
-    gl.uniform1f(uHour, hour);
-    gl.uniform1f(uTime, (performance.now() - t0) / 1000);
-    gl.uniform1f(uPhase, phase);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  // Real sky positions are squeezed so the whole path fits the banner: the rise and set points sit just past
+  // the left and right edges, and the highest point of the day sits a little under the top edge.
+  const placeOnScreen = (posAt, ms) => {
+    let maxOff = 0.3, maxAlt = 0.05;
+    for (let k = -144; k <= 144; k++) {
+      const p = posAt(ms + k * 600e3);
+      if (p.alt > -0.02) { maxOff = Math.max(maxOff, Math.abs(p.az)); maxAlt = Math.max(maxAlt, p.alt); }
+    }
+    const azMax = (canvas.width / canvas.height) * FOV - 0.1;
+    const topEl = PITCH + FOV - 0.13;
+    const p = posAt(ms);
+    const az = (p.az / maxOff) * azMax * 1.08;
+    const el = maxAlt > topEl ? (p.alt * topEl) / maxAlt : p.alt;
+    return [Math.cos(el) * Math.sin(az), Math.sin(el), -Math.cos(el) * Math.cos(az)];
   };
-  const loop = () => { draw(); if (animate) raf = requestAnimationFrame(loop); };
 
-  const words = (h) => {
-    const H = Math.floor(h) % 24;
-    const hh = H === 0 ? '밤 12시' : H < 12 ? `오전 ${H}시` : H === 12 ? '낮 12시' : `오후 ${H - 12}시`;
+  // ---------- state ----------
+  const $ = (id) => document.getElementById(id);
+  let t0 = performance.now(), animate = false, raf = 0, manualMs = null;
+  const kstParts = (ms) => {
+    const d = new Date(ms + KST);
+    return { y: d.getUTCFullYear(), mo: d.getUTCMonth(), da: d.getUTCDate(), wd: d.getUTCDay(), h: d.getUTCHours() + d.getUTCMinutes() / 60 };
+  };
+  const nowMs = () => manualMs ?? Date.now();
+  const weather = () => {
+    const sel = $('wx').value;
+    if (sel !== 'live') return { ...WX[sel], temp: null };
+    if (live && liveFor === $('city').value) return live;
+    return { ...WX.partly, temp: null, name: '날씨 받는 중' };
+  };
+
+  const render = () => {
+    const ms = nowMs();
+    const city = CITIES[$('city').value];
+    size();
+    const sun = placeOnScreen((t) => sunPos(t, city.lat, city.lon), ms);
+    const moon = placeOnScreen((t) => moonPos(t, city.lat, city.lon), ms);
+    const ill = moonIllum(ms);
+    const w = weather();
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.uniform2f(U.uRes, canvas.width, canvas.height);
+    gl.uniform1f(U.uTime, (performance.now() - t0) / 1000);
+    gl.uniform3f(U.uSunDir, ...sun);
+    gl.uniform3f(U.uMoonDir, ...moon);
+    gl.uniform1f(U.uPhase, 1 - 2 * ill.fraction);
+    gl.uniform1f(U.uMoonSide, ill.phase < 0.5 ? 1 : -1);   // in Korea a waxing moon is lit on the right
+    gl.uniform1f(U.uCloud, w.cloud); gl.uniform1f(U.uRain, w.rain); gl.uniform1f(U.uSnow, w.snow); gl.uniform1f(U.uFog, w.fog);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    words(ms, city, w, ill);
+  };
+  const loop = () => { render(); if (animate) raf = requestAnimationFrame(loop); };
+
+  const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+  const words = (ms, city, w, ill) => {
+    const k = kstParts(ms);
+    const H = Math.floor(k.h), M = Math.round((k.h - H) * 60);
+    const hh = (H === 0 ? '밤 12시' : H < 12 ? `오전 ${H}시` : H === 12 ? '낮 12시' : `오후 ${H - 12}시`) + (M ? ` ${M}분` : '');
     let hello, sub;
     if (H >= 5 && H < 9) { hello = '좋은 아침이에요, 관리자님'; sub = '밤사이 새 파일 3개가 들어왔어요'; }
     else if (H >= 9 && H < 16) { hello = '좋은 오후예요, 관리자님'; sub = '오늘 새 파일 18개 · 2.7 TB 비어 있어요'; }
     else if (H >= 16 && H < 19) { hello = '오늘 하루도 수고했어요'; sub = '오늘 올라온 사진 14장을 볼까요?'; }
     else { hello = '좋은 밤이에요, 관리자님'; sub = '오늘도 잘 보관했어요 · 백업은 새벽 3시에 돌아가요'; }
-    document.getElementById('when').textContent = `12월 3일 수요일 · ${hh}`;
-    document.getElementById('hello').textContent = hello;
-    document.getElementById('sub').textContent = sub;
-    document.getElementById('hv').textContent = hh;
+    if (w.rain) sub = '비가 와요. 우산 챙기세요 · ' + sub;
+    if (w.snow) sub = '눈이 와요 · ' + sub;
+    const temp = w.temp != null ? ` ${w.temp}°C` : '';
+    $('when').textContent = `${k.mo + 1}월 ${k.da}일 ${DAYS[k.wd]}요일 · ${hh} · ${city.name} ${w.name}${temp}`;
+    $('hello').textContent = hello;
+    $('sub').textContent = sub;
+    $('hv').textContent = hh;
+    $('hour').value = k.h;
+    $('date').value = `${k.y}-${String(k.mo + 1).padStart(2, '0')}-${String(k.da).padStart(2, '0')}`;
+    const s = sunPos(ms, city.lat, city.lon);
+    $('astro').textContent = `해 고도 ${Math.round(s.alt / rad)}° · 달: ${moonName(ill.phase, ill.fraction)} ${Math.round(ill.fraction * 100)}%`;
+    $('wxnote').textContent = $('wx').value === 'live' && !live ? '(받지 못하면 구름 조금으로 보여요)' : '';
   };
-  window.setMoon = (k) => { phase = k; draw(); };
-  document.querySelectorAll('.ctl [data-moon]').forEach((b) => b.addEventListener('click', () => window.setMoon(Number(b.dataset.moon))));
-  window.setHour = (h) => { hour = h; document.getElementById('hour').value = h; words(h); draw(); };
-  document.getElementById('hour').addEventListener('input', (e) => window.setHour(Number(e.target.value)));
+
+  // Pick a KST date and hour by hand (turns "지금 시각" off).
+  const setManual = (dateStr, h) => {
+    const [y, mo, da] = dateStr.split('-').map(Number);
+    manualMs = Date.UTC(y, mo - 1, da) - KST + h * 3600e3;
+    $('live').checked = false;
+    render();
+  };
+  window.setHour = (h) => setManual($('date').value || new Date(Date.now() + KST).toISOString().slice(0, 10), h);
+  window.setDate = (d) => setManual(d, Number($('hour').value));
+  window.setWeather = (k) => { $('wx').value = k; render(); };
+  window.setCity = (k) => { $('city').value = k; if ($('wx').value === 'live') fetchWeather(k); render(); };
+  $('hour').addEventListener('input', (e) => window.setHour(Number(e.target.value)));
+  $('date').addEventListener('change', (e) => window.setDate(e.target.value));
   document.querySelectorAll('.ctl [data-h]').forEach((b) => b.addEventListener('click', () => window.setHour(Number(b.dataset.h))));
-  document.getElementById('anim').addEventListener('change', (e) => { animate = e.target.checked; cancelAnimationFrame(raf); loop(); });
-  window.addEventListener('resize', draw);
-  const q = Number(new URLSearchParams(location.search).get('h'));
-  window.setHour(Number.isFinite(q) && location.search.includes('h=') ? q : new Date().getHours() + new Date().getMinutes() / 60);
+  $('live').addEventListener('change', (e) => { if (e.target.checked) manualMs = null; render(); });
+  $('wx').addEventListener('change', () => { if ($('wx').value === 'live') fetchWeather($('city').value); render(); });
+  $('city').addEventListener('change', (e) => window.setCity(e.target.value));
+  $('anim').addEventListener('change', (e) => { animate = e.target.checked; cancelAnimationFrame(raf); loop(); });
+  window.addEventListener('resize', render);
+  setInterval(() => { if ($('live').checked) render(); }, 60e3);        // the sky follows the clock
+  setInterval(() => { if ($('wx').value === 'live') fetchWeather($('city').value); }, 30 * 60e3);
+  render();
+  fetchWeather($('city').value);
 })();
 </script>
 </body>
