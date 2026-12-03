@@ -99,7 +99,8 @@ export function FileIcon({
 
 /** Aurora's mark: "my own cloud" — a cloud with a disk bay in it, on an indigo tile (same drawing as web/public/favicon.svg). */
 export function LogoMark({ className }: { className?: string }) {
-  const id = useId();
+  // useId() can hold characters (« » :) that some browsers dislike in url(#…); keep letters and digits only.
+  const id = 'aurora-mark-' + useId().replace(/[^a-zA-Z0-9]/g, '');
   return (
     <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
       <defs>
