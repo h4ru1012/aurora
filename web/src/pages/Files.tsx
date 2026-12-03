@@ -130,9 +130,9 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
   useEffect(() => setFolderView(readFolderView(folderKey)), [folderKey]);
   const mediaShare = entries?.length ? entries.filter((e) => e.kind === 'image' || e.kind === 'video').length / entries.length : 0;
   const view: View = folderView ?? (entries && entries.length >= 3 && mediaShare >= 0.6 ? 'grid' : viewPref);
+  // A choice made in a folder stays with that folder; only search / recent change the general default.
   const setView = (v: View) => {
-    setViewPref(v);
-    if (!folderKey) return;
+    if (!folderKey) return setViewPref(v);
     setFolderView(v);
     try {
       localStorage.setItem(folderKey, v);

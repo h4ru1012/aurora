@@ -104,8 +104,8 @@ const ACTIONS: Record<string, { label: string; icon: ReactNode; tone: Tone }> = 
 
 const TONE: Record<Tone, string> = {
   auth: 'bg-primary/15 text-link',
-  read: 'bg-[#8AA6F5]/15 text-[#AFC3F8]',
-  write: 'bg-[#8A5AD8]/18 text-[#C3A7EE]',
+  read: 'bg-[#3b82f6]/12 text-[#2563eb] dark:text-[#AFC3F8]',
+  write: 'bg-[#8b5cf6]/14 text-[#7c3aed] dark:text-[#C3A7EE]',
   share: 'bg-ok/12 text-ok-soft',
   admin: 'bg-warn/12 text-warn-soft',
   fail: 'bg-danger/15 text-danger-soft',
