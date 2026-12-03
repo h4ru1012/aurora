@@ -179,14 +179,19 @@ function NavItem({ to, icon, label, badge, end }: { to: string; icon: ReactNode;
       end={end}
       className={({ isActive }) =>
         cn(
-          'flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-text-2 outline-none transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-[18px]',
-          isActive && 'bg-selected text-foreground shadow-[inset_0_0_0_1px_var(--selected-ring)] [&_svg]:text-link',
+          'group relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-text-2 outline-none transition-[background,color,box-shadow,scale] duration-300 ease-[var(--ease-spring)] hover:bg-white/[0.06] hover:text-foreground active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-[18px]',
+          isActive && 'bg-gradient-to-r from-primary/30 via-primary/12 to-white/[0.03] text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.14),inset_0_0_0_1px_var(--selected-ring),0_6px_20px_rgba(90,79,207,0.22)] [&_svg]:text-link',
         )
       }
     >
-      {icon}
-      <span className="flex-1 truncate">{label}</span>
-      {!!badge && <span className="tabular grid h-5 min-w-5 place-items-center rounded-full bg-warn px-1.5 text-[11px] font-bold text-[#2a1a00]">{badge}</span>}
+      {({ isActive }) => (
+        <>
+          {isActive && <span className="anim-pop absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full bg-logo-gradient shadow-[0_0_12px_var(--primary-light)]" />}
+          <span className={cn('grid transition-[rotate,scale] duration-300 ease-[var(--ease-spring)] group-hover:-rotate-8 group-hover:scale-115', isActive && 'anim-jelly')}>{icon}</span>
+          <span className="flex-1 truncate">{label}</span>
+          {!!badge && <span className="tabular grid h-5 min-w-5 animate-pulse place-items-center rounded-full bg-warn px-1.5 text-[11px] font-bold text-[#2a1a00]">{badge}</span>}
+        </>
+      )}
     </NavLink>
   );
 }
@@ -339,7 +344,7 @@ function MobileNav() {
     <NavLink
       to={to}
       className={({ isActive }) =>
-        cn('grid h-14 flex-1 place-items-center content-center gap-0.5 rounded-2xl text-[11px] font-semibold text-muted-foreground [&_svg]:size-[21px]', isActive && 'text-foreground [&_svg]:text-link')
+        cn('grid h-14 flex-1 place-items-center content-center gap-0.5 rounded-2xl text-[11px] font-semibold text-muted-foreground transition-[background,color,scale] duration-300 ease-[var(--ease-spring)] active:scale-90 [&_svg]:size-[21px] [&_svg]:transition-transform', isActive && 'bg-white/[0.09] text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_4px_16px_rgba(0,0,0,0.25)] [&_svg]:text-link [&_svg]:anim-jelly')
       }
     >
       {icon}
@@ -347,7 +352,7 @@ function MobileNav() {
     </NavLink>
   );
   return (
-    <nav className="floating fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-40 flex gap-1 rounded-[22px] p-1.5 lg:hidden">
+    <nav className="floating anim-rise fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-40 flex gap-1 rounded-[26px] p-1.5 lg:hidden">
       {item('/files', <HardDrive />, '파일')}
       {item('/recent', <Clock />, '최근')}
       {user.container && item('/container', <Box />, '컨테이너')}
@@ -379,7 +384,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </aside>
         {drawer && (
           <div className="fixed inset-0 z-50 lg:hidden">
-            <div className="anim-fade absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setDrawer(false)} />
+            <div className="anim-fade absolute inset-0 bg-black/50 backdrop-blur-md" onClick={() => setDrawer(false)} />
             <aside className="anim-rise glass-strong absolute inset-y-0 left-0 w-[280px] max-w-[85vw] border-y-0 border-l-0">
               <button className="absolute right-3 top-4 grid size-10 place-items-center rounded-lg text-muted-foreground hover:bg-hover" onClick={() => setDrawer(false)}>
                 <X className="size-5" />
@@ -391,7 +396,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Wide screens: search in the middle (three columns: empty · search · account). Narrow: menu · search · account in a row. */}
-          <header className="sticky top-0 z-30 flex h-[72px] items-center gap-3 border-b border-border bg-[rgba(7,8,13,0.7)] px-4 backdrop-blur-xl sm:px-6 lg:grid lg:grid-cols-[1fr_minmax(0,560px)_1fr]">
+          <header className="'sticky top-0 z-30 flex h-[72px] items-center gap-3 border-b border-white/[0.07] bg-[rgba(8,9,16,0.38)] px-4 shadow-[inset_0_-1px_0_rgba(255,255,255,0.03),0_8px_30px_rgba(0,0,0,0.18)] backdrop-blur-2xl backdrop-saturate-200 sm:px-6 lg:grid lg:grid-cols-[1fr_minmax(0,560px)_1fr]">
             <Button variant="ghost" size="icon" className="-ml-2 lg:hidden" onClick={() => setDrawer(true)}>
               <Menu />
               <span className="sr-only">메뉴</span>
@@ -405,7 +410,12 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </header>
           <UpdateBanner />
-          <main className="min-w-0 flex-1 pb-28 lg:pb-10">{children}</main>
+          <main className="min-w-0 flex-1 pb-28 lg:pb-10">
+            {/* Every page comes in softly (keyed by path, so moving between folders plays it too). */}
+            <div key={location.pathname} className="anim-page">
+              {children}
+            </div>
+          </main>
         </div>
       </div>
       <MobileNav />
