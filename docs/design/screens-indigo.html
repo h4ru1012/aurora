@@ -82,8 +82,8 @@ button:focus-visible, .thumb:focus-visible, select:focus-visible { outline: 2px 
 .sb { background: var(--side); color: var(--side-fg); display: flex; flex-direction: column; gap: 1px; padding: 14px 10px 10px; min-width: 0; }
 .phone .sb { display: none; }
 .brand { display: flex; align-items: center; gap: 8px; padding: 2px 8px 14px; font-weight: 700; font-size: 14.5px; }
-.mark { width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; background: #fff; color: #1e1b4b; flex: none; }
-.mark .ic { width: 14px; height: 14px; stroke-width: 2.2; }
+.mark { width: 26px; height: 26px; border-radius: 8px; overflow: hidden; display: block; flex: none; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14); }
+.mark svg { display: block; width: 100%; height: 100%; }
 .nv a { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 9px; border-radius: 7px; color: var(--side-mut); font-weight: 500; }
 .nv a.on { background: var(--side-on); color: #fff; }
 .nv .cnt { margin-left: auto; font-size: 11px; background: var(--warn); color: #1f1300; border-radius: 99px; padding: 0 6px; font-weight: 700; }
@@ -390,6 +390,7 @@ button:focus-visible, .thumb:focus-visible, select:focus-visible { outline: 2px 
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
+    <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b55f0"/><stop offset="1" stop-color="#2e2a86"/></linearGradient>
     <symbol id="i-drive" viewBox="0 0 24 24"><path d="M22 12H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><path d="M6 16h.01M10 16h.01"/></symbol>
     <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
@@ -443,7 +444,7 @@ button:focus-visible, .thumb:focus-visible, select:focus-visible { outline: 2px 
 <div class="wrap">
   <header class="top">
     <h1>Aurora 전체 화면 견본</h1>
-    <p>고르신 안(인디고 사이드바 + 사진 폴더는 갤러리 보기)으로 앱의 화면을 빠짐없이 그렸어요. 라이트·다크와 PC·폰을 바꿔 볼 수 있어요. 글꼴은 전부 Noto Sans KR이에요. 이름·파일은 보기용 예시예요.</p>
+    <p>고르신 안(인디고 사이드바 + 사진 폴더는 갤러리 보기)과 새 로고(내 클라우드)로 앱의 화면을 빠짐없이 그렸어요. 라이트·다크와 PC·폰을 바꿔 볼 수 있어요. 글꼴은 전부 Noto Sans KR이에요. 이름·파일은 보기용 예시예요.</p>
   </header>
 
   <div class="controls">
@@ -475,6 +476,8 @@ button:focus-visible, .thumb:focus-visible, select:focus-visible { outline: 2px 
 </div>
 
 <script>
+// Aurora's mark ("my own cloud": a cloud with a disk bay), same drawing as the app's favicon.
+const MARK = '<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="url(#lg)"/><path d="M20.5 47a10.5 10.5 0 0 1-1.6-20.9A13.5 13.5 0 0 1 44.6 23a10.5 10.5 0 0 1 .4 24Z" fill="#fff"/><rect x="22" y="34" width="20" height="6" rx="2" fill="#c7d2fe"/><circle cx="38" cy="37" r="1.5" fill="#14b8a6"/></svg>';
 const I = (id, cls = '') => `<svg class="ic ${cls}"><use href="#i-${id}"/></svg>`;
 const NAV = [['files', 'drive', '스토리지'], ['box', 'box', '내 컨테이너'], ['recent', 'clock', '최근 파일'], ['shares', 'link', '공유 링크'], ['trash', 'trash', '휴지통']];
 
@@ -484,7 +487,7 @@ function shell(o) {
   const crumb = (o.crumb || []).map((c, i, a) => (i === a.length - 1 ? `<b>${c}</b>` : `<span>${c}</span>${I('chev')}`)).join('');
   return `
   <aside class="sb">
-    <div class="brand"><span class="mark">${I('layers')}</span>Aurora</div>
+    <div class="brand"><span class="mark">${MARK}</span>Aurora</div>
     <nav class="nv">${nav}</nav>
     <div class="sec">즐겨찾기</div>
     <nav class="nv"><a><i class="dot" style="--d:#f59e0b"></i>사진</a><a><i class="dot" style="--d:#60a5fa"></i>문서</a><a><i class="dot" style="--d:#34d399"></i>2026 제주</a></nav>
@@ -575,7 +578,7 @@ const add = (g, id, name, desc, render) => S.push({ g, id, name, desc, render })
 function authShell(left, right) {
   return `<div class="solo-bg"><div class="auth"><section class="auth-l">${left}</section><section class="auth-r">${right}</section></div></div>`;
 }
-const authLeft = `<div class="brand" style="padding:0">${'<span class="mark">' + I('layers') + '</span>'}Aurora</div><h1>내 스토리지,<br>어디서든.</h1><p>사진, 영상, 문서를 어디서든 보고 내려받으세요. 관리자가 승인한 사람만 들어올 수 있어요.</p><div class="foot2">${I('shield')}ftp.h4ru.xyz · 안전하게 연결됨 · 이용약관 · 개인정보 처리방침</div>`;
+const authLeft = `<div class="brand" style="padding:0">${'<span class="mark">' + MARK + '</span>'}Aurora</div><h1>내 스토리지,<br>어디서든.</h1><p>사진, 영상, 문서를 어디서든 보고 내려받으세요. 관리자가 승인한 사람만 들어올 수 있어요.</p><div class="foot2">${I('shield')}ftp.h4ru.xyz · 안전하게 연결됨 · 이용약관 · 개인정보 처리방침</div>`;
 add('시작', 'login', '로그인', '왼쪽은 인디고 판에 사이트 이름과 안내, 오른쪽은 로그인 칸이에요. 폰에서는 위아래로 쌓여요.', () => authShell(authLeft, `
   <div class="tabs-u"><span class="on">로그인</span><span>회원가입</span></div>
   <div class="field"><label>아이디</label><div class="input focus">haru</div></div>
@@ -608,7 +611,7 @@ add('시작', 'consent', '약관 동의', '약관이 바뀌었을 때 다시 동
   <div class="row-flex"><span class="ck on"></span>위 내용을 읽었고 동의해요</div>
   <span class="btn pri lg full">동의하고 계속</span>`));
 add('시작', 'setup', '설치 마법사', '처음 설치할 때 한 번 보는 화면이에요. 왼쪽에 단계, 오른쪽에 지금 단계 양식이 있어요.', () => `<div class="solo-bg"><div class="auth" style="grid-template-columns:300px 1fr">
-  <section class="auth-l"><div class="brand" style="padding:0"><span class="mark">${I('layers')}</span>Aurora</div>
+  <section class="auth-l"><div class="brand" style="padding:0"><span class="mark">${MARK}</span>Aurora</div>
     <div><b style="font-size:20px">설치 마법사</b><p style="margin-top:4px">몇 가지만 정하면 바로 쓸 수 있어요.</p></div>
     <div class="steps steps-hide"><div class="step done"><span class="n">✓</span><span>이름 정하기<small>Aurora</small></span></div><div class="step on"><span class="n">2</span><span>관리자 계정<small>모든 걸 관리할 계정</small></span></div><div class="step"><span class="n">3</span><span>폴더와 공개 설정<small>시작할 폴더, 가입, CDN</small></span></div></div></section>
   <section class="auth-r"><span class="mut num" style="font-size:12px">2 / 3</span><b style="font-size:18px">관리자 계정</b>
@@ -673,7 +676,7 @@ add('나눔 · 나', 'shares', '공유 링크', '내가 만든 공유 링크 목
   ${[['folder', '2026 제주', '<span class="bd acc">6일 남음</span>', true, 12, '오늘'], ['t1', '노을.png', '<span class="bd">무기한</span>', false, 48, '11월 30일'], ['pdf', '여행 일정.pdf', '<span class="bd warn">내일 끝남</span>', false, 3, '11월 27일'], ['zip', '원본 백업.zip', '<span class="bd danger">끝남</span>', true, 0, '11월 2일']].map(([k, n, b, lock, c, d]) =>
     `<div class="row" style="--cols:minmax(0,1fr) 110px 60px 80px 110px 96px;--pcols:minmax(0,1fr) auto"><span class="nm">${fileIcon(k, k)}<span class="nm-t"><span>${n}</span><small>열어 봄 ${c}번 · ${d}</small></span></span><span>${b}</span><span class="mut ph-hide">${lock ? I('lock') : '—'}</span><span class="r sm num ph-hide">${c}번</span><span class="sm ph-hide">${d}</span><span class="ph-hide" style="display:flex;gap:4px;justify-content:flex-end"><span class="btn sm">${I('copy')}복사</span><span class="btn sm ghost">끄기</span></span></div>`).join('')}</div>` }));
 add('나눔 · 나', 'visitor', '받은 사람이 보는 화면', '공유 링크를 받은 사람이 보는 화면이에요. 로그인 없이 보고, 전체를 zip 으로 받을 수 있어요.', (ph) => `<div class="mn" style="height:100%;background:var(--bg)">
-  <div class="share-top"><span class="mark">${I('layers')}</span><b>Aurora</b><span class="who">하루님이 공유한 폴더</span><span class="bd" style="margin-left:auto;background:rgba(255,255,255,.14);color:#fff">6일 남음</span></div>
+  <div class="share-top"><span class="mark">${MARK}</span><b>Aurora</b><span class="who">하루님이 공유한 폴더</span><span class="bd" style="margin-left:auto;background:rgba(255,255,255,.14);color:#fff">6일 남음</span></div>
   <div class="share-body">${pageHead('2026 제주', '10개 항목 · 1.4 GB', `<span class="btn pri keep">${I('download')}${ph ? 'zip' : '전체 내려받기 (zip)'}</span>`)}${gallery([])}</div></div>`);
 add('나눔 · 나', 'locked', '비밀번호 걸린 링크', '비밀번호가 걸린 링크는 이름도 숨기고 비밀번호부터 물어요.', () => `<div class="solo-bg"><div class="lockcard"><span class="big">${I('lock')}</span><h3>비밀번호가 걸린 링크예요</h3><p class="mut" style="margin:0">링크를 보낸 사람에게 받은 비밀번호를 넣어 주세요.</p><div class="input focus">••••••</div><span class="btn pri lg full">열기</span><span class="center">Aurora</span></div></div>`);
 add('나눔 · 나', 'trash', '휴지통', '지운 파일이 30일 동안 머무는 곳이에요. 하나씩 되살리거나 한꺼번에 비울 수 있어요.', () => shell({ nav: 'trash', tab: 'files', crumb: ['휴지통'], title: '휴지통',
