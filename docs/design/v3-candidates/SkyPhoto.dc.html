@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>하늘 C — 내 사진 배너, 폴더 안</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800;900&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#3730A3}a:hover{color:#1E1B4B}
+</style>
+</helmet>
+<div style="width: 1280px; height: 820px; box-sizing: border-box; background: #F5F6FB; font-family: 'Noto Sans KR', sans-serif; color: #17182B; font-size: 14px; display: flex; overflow: hidden">
+  <aside style="width: 232px; flex-shrink: 0; background: #FFFFFF; border-right: 1px solid #E8E9F2; padding: 20px 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px">
+    <div style="font-weight: 900; font-size: 19px; padding: 0 10px 22px">Aurora</div>
+    <a href="#" style="text-decoration: none; height: 40px; padding: 0 12px; border-radius: 10px; display: flex; align-items: center; background: #EEF0FF; color: #2E2A8A; font-weight: 700">스토리지</a>
+    <a href="#" style="text-decoration: none; height: 34px; padding: 0 12px 0 26px; display: flex; align-items: center; color: #4A4B63">사진</a>
+    <a href="#" style="text-decoration: none; height: 34px; padding: 0 12px 0 40px; display: flex; align-items: center; color: #2E2A8A; font-weight: 700">2026 제주</a>
+    <a href="#" style="text-decoration: none; height: 34px; padding: 0 12px 0 26px; display: flex; align-items: center; color: #4A4B63">영상</a>
+    <a href="#" style="text-decoration: none; height: 34px; padding: 0 12px 0 26px; display: flex; align-items: center; color: #4A4B63">문서</a>
+    <a href="#" style="text-decoration: none; height: 40px; padding: 0 12px; border-radius: 10px; display: flex; align-items: center; color: #4A4B63; margin-top: 8px">최근 파일</a>
+    <a href="#" style="text-decoration: none; height: 40px; padding: 0 12px; border-radius: 10px; display: flex; align-items: center; color: #4A4B63">공유 링크</a>
+    <a href="#" style="text-decoration: none; height: 40px; padding: 0 12px; border-radius: 10px; display: flex; align-items: center; color: #4A4B63">휴지통</a>
+    <a href="#" style="text-decoration: none; height: 40px; padding: 0 12px; border-radius: 10px; display: flex; align-items: center; color: #4A4B63">관리</a>
+  </aside>
+
+  <main style="flex: 1; min-width: 0; padding: 20px 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+    <section aria-label="폴더 배너" style="height: 150px; flex-shrink: 0; border-radius: 22px; position: relative; overflow: hidden; background: linear-gradient(#5FA7E6, #A9D8F5 55%, #E6F4FB); color: #FFFFFF">
+      <div aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 0; height: 64px; background: linear-gradient(#1F7FA8, #2B6F8F)"></div>
+      <div aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 60px; height: 8px; background: #E8F6FF; opacity: 0.7"></div>
+      <div aria-hidden="true" style="position: absolute; right: 120px; bottom: 58px; width: 260px; height: 70px; border-radius: 50% 50% 0 0; background: #4E7D5C"></div>
+      <div aria-hidden="true" style="position: absolute; right: 60px; top: 24px; width: 40px; height: 40px; border-radius: 99px; background: #FFF4CC"></div>
+      <div aria-hidden="true" style="position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10,30,60,0.45), rgba(10,30,60,0))"></div>
+      <div style="position: relative; height: 100%; padding: 0 30px; display: flex; align-items: center; gap: 16px">
+        <div style="flex: 1">
+          <nav aria-label="경로" style="font-size: 13px; font-weight: 600; color: #E3F1FF"><a href="#" style="color: #E3F1FF; text-decoration: none">스토리지</a> / <a href="#" style="color: #E3F1FF; text-decoration: none">사진</a></nav>
+          <h1 style="margin: 4px 0 0; font-size: 34px; font-weight: 900; letter-spacing: -0.8px">2026 제주</h1>
+          <div style="font-size: 14px; margin-top: 2px; color: #F0F7FF">사진 14장 · 영상 1개 · 1.1 GB</div>
+        </div>
+        <button type="button" style="height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.7); background: rgba(10,30,60,0.35); color: #FFFFFF; font-family: inherit; font-weight: 700; font-size: 13px">배너 사진 바꾸기</button>
+        <button type="button" style="height: 42px; padding: 0 20px; border-radius: 12px; border: 0; background: #FFFFFF; color: #17182B; font-family: inherit; font-weight: 800">올리기</button>
+      </div>
+    </section>
+
+    <div style="display: flex; align-items: center; gap: 10px">
+      <label style="flex: 1; height: 42px; border-radius: 12px; background: #FFFFFF; border: 1px solid #E3E5F0; display: flex; align-items: center; gap: 10px; padding: 0 14px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#55566E" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+        <input type="search" aria-label="이 폴더에서 찾기" placeholder="이 폴더에서 찾기" style="flex: 1; border: 0; outline: 0; background: transparent; font-family: inherit; font-size: 14px">
+      </label>
+      <div role="group" aria-label="보기" style="display: flex; background: #E9EBF4; border-radius: 10px; padding: 3px">
+        <button type="button" style="height: 34px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; font-family: inherit; color: #4A4B63">목록</button>
+        <button type="button" style="height: 34px; padding: 0 12px; border: 0; border-radius: 8px; background: #FFFFFF; font-family: inherit; font-weight: 700">사진</button>
+      </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px">
+      <sc-for list="{{photos}}" as="p" hint-placeholder-count="10">
+        <div>
+          <div style="height: 132px; border-radius: 14px; background: {{p.sky}}; position: relative; overflow: hidden"><div style="position: absolute; left: 0; right: 0; bottom: 0; height: 38%; background: {{p.ground}}"></div><div style="position: absolute; top: 16px; left: {{p.sx}}; width: 16px; height: 16px; border-radius: 99px; background: #FFF4CC"></div></div>
+          <div style="font-size: 12.5px; margin-top: 6px; font-weight: 600">{{p.n}}</div>
+        </div>
+      </sc-for>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":820}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const sk = ['linear-gradient(#6FA8DC,#BFE0F5)', 'linear-gradient(#F6B48A,#FCE3C4)', 'linear-gradient(#89C2D9,#D8EEF5)', 'linear-gradient(#2C3E6B,#7A6FA8)', 'linear-gradient(#A7D3F2,#E9F5FC)'];
+    const gr = ['#2F6F8F', '#6B4A3A', '#4E8A5B', '#1B2440', '#D9C08A'];
+    const sx = ['70%', '20%', '55%', '35%', '80%'];
+    const names = ['IMG_2038.jpg', 'IMG_2039.jpg', 'IMG_2040.jpg', 'IMG_2041.jpg', 'IMG_2042.HEIC', 'IMG_2043.HEIC', '성산 일출.mov', 'IMG_2050.jpg', 'IMG_2051.jpg', 'IMG_2058.jpg'];
+    return { photos: names.map((n, i) => ({ n, sky: sk[(i * 2) % 5], ground: gr[(i * 2) % 5], sx: sx[i % 5] })) };
+  }
+}
+</script>
+</body>
+</html>

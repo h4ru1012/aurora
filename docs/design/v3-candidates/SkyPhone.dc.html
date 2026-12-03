@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>하늘 — 폰</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800;900&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#3730A3}a:hover{color:#1E1B4B}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F4F5FA; font-family: 'Noto Sans KR', sans-serif; color: #17182B; position: relative; overflow: hidden">
+  <div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 0; height: 290px; background: linear-gradient(#3B3F8F, #B46A9A 60%, #F6B07A); overflow: hidden">
+    <div style="position: absolute; right: 50px; top: 120px; width: 46px; height: 46px; border-radius: 99px; background: #FFD08A; box-shadow: 0 0 40px #FFD08A"></div>
+    <div style="position: absolute; left: -40px; bottom: 0; width: 300px; height: 90px; background: #5A4C7A; clip-path: polygon(0 100%, 0 50%, 25% 15%, 50% 45%, 75% 10%, 100% 55%, 100% 100%)"></div>
+    <div style="position: absolute; right: -40px; bottom: 0; width: 320px; height: 66px; background: #3D345E; clip-path: polygon(0 100%, 0 55%, 30% 20%, 60% 50%, 85% 15%, 100% 40%, 100% 100%)"></div>
+  </div>
+
+  <div style="position: relative; padding: 20px 20px 0; color: #FFFFFF">
+    <div style="display: flex; align-items: center">
+      <span style="font-weight: 900; font-size: 18px; flex: 1">Aurora</span>
+      <button type="button" aria-label="내 정보" style="width: 40px; height: 40px; border-radius: 999px; border: 2px solid #FFFFFF; background: #3B3F8F; color: #FFFFFF; font-weight: 800; font-family: inherit">H</button>
+    </div>
+    <div style="font-size: 13px; font-weight: 600; margin-top: 40px; text-shadow: 0 1px 6px rgba(30,20,60,0.5)">12월 3일 저녁</div>
+    <h1 style="margin: 4px 0 0; font-size: 28px; font-weight: 900; letter-spacing: -0.6px; line-height: 1.25; text-shadow: 0 2px 10px rgba(30,20,60,0.45)">오늘 하루도<br>수고했어요</h1>
+  </div>
+
+  <label style="position: relative; margin: 56px 16px 0; height: 54px; border-radius: 16px; background: #FFFFFF; box-shadow: 0 12px 28px rgba(30,20,60,0.18); display: flex; align-items: center; gap: 12px; padding: 0 18px">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#4F46E5" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <input type="search" aria-label="검색" placeholder="파일 찾기" style="flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-family: inherit; font-size: 15px">
+  </label>
+
+  <div style="position: relative; margin: 20px 16px 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+    <sc-for list="{{folders}}" as="f" hint-placeholder-count="6">
+      <a href="#" style="text-decoration: none; color: inherit; background: #FFFFFF; border-radius: 18px; overflow: hidden; box-shadow: 0 2px 8px rgba(23,24,43,0.06)">
+        <div style="height: 58px; background: {{f.sky}}; position: relative; overflow: hidden"><div style="position: absolute; left: 0; right: 0; bottom: 0; height: 40%; background: {{f.ground}}"></div></div>
+        <div style="padding: 9px 12px 11px"><div style="font-weight: 800; font-size: 14.5px">{{f.name}}</div><div style="font-size: 12px; color: #55566E">{{f.meta}}</div></div>
+      </a>
+    </sc-for>
+  </div>
+
+  <nav aria-label="주 메뉴" style="position: absolute; left: 12px; right: 12px; bottom: 14px; height: 66px; border-radius: 22px; background: #FFFFFF; box-shadow: 0 10px 30px rgba(23,24,43,0.14); display: flex; align-items: center; justify-content: space-around">
+    <a href="#" style="text-decoration: none; display: flex; flex-direction: column; align-items: center; gap: 2px; color: #4F46E5; font-weight: 800; font-size: 11.5px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>파일</a>
+    <a href="#" style="text-decoration: none; display: flex; flex-direction: column; align-items: center; gap: 2px; color: #55566E; font-size: 11.5px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>최근</a>
+    <button type="button" aria-label="올리기" style="width: 52px; height: 52px; border-radius: 18px; border: 0; background: #4F46E5; color: #FFFFFF; display: grid; place-items: center; box-shadow: 0 8px 18px rgba(79,70,229,0.4)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <a href="#" style="text-decoration: none; display: flex; flex-direction: column; align-items: center; gap: 2px; color: #55566E; font-size: 11.5px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>공유</a>
+    <a href="#" style="text-decoration: none; display: flex; flex-direction: column; align-items: center; gap: 2px; color: #55566E; font-size: 11.5px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>내 정보</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      folders: [
+        { name: '사진', meta: '3,412개', sky: 'linear-gradient(#F6B48A,#FCE3C4)', ground: '#6B4A3A' },
+        { name: '영상', meta: '218개', sky: 'linear-gradient(#2C3E6B,#7A6FA8)', ground: '#1B2440' },
+        { name: '문서', meta: '1,052개', sky: 'linear-gradient(#DCE8FF,#F3F7FF)', ground: '#A9BEEA' },
+        { name: 'CDN', meta: '공개 96개', sky: 'linear-gradient(#89D9CC,#E0F7F2)', ground: '#2F8F7F' },
+        { name: '음악', meta: '804개', sky: 'linear-gradient(#B9A7F0,#ECE6FF)', ground: '#5B48C0' },
+        { name: '백업', meta: '12개', sky: 'linear-gradient(#F5D28A,#FFF3D6)', ground: '#B07A2A' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

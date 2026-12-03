@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>하늘 B — 밤 오로라</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800;900&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#3730A3}a:hover{color:#1E1B4B}
+.stars{background-image:radial-gradient(#FFFFFF 0.8px, transparent 1.2px),radial-gradient(rgba(200,210,255,0.8) 0.6px, transparent 1px);background-size:83px 71px, 47px 53px;background-position:9px 13px, 31px 4px}
+</style>
+</helmet>
+<div style="width: 1280px; height: 820px; box-sizing: border-box; background: #F4F5FA; font-family: 'Noto Sans KR', sans-serif; color: #17182B; position: relative; overflow: hidden">
+  <div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 0; height: 340px; background: linear-gradient(#060A1E, #13204A 60%, #2A2F6B); overflow: hidden">
+    <div class="stars" style="position: absolute; inset: 0 0 120px 0"></div>
+    <div style="position: absolute; left: 140px; top: -40px; width: 900px; height: 180px; border-radius: 50%; background: {{glow}}; opacity: 0.55; filter: blur(55px); transform: rotate(-7deg)"></div>
+    <div style="position: absolute; left: 520px; top: 10px; width: 600px; height: 130px; border-radius: 50%; background: #8B5CF6; opacity: 0.45; filter: blur(60px); transform: rotate(9deg)"></div>
+    <div style="position: absolute; left: 300px; top: 70px; width: 420px; height: 60px; border-radius: 50%; background: #5EEAD4; opacity: 0.35; filter: blur(34px); transform: rotate(-3deg)"></div>
+    <div style="position: absolute; left: -80px; bottom: 0; width: 760px; height: 150px; background: #1A1B3E; clip-path: polygon(0 100%, 0 55%, 18% 22%, 34% 50%, 52% 12%, 70% 45%, 86% 28%, 100% 60%, 100% 100%)"></div>
+    <div style="position: absolute; right: -60px; bottom: 0; width: 820px; height: 115px; background: #10112A; clip-path: polygon(0 100%, 0 60%, 20% 30%, 40% 55%, 58% 18%, 78% 50%, 100% 25%, 100% 100%)"></div>
+  </div>
+
+  <header style="position: relative; display: flex; align-items: center; gap: 22px; padding: 22px 48px; color: #FFFFFF">
+    <div style="font-weight: 900; font-size: 20px">Aurora</div>
+    <nav aria-label="주 메뉴" style="display: flex; gap: 4px; margin-left: 14px">
+      <a href="#" style="text-decoration: none; color: #13204A; background: #FFFFFF; font-weight: 800; padding: 8px 16px; border-radius: 999px; font-size: 14px">스토리지</a>
+      <a href="#" style="text-decoration: none; color: #DDE3FF; font-weight: 600; padding: 8px 14px; font-size: 14px">최근</a>
+      <a href="#" style="text-decoration: none; color: #DDE3FF; font-weight: 600; padding: 8px 14px; font-size: 14px">공유</a>
+      <a href="#" style="text-decoration: none; color: #DDE3FF; font-weight: 600; padding: 8px 14px; font-size: 14px">휴지통</a>
+      <a href="#" style="text-decoration: none; color: #DDE3FF; font-weight: 600; padding: 8px 14px; font-size: 14px">관리</a>
+    </nav>
+    <div style="flex: 1"></div>
+    <button type="button" aria-label="내 정보" style="width: 40px; height: 40px; border-radius: 999px; border: 2px solid #FFFFFF; background: #13204A; color: #FFFFFF; font-weight: 800; font-family: inherit">H</button>
+  </header>
+
+  <div style="position: relative; padding: 30px 48px 0; color: #FFFFFF">
+    <div style="font-size: 15px; font-weight: 600; color: #C9D2FF">12월 3일 밤 11시</div>
+    <h1 style="margin: 4px 0 0; font-size: 42px; font-weight: 900; letter-spacing: -1px">좋은 밤이에요. 오늘도 잘 보관했어요.</h1>
+    <div style="font-size: 15px; margin-top: 6px; color: #DDE3FF">오늘 새 파일 18개 · 2.7 TB 비어 있어요</div>
+  </div>
+
+  <div style="position: relative; margin: 40px 48px 0; display: flex; gap: 16px">
+    <label style="flex: 1; height: 64px; border-radius: 20px; background: #FFFFFF; box-shadow: 0 16px 40px rgba(10,15,50,0.25); display: flex; align-items: center; gap: 14px; padding: 0 24px">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4F46E5" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+      <input type="search" aria-label="검색" placeholder="파일이나 폴더 이름으로 찾기" style="flex: 1; border: 0; outline: 0; background: transparent; font-family: inherit; font-size: 17px">
+    </label>
+    <button type="button" style="height: 64px; padding: 0 28px; border-radius: 20px; border: 0; background: #13204A; color: #FFFFFF; font-family: inherit; font-weight: 800; font-size: 16px; box-shadow: 0 16px 40px rgba(10,15,50,0.3)">올리기</button>
+  </div>
+
+  <div style="position: relative; margin: 30px 48px 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px">
+    <sc-for list="{{folders}}" as="f" hint-placeholder-count="6">
+      <a href="#" style="text-decoration: none; color: inherit; background: #FFFFFF; border-radius: 20px; overflow: hidden; box-shadow: 0 2px 8px rgba(23,24,43,0.06)">
+        <div style="height: 82px; background: {{f.sky}}; position: relative; overflow: hidden"><div style="position: absolute; left: 0; right: 0; bottom: 0; height: 40%; background: {{f.ground}}"></div></div>
+        <div style="padding: 12px 14px 14px"><div style="font-weight: 800; font-size: 15px">{{f.name}}</div><div style="font-size: 12.5px; color: #55566E">{{f.meta}}</div></div>
+      </a>
+    </sc-for>
+  </div>
+
+  <div style="position: relative; margin: 26px 48px 0; display: flex; align-items: center; gap: 12px">
+    <h2 style="margin: 0; font-size: 16px; font-weight: 800">최근</h2>
+    <sc-for list="{{recent}}" as="r" hint-placeholder-count="4">
+      <span style="display: flex; align-items: center; gap: 10px; background: #FFFFFF; border-radius: 14px; padding: 8px 14px 8px 8px; font-size: 13.5px; font-weight: 600; box-shadow: 0 1px 4px rgba(23,24,43,0.06)"><span style="width: 32px; height: 32px; border-radius: 9px; background: {{r.c}}"></span>{{r.n}}</span>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"glow":{"editor":"color","default":"#34E3A0","options":["#34E3A0","#5EC8FF","#FF7AD9","#FFD166"]},"$preview":{"width":1280,"height":820}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      glow: this.props.glow ?? '#34E3A0',
+      folders: [
+        { name: '사진', meta: '3,412개', sky: 'linear-gradient(#F6B48A,#FCE3C4)', ground: '#6B4A3A' },
+        { name: '영상', meta: '218개', sky: 'linear-gradient(#2C3E6B,#7A6FA8)', ground: '#1B2440' },
+        { name: '문서', meta: '1,052개', sky: 'linear-gradient(#DCE8FF,#F3F7FF)', ground: '#A9BEEA' },
+        { name: 'CDN', meta: '공개 96개', sky: 'linear-gradient(#89D9CC,#E0F7F2)', ground: '#2F8F7F' },
+        { name: '음악', meta: '804개', sky: 'linear-gradient(#B9A7F0,#ECE6FF)', ground: '#5B48C0' },
+        { name: '백업', meta: '12개', sky: 'linear-gradient(#F5D28A,#FFF3D6)', ground: '#B07A2A' }
+      ],
+      recent: [
+        { n: 'IMG_2041.jpg', c: '#7FB7D9' },
+        { n: '여행 브이로그.mp4', c: '#FDBA74' },
+        { n: '견적서_12월.pdf', c: '#A5B4FC' },
+        { n: 'logo-final.svg', c: '#5EEAD4' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
