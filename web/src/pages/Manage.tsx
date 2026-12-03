@@ -287,7 +287,7 @@ function Overview() {
 
   return (
     <div className="grid gap-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Metric to="/admin?tab=members" icon={<Users />} label="활성 회원" value={s.counts.users} sub={s.counts.pending ? `대기 ${s.counts.pending}` : undefined} tone="bg-primary/15 text-link" />
         <Metric icon={<Laptop />} label="로그인된 기기" value={s.counts.sessions} tone="bg-accent-2/15 text-accent-2" />
         <Metric to="/shares" icon={<Link2 />} label="활성 공유 링크" value={s.counts.shares} tone="bg-ok/15 text-ok-soft" />
@@ -358,7 +358,7 @@ function Overview() {
             ))}
           </div>
           <h3 className="mb-2 mt-5 text-[13px] font-semibold text-text-2">유지보수</h3>
-          <ul className="grid gap-1">
+          <ul className="stagger grid gap-1">
             {tasks.map((t) => (
               <li key={t.action} className="flex items-center gap-3 rounded-xl px-1 py-2">
                 <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg bg-tint/[0.05] text-muted-foreground [&_svg]:size-4', t.danger && 'text-danger-soft')}>{t.icon}</span>
@@ -407,7 +407,7 @@ function DiscordSetup({ d }: { d: { clientId: boolean; clientSecret: boolean; re
   return (
     <div className="grid max-w-xl gap-2 rounded-xl border border-border p-3 text-xs text-text-2">
       <span className="font-medium">사이트가 컨테이너에서 받은 값</span>
-      <ul className="grid gap-1">
+      <ul className="stagger grid gap-1">
         {row(d.clientId, 'DISCORD_CLIENT_ID')}
         {row(d.clientSecret, 'DISCORD_CLIENT_SECRET')}
         {row(d.publicUrlSet, 'PUBLIC_URL')}
@@ -918,7 +918,7 @@ function Sessions() {
           <LogOut /> 나 빼고 모두 로그아웃
         </Button>
       </div>
-      <ul className="glass divide-y divide-border/60 overflow-hidden rounded-2xl">
+      <ul className="stagger glass divide-y divide-border/60 overflow-hidden rounded-2xl">
         {list.map((s) => (
           <li key={s.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
             <Avatar name={s.name} />
@@ -950,7 +950,7 @@ function Sessions() {
       {!blocks.data?.blocks.length ? (
         <p className="text-sm text-muted-foreground">차단된 IP 가 없어요.</p>
       ) : (
-        <ul className="glass divide-y divide-border/60 overflow-hidden rounded-2xl">
+        <ul className="stagger glass divide-y divide-border/60 overflow-hidden rounded-2xl">
           {blocks.data.blocks.map((b) => (
             <li key={b.ip} className="flex flex-wrap items-center gap-3 px-4 py-3">
               <span className="grid size-9 shrink-0 place-items-center rounded-full bg-danger/15 text-danger-soft">

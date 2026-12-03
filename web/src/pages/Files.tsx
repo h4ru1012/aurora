@@ -31,6 +31,8 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { toast } from 'sonner';
 import { useShell } from '@/components/AppShell';
 import { FileIcon } from '@/components/FileIcon';
+import { HomeSummary } from '@/components/HomeSummary';
+import { imgLoaded } from '@/lib/motion';
 import { ConfirmDialog, copyText, errorMessage, MoveDialog, NameDialog, ShareDialog, SharePanel } from '@/components/dialogs';
 import { Preview, type PreviewSource } from '@/components/Preview';
 import { Button } from '@/components/ui/button';
@@ -116,9 +118,11 @@ interface BrowserProps {
   /** Search/recent: show where each file lives. */
   showLocation?: boolean;
   empty: ReactNode;
+  /** Shown between the title and the list (the 스토리지 home's summary cards). */
+  top?: ReactNode;
 }
 
-function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation, empty }: BrowserProps) {
+function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation, empty, top }: BrowserProps) {
   const navigate = useNavigate();
   const user = useUser();
   const trashDays = useMe().data?.trashDays ?? 30;
@@ -429,6 +433,12 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
         </div>
       </section>
 
+      {top}
+      {top && !!sorted.length && (
+        <div className="anim-rise mb-1 flex items-baseline gap-2 text-[14px] font-bold [animation-delay:120ms]">
+          폴더 <span className="text-[12.5px] font-medium text-muted-foreground">{sorted.length}개</span>
+        </div>
+      )}
       {error ? (
         <EmptyState icon={<SearchX />} title={error} />
       ) : loading ? (
@@ -454,7 +464,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
             <span className="pl-6">수정한 날</span>
             <span />
           </div>
-          <ul>
+          <ul className="stagger">
             {sorted.map((e) => {
               const isSel = selected.has(e.path);
               return (
@@ -463,7 +473,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
                   {...dragRow(e)}
                   onClick={(ev) => (ev.ctrlKey || ev.metaKey ? toggle(e.path) : open(e))}
                   className={cn(
-                    'group grid min-h-[60px] cursor-pointer grid-cols-[40px_1fr_44px] items-center border-b border-border/70 px-1 transition-colors last:border-b-0 hover:bg-hover sm:min-h-[46px] sm:grid-cols-[40px_1fr_110px_150px_44px]',
+                    'hover-pop group grid min-h-[60px] cursor-pointer grid-cols-[40px_1fr_44px] items-center border-b border-border/70 px-1 transition-colors last:border-b-0 hover:bg-hover sm:min-h-[52px] sm:grid-cols-[40px_1fr_110px_150px_44px]',
                     isSel && 'bg-selected hover:bg-selected',
                     drop.over === e.path && 'bg-selected shadow-[inset_0_0_0_2px_var(--primary)]',
                   )}
@@ -493,7 +503,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
           </ul>
         </div>
       ) : (
-        <ul className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-[repeat(auto-fill,minmax(168px,1fr))]">
+        <ul className="stagger grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-[repeat(auto-fill,minmax(168px,1fr))]">
           {sorted.map((e) => {
             const isSel = selected.has(e.path);
             return (
@@ -503,9 +513,23 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
                 onClick={(ev) => (ev.ctrlKey || ev.metaKey ? toggle(e.path) : open(e))}
                 className="group relative min-w-0 cursor-pointer"
               >
-                <div className={cn('relative aspect-[4/3] overflow-hidden rounded-xl bg-tint/[0.05] transition-shadow', (isSel || drop.over === e.path) && 'ring-[2.5px] ring-primary ring-offset-2 ring-offset-background')}>
+                <div
+                  className={cn(
+                    'relative aspect-[4/3] overflow-hidden rounded-xl bg-tint/[0.05] transition-[box-shadow,transform] duration-300 ease-[var(--ease-spring)] [@media(hover:hover)]:group-hover:-translate-y-1 [@media(hover:hover)]:group-hover:shadow-[0_12px_28px_rgba(49,46,129,0.22)]',
+                    (isSel || drop.over === e.path) && 'ring-[2.5px] ring-primary ring-offset-2 ring-offset-background',
+                  )}
+                >
                   {hasThumb(e) && capsOf(e).open ? (
-                    <img src={urls.thumb(e.path, 480)} alt="" draggable={false} loading="lazy" decoding="async" className="size-full object-cover transition-[filter] group-hover:brightness-[1.06]" onError={(ev) => (ev.currentTarget.style.visibility = 'hidden')} />
+                    <img
+                      src={urls.thumb(e.path, 480)}
+                      alt=""
+                      draggable={false}
+                      loading="lazy"
+                      decoding="async"
+                      className="img-in size-full object-cover duration-700 group-hover:scale-[1.06] group-hover:brightness-[1.06]"
+                      onLoad={imgLoaded}
+                      onError={(ev) => (ev.currentTarget.style.visibility = 'hidden')}
+                    />
                   ) : (
                     <div className="grid size-full place-items-center">
                       <FileIcon kind={e.kind} name={e.name} size="lg" />
@@ -536,7 +560,9 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
         <button
           type="button"
           onClick={() => pick('files')}
-          className="fixed bottom-[calc(env(safe-area-inset-bottom)+80px)] right-4 z-30 grid size-14 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-[0_8px_22px_rgba(49,46,129,0.35)] sm:hidden"
+          data-ripple
+          data-ripple-light
+          className="anim-fab fixed bottom-[calc(env(safe-area-inset-bottom)+80px)] right-4 z-30 grid size-14 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-[0_8px_22px_rgba(49,46,129,0.35)] transition-transform duration-300 ease-[var(--ease-spring)] active:rotate-90 active:scale-90 sm:hidden"
         >
           <Plus className="size-6" />
           <span className="sr-only">파일 올리기</span>
@@ -736,8 +762,9 @@ export function FilesPage({ box }: { box?: boolean }) {
       loading={isLoading}
       error={error ? errorMessage(error) : undefined}
       dir={rel}
+      top={!box && rel === '' ? <HomeSummary /> : undefined}
       empty={
-        <EmptyState icon={<FolderOpen />} title={boxTop ? '컨테이너가 비어 있어요.' : rel ? '빈 폴더예요.' : '아직 볼 수 있는 폴더가 없어요.'}>
+        <EmptyState art="folder" icon={<FolderOpen />} title={boxTop ? '컨테이너가 비어 있어요.' : rel ? '빈 폴더예요.' : '아직 볼 수 있는 폴더가 없어요.'}>
           {data?.perms.includes('upload') ? '파일을 끌어다 놓거나 업로드 버튼을 눌러 올려 보세요.' : rel ? undefined : '관리자가 폴더를 열어 주면 여기에 보여요.'}
         </EmptyState>
       }
@@ -768,7 +795,7 @@ export function SearchPage() {
       entries={data?.entries}
       loading={isLoading}
       showLocation
-      empty={<EmptyState icon={<SearchX />} title="찾는 파일이 없어요.">다른 낱말로 찾아보세요. 낱말을 띄어 쓰면 모두 들어간 것만 찾고, * 와 ? 도 쓸 수 있어요 (예: *.zip).</EmptyState>}
+      empty={<EmptyState art="search" icon={<SearchX />} title="찾는 파일이 없어요.">다른 낱말로 찾아보세요. 낱말을 띄어 쓰면 모두 들어간 것만 찾고, * 와 ? 도 쓸 수 있어요 (예: *.zip).</EmptyState>}
     />
   );
 }
@@ -785,7 +812,7 @@ export function RecentPage() {
       entries={data?.entries}
       loading={isLoading}
       showLocation
-      empty={<EmptyState icon={<Clock />} title="최근 파일이 없어요." />}
+      empty={<EmptyState art="clock" icon={<Clock />} title="최근 파일이 없어요." />}
     />
   );
 }
