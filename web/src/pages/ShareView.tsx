@@ -31,7 +31,7 @@ function Unlock({ id, onDone }: { id: string; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   return (
     <form
-      className="glass-strong mx-auto grid w-full max-w-[380px] gap-4 rounded-3xl p-6"
+      className="mx-auto mt-10 grid w-full max-w-[380px] gap-4 rounded-2xl border border-border bg-background p-6 shadow-float"
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
@@ -103,7 +103,7 @@ export function ShareViewPage() {
   if (info.isLoading) body = <div className="grid h-60 place-items-center"><Spinner /></div>;
   else if (info.error || !s)
     body = (
-      <div className="glass rounded-2xl">
+      <div className="rounded-xl border border-dashed border-border-strong">
         <EmptyState icon={<Link2Off />} title={info.error instanceof ApiError ? info.error.message : '링크를 열 수 없어요.'}>
           링크를 보낸 사람에게 다시 받아 보세요.
         </EmptyState>
@@ -130,7 +130,7 @@ export function ShareViewPage() {
                 ))}
               </nav>
             )}
-            <h1 className="mt-1 truncate text-2xl font-bold tracking-tight">{sub ? crumbs[crumbs.length - 1] : s.name}</h1>
+            <h1 className="mt-1 truncate text-[22px] font-bold tracking-tight">{sub ? crumbs[crumbs.length - 1] : s.name}</h1>
             <p className="mt-1 text-xs text-muted-foreground">{s.expiresAt ? `${formatDate(s.expiresAt)}까지 열려 있어요.` : '공유된 링크'}</p>
           </div>
           <Button variant="primary" asChild>
@@ -142,11 +142,11 @@ export function ShareViewPage() {
         {s.isDir && list.isLoading ? (
           <div className="grid h-40 place-items-center"><Spinner /></div>
         ) : !sorted.length ? (
-          <div className="glass rounded-2xl">
+          <div className="rounded-xl border border-dashed border-border-strong">
             <EmptyState icon={<FolderOpen />} title="빈 폴더예요." />
           </div>
         ) : (
-          <ul className="glass divide-y divide-border/60 overflow-hidden rounded-2xl">
+          <ul className="divide-y divide-border/70">
             {sorted.map((e) => (
               <li key={e.path || e.name} className="flex min-h-[60px] cursor-pointer items-center gap-3 px-4 py-2 hover:bg-hover" onClick={() => open(e)}>
                 <FileIcon kind={e.kind} name={e.name} thumb={e.kind === 'image' || e.kind === 'video' ? src.thumb(e.path, 240) : null} />
@@ -171,8 +171,8 @@ export function ShareViewPage() {
 
   return (
     <div className="min-h-dvh">
-      <header className="flex h-16 items-center px-4 sm:px-6">
-        <Logo name={s?.siteName ?? 'Aurora'} />
+      <header className="force-dark flex h-14 items-center bg-sidebar px-4 text-foreground sm:px-6">
+        <Logo name={s?.siteName ?? 'Aurora'} className="[&>span:first-child]:size-8 [&>span:first-child]:rounded-[9px] [&>span:last-child]:text-[16px]" />
       </header>
       <main className="mx-auto w-full max-w-[960px] px-4 pb-16 pt-4 sm:px-6">{body}</main>
       {preview !== null && <Preview items={previewable} index={preview} onIndex={setPreview} onClose={() => setPreview(null)} src={src} />}

@@ -31,7 +31,7 @@ export function DiscordGate({ user }: { user: User }) {
   const problem = result && result !== 'linked' ? RESULT[result] : null;
   return (
     <div className="flex min-h-dvh items-center justify-center px-4 py-8">
-      <div className="glass-strong grid w-full max-w-[440px] gap-5 rounded-3xl p-6 text-center shadow-float sm:p-8">
+      <div className="grid w-full max-w-[440px] gap-5 rounded-2xl border border-border bg-background p-6 text-center shadow-float sm:p-8">
         <div className="grid justify-items-center gap-3">
           <span className="grid size-12 place-items-center rounded-2xl bg-primary/15 text-link">
             <MessageCircle className="size-6" />

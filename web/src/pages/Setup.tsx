@@ -114,15 +114,10 @@ export function SetupPage() {
   const done = step === 3;
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center px-4 py-8 sm:py-10">
-      <div className="glass-strong grid w-full max-w-[460px] overflow-hidden rounded-3xl shadow-float md:max-w-[920px] md:grid-cols-[320px_1fr]">
+    <div className="flex min-h-dvh flex-col items-center justify-center bg-glass-strong px-4 py-8 sm:py-10">
+      <div className="grid w-full max-w-[460px] overflow-hidden rounded-2xl border border-border bg-background shadow-float md:max-w-[900px] md:grid-cols-[300px_1fr]">
         {/* Left: steps */}
-        <aside className="relative overflow-hidden border-b border-border p-6 sm:p-8 md:border-b-0 md:border-r">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0"
-            style={{ background: 'radial-gradient(380px 300px at 0% 0%, rgba(90,79,207,0.38), transparent 70%), radial-gradient(300px 260px at 100% 100%, rgba(91,127,230,0.16), transparent 70%)' }}
-          />
+        <aside className="force-dark relative overflow-hidden bg-sidebar p-6 sm:p-8">
           <div className="relative">
             <Logo name={f.siteName.trim() || info?.siteName || 'Aurora'} />
             <h1 className="mt-6 text-2xl font-bold tracking-tight">설치 마법사</h1>
@@ -131,7 +126,7 @@ export function SetupPage() {
               {STEPS.map((s, i) => {
                 const state = done || i < step ? 'done' : i === step ? 'now' : 'todo';
                 return (
-                  <li key={s.title} className={cn('flex items-center gap-3 rounded-xl px-2.5 py-2.5', state === 'now' && 'bg-selected shadow-[inset_0_0_0_1px_var(--selected-ring)]')}>
+                  <li key={s.title} className={cn('flex items-center gap-3 rounded-xl px-2.5 py-2.5', state === 'now' && 'bg-sidebar-active')}>
                     <span
                       className={cn(
                         'grid size-8 shrink-0 place-items-center rounded-full border text-xs font-bold [&_svg]:size-4',

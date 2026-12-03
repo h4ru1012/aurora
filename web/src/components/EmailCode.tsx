@@ -107,7 +107,7 @@ export function EmailGate({ user }: { user: User }) {
   };
   return (
     <div className="flex min-h-dvh items-center justify-center px-4 py-8">
-      <div className="glass-strong grid w-full max-w-[440px] gap-5 rounded-3xl p-6 shadow-float sm:p-8">
+      <div className="grid w-full max-w-[440px] gap-5 rounded-2xl border border-border bg-background p-6 shadow-float sm:p-8">
         {sentTo ? (
           <CodeStep
             email={sentTo}
