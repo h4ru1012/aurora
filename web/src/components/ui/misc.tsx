@@ -1,12 +1,39 @@
 import type * as React from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
+
+/** A number that counts up to its value (and on to new values), easing out. */
+export function CountUp({ value, ms = 900 }: { value: number; ms?: number }) {
+  const [shown, setShown] = useState(0);
+  const from = useRef(0);
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setShown(value);
+      return;
+    }
+    const start = performance.now();
+    const a = from.current;
+    let raf = 0;
+    const step = (t: number) => {
+      const k = Math.min(1, (t - start) / ms);
+      const v = a + (value - a) * (1 - Math.pow(1 - k, 4));
+      setShown(v);
+      from.current = v;
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value, ms]);
+  return <>{Math.round(shown).toLocaleString('ko-KR')}</>;
+}
 
 export function Progress({ value, className, tone = 'primary' }: { value: number; className?: string; tone?: 'primary' | 'ok' | 'danger' }) {
   return (
-    <div className={cn('h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]', className)}>
+    <div className={cn('h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07] shadow-[inset_0_1px_2px_rgba(0,0,0,0.4)]', className)}>
       <div
         className={cn(
-          'h-full rounded-full transition-[width] duration-300',
+          'h-full rounded-full shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] transition-[width] duration-700 ease-[var(--ease-out)]',
+          value > 0 && value < 100 && 'progress-run',
           tone === 'primary' && 'bg-logo-gradient',
           tone === 'ok' && 'bg-ok',
           tone === 'danger' && 'bg-danger',
@@ -35,17 +62,17 @@ export function Badge({ tone = 'muted', className, ...props }: React.ComponentPr
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn('animate-pulse rounded-lg bg-white/[0.06]', className)} />;
+  return <div className={cn('skeleton rounded-lg', className)} />;
 }
 
 export function Spinner({ className }: { className?: string }) {
-  return <span className={cn('inline-block size-5 animate-spin rounded-full border-2 border-white/20 border-t-white/80', className)} />;
+  return <span className={cn('inline-block size-5 animate-spin rounded-full [background:conic-gradient(from_0deg,transparent_10%,var(--primary-light),#fff)] [mask:radial-gradient(farthest-side,transparent_calc(100%-2.5px),#000_calc(100%-2px))]', className)} />;
 }
 
 export function EmptyState({ icon, title, children }: { icon: React.ReactNode; title: string; children?: React.ReactNode }) {
   return (
-    <div className="grid place-items-center gap-3 px-6 py-20 text-center">
-      <div className="grid size-14 place-items-center rounded-2xl border border-border bg-white/[0.04] text-muted-foreground [&_svg]:size-6">{icon}</div>
+    <div className="anim-rise grid place-items-center gap-3 px-6 py-20 text-center">
+      <div className="glass anim-float grid size-16 place-items-center rounded-[22px] text-link [&_svg]:size-7">{icon}</div>
       <div className="text-[15px] font-semibold">{title}</div>
       {children && <div className="max-w-sm text-sm text-muted-foreground">{children}</div>}
     </div>

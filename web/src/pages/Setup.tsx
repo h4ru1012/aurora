@@ -115,7 +115,7 @@ export function SetupPage() {
 
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center px-4 py-8 sm:py-10">
-      <div className="glass-strong grid w-full max-w-[460px] overflow-hidden rounded-3xl shadow-float md:max-w-[920px] md:grid-cols-[320px_1fr]">
+      <div className="glass-strong anim-pop grid w-full max-w-[460px] overflow-hidden rounded-[28px] shadow-float md:max-w-[920px] md:grid-cols-[320px_1fr]">
         {/* Left: steps */}
         <aside className="relative overflow-hidden border-b border-border p-6 sm:p-8 md:border-b-0 md:border-r">
           <div

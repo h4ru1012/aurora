@@ -30,7 +30,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input, Label } from '@/components/ui/input';
-import { Badge, EmptyState, Skeleton } from '@/components/ui/misc';
+import { Badge, CountUp, EmptyState, Skeleton } from '@/components/ui/misc';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, type Grant, type Invite, type User } from '@/lib/api';
 import { queryClient, useMe, useUser } from '@/lib/query';
@@ -57,9 +57,9 @@ const refresh = () => {
 
 function StatCard({ icon, label, value, sub, tone }: { icon: ReactNode; label: string; value: ReactNode; sub?: string; tone: string }) {
   return (
-    <div className="glass rounded-2xl p-5">
-      <div className={cn('mb-4 grid size-10 place-items-center rounded-xl [&_svg]:size-[18px]', tone)}>{icon}</div>
-      <div className="tabular text-[28px] font-bold leading-none tracking-tight">{value}</div>
+    <div className="glass group rounded-2xl p-5 transition-[translate] duration-500 ease-[var(--ease-spring)] hover:-translate-y-1">
+      <div className={cn('mb-4 grid size-10 place-items-center rounded-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.15)] transition-[rotate,scale] duration-500 ease-[var(--ease-spring)] group-hover:-rotate-12 group-hover:scale-110 [&_svg]:size-[18px]', tone)}>{icon}</div>
+      <div className="tabular text-[28px] font-bold leading-none tracking-tight">{typeof value === 'number' ? <CountUp value={value} /> : value}</div>
       <div className="mt-2 text-[13px] text-muted-foreground">
         {label}
         {sub && <span className="text-muted-foreground/70"> · {sub}</span>}
@@ -365,7 +365,7 @@ export function MembersPanel() {
 
   return (
     <div>
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <div className="stagger mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard icon={<Users />} label="전체 회원" value={stats?.members ?? '–'} tone="bg-primary/15 text-link" />
         <StatCard icon={<Hourglass />} label="승인 대기" value={stats?.pending ?? '–'} tone="bg-warn/15 text-warn-soft" />
         <StatCard icon={<Download />} label="오늘 다운로드" value={stats?.downloadsToday ?? '–'} sub={stats ? formatBytes(stats.bytesToday) : undefined} tone="bg-accent-2/15 text-accent-2" />
