@@ -1232,3 +1232,22 @@ test('새 버전 알림: newest x.y.z tag, told to the 최고관리자 only, kep
   assert.equal((await admin.req('PATCH', '/api/admin/settings', { updateCheck: 'yes' })).status, 400);
   assert.equal((await admin.req('PATCH', '/api/admin/settings', { updateCheck: true })).status, 200);
 });
+
+test('하늘 배너: place from the settings, no weather call when it is off, checked input', async () => {
+  let r = await admin.req('PATCH', '/api/admin/settings', { skyWeather: false, skyCity: 'gwangju' });
+  assert.equal(r.status, 200);
+  r = await admin.req('GET', '/api/sky');
+  assert.equal(r.status, 200);
+  assert.equal(r.json.place.name, '광주');
+  assert.equal(r.json.weather, null);
+  assert.equal((await admin.req('PATCH', '/api/admin/settings', { skyCity: 'atlantis' })).status, 400);
+  assert.equal((await admin.req('PATCH', '/api/admin/settings', { skyLat: 95 })).status, 400);
+  assert.equal((await admin.req('PATCH', '/api/admin/settings', { skyLon: 'x' })).status, 400);
+  r = await admin.req('PATCH', '/api/admin/settings', { skyCity: 'custom', skyName: '우리 집', skyLat: 35.123456, skyLon: 126.9 });
+  assert.equal(r.status, 200);
+  r = await admin.req('GET', '/api/sky');
+  assert.deepEqual(r.json.place, { name: '우리 집', lat: 35.1235, lon: 126.9 });
+  r = await admin.req('GET', '/api/admin/settings');
+  assert.ok(r.json.skyCities.some((c: { key: string; name: string }) => c.key === 'gwangju' && c.name === '광주'));
+  assert.notEqual((await new Client().req('GET', '/api/sky')).status, 200);
+});

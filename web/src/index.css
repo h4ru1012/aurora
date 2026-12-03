@@ -656,69 +656,6 @@ img.img-in[data-loaded] {
   }
 }
 
-/*
- * The band at the top of every page: a soft indigo wash under the title, and on mouse devices
- * three blurred lights drifting slowly through it (aurora). Text sits on plain wash, never on a pattern.
- */
-.hero-band {
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 220px;
-  pointer-events: none;
-  overflow: hidden;
-  z-index: 0;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 9%, var(--background)) 0%, var(--background) 100%);
-}
-@media (prefers-color-scheme: dark) {
-  .hero-band {
-    background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 16%, var(--background)) 0%, var(--background) 100%);
-  }
-}
-.hero-band i {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(48px);
-  opacity: 0.55;
-}
-.hero-band i:nth-child(1) {
-  left: -6%;
-  top: -60px;
-  width: 340px;
-  height: 200px;
-  background: color-mix(in srgb, var(--primary) 30%, transparent);
-}
-.hero-band i:nth-child(2) {
-  left: 45%;
-  top: -80px;
-  width: 300px;
-  height: 180px;
-  background: color-mix(in srgb, #14b8a6 22%, transparent);
-}
-.hero-band i:nth-child(3) {
-  left: 70%;
-  top: -40px;
-  width: 260px;
-  height: 160px;
-  background: color-mix(in srgb, #ec4899 16%, transparent);
-}
-@media (hover: hover) and (pointer: fine) {
-  .hero-band i:nth-child(1) {
-    animation: drift-a 26s ease-in-out infinite alternate;
-  }
-  .hero-band i:nth-child(2) {
-    animation: drift-b 31s ease-in-out infinite alternate;
-  }
-  .hero-band i:nth-child(3) {
-    animation: drift-c 37s ease-in-out infinite alternate;
-  }
-}
-.hero-band::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 0 0;
-  height: 80px;
-  background: linear-gradient(180deg, transparent, var(--background));
-}
 
 /* Logo: a light passes over it now and then. */
 .logo-shine {

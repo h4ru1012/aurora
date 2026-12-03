@@ -1,0 +1,196 @@
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { api } from '@/lib/api';
+import { moonIllumination, moonPos, placeOnScreen, sunPos } from '@/lib/sky/astro';
+import { SKY_FRAG, SKY_VERT } from '@/lib/sky/shader';
+import { cn } from '@/lib/utils';
+
+export interface SkyPlace {
+  name: string;
+  lat: number;
+  lon: number;
+}
+export interface SkyWeather {
+  cloud: number;
+  rain: number;
+  snow: number;
+  fog: number;
+  name: string;
+  temp: number | null;
+}
+export interface SkyInfo {
+  place: SkyPlace;
+  weather: SkyWeather | null;
+}
+
+/** Where the NAS is and the weather there (asked by the server, refreshed every half hour). */
+export function useSky() {
+  return useQuery({ queryKey: ['sky'], queryFn: () => api.get<SkyInfo>('/api/sky'), staleTime: 10 * 60_000, refetchInterval: 30 * 60_000 });
+}
+
+/** Without weather the sky is a pleasant, lightly clouded one. */
+const MILD: SkyWeather = { cloud: 0.35, rain: 0, snow: 0, fog: 0, name: '', temp: null };
+
+/** Korean time parts, whatever time zone the device is in. */
+export function kstNow(ms = Date.now()) {
+  const d = new Date(ms + 9 * 3600_000);
+  return { month: d.getUTCMonth() + 1, day: d.getUTCDate(), weekday: d.getUTCDay(), hour: d.getUTCHours(), minute: d.getUTCMinutes() };
+}
+
+/** A plain gradient for devices without WebGL (or if the shader can't start). */
+function fallbackBackground(hour: number): string {
+  if (hour >= 5 && hour < 9) return 'linear-gradient(#7E9CCB, #E4B8BE 60%, #FFE3BC)';
+  if (hour >= 9 && hour < 16) return 'linear-gradient(#2A64B8, #6FA5E3 55%, #DCEBF8)';
+  if (hour >= 16 && hour < 19) return 'linear-gradient(#1F2A57, #9C5A8C 50%, #FBA463)';
+  return 'linear-gradient(#01030B, #0A1636 60%, #1B2D58)';
+}
+
+const UNIFORMS = ['uRes', 'uTime', 'uPhase', 'uMoonSide', 'uSunDir', 'uMoonDir', 'uCloud', 'uRain', 'uSnow', 'uFog'] as const;
+
+/**
+ * The sky picture. Drawn once, then again each minute, when the size changes and when the tab comes back,
+ * never in a loop (it is heavy to draw and nothing in it needs to move).
+ */
+function SkyCanvas({ place, weather, onFail }: { place: SkyPlace | null; weather: SkyWeather | null; onFail: () => void }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const latest = useRef({ place, weather });
+  latest.current = { place, weather };
+  const redraw = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    let gl: WebGLRenderingContext | null = null;
+    let u: Partial<Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>> = {};
+    let alive = true;
+
+    const init = (): boolean => {
+      gl = canvas.getContext('webgl', { antialias: false, alpha: false, preserveDrawingBuffer: false, powerPreference: 'low-power' });
+      if (!gl) return false;
+      const compile = (type: number, src: string) => {
+        const s = gl!.createShader(type);
+        if (!s) return null;
+        gl!.shaderSource(s, src);
+        gl!.compileShader(s);
+        return gl!.getShaderParameter(s, gl!.COMPILE_STATUS) ? s : null;
+      };
+      const vs = compile(gl.VERTEX_SHADER, SKY_VERT);
+      const fs = compile(gl.FRAGMENT_SHADER, SKY_FRAG);
+      const prog = gl.createProgram();
+      if (!vs || !fs || !prog) return false;
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return false;
+      gl.useProgram(prog);
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(prog, 'a');
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      u = {};
+      for (const n of UNIFORMS) u[n] = gl.getUniformLocation(prog, n);
+      return true;
+    };
+
+    const draw = () => {
+      const g = gl;
+      const { place: p, weather: w0 } = latest.current;
+      if (!alive || !g || g.isContextLost() || !p) return;
+      // Phones draw at screen size or a little under (the sky is soft anyway); computers a bit over, then smooth down.
+      const coarse = window.matchMedia('(pointer: coarse)').matches;
+      const dpr = window.devicePixelRatio || 1;
+      const scale = coarse ? Math.min(dpr, 1.25) * 0.85 : Math.min(Math.max(dpr, 1) * 1.25, 2);
+      const cw = canvas.clientWidth;
+      const ch = canvas.clientHeight;
+      if (!cw || !ch) return;
+      const W = Math.max(1, Math.round(cw * scale));
+      const H = Math.max(1, Math.round(ch * scale));
+      if (canvas.width !== W || canvas.height !== H) {
+        canvas.width = W;
+        canvas.height = H;
+      }
+      const now = Date.now();
+      const aspect = W / H;
+      const sun = placeOnScreen((t) => sunPos(t, p.lat, p.lon), now, aspect);
+      const moon = placeOnScreen((t) => moonPos(t, p.lat, p.lon), now, aspect);
+      const ill = moonIllumination(now);
+      const w = w0 ?? MILD;
+      g.viewport(0, 0, W, H);
+      g.uniform2f(u.uRes!, W, H);
+      g.uniform1f(u.uTime!, 0);
+      g.uniform3f(u.uSunDir!, sun[0], sun[1], sun[2]);
+      g.uniform3f(u.uMoonDir!, moon[0], moon[1], moon[2]);
+      g.uniform1f(u.uPhase!, 1 - 2 * ill.fraction);
+      g.uniform1f(u.uMoonSide!, ill.waxing ? 1 : -1);
+      g.uniform1f(u.uCloud!, w.cloud);
+      g.uniform1f(u.uRain!, w.rain);
+      g.uniform1f(u.uSnow!, w.snow);
+      g.uniform1f(u.uFog!, w.fog);
+      g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+    };
+
+    // Resizes come in bursts (a window being dragged); draw once they settle.
+    let timer = 0;
+    const soon = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(draw, 150);
+    };
+    redraw.current = soon;
+
+    if (!init()) {
+      onFail();
+      return;
+    }
+    draw();
+    const ro = new ResizeObserver(soon);
+    ro.observe(canvas);
+    const tick = window.setInterval(() => !document.hidden && draw(), 60_000);
+    const onVisible = () => !document.hidden && draw();
+    document.addEventListener('visibilitychange', onVisible);
+    const onLost = (e: Event) => e.preventDefault();
+    const onRestored = () => (init() ? draw() : onFail());
+    canvas.addEventListener('webglcontextlost', onLost);
+    canvas.addEventListener('webglcontextrestored', onRestored);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+      window.clearInterval(tick);
+      ro.disconnect();
+      document.removeEventListener('visibilitychange', onVisible);
+      canvas.removeEventListener('webglcontextlost', onLost);
+      canvas.removeEventListener('webglcontextrestored', onRestored);
+      (gl as WebGLRenderingContext | null)?.getExtension('WEBGL_lose_context')?.loseContext();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // New place or weather: draw again.
+  const key = `${place?.lat},${place?.lon},${weather?.cloud},${weather?.rain},${weather?.snow},${weather?.fog}`;
+  useEffect(() => redraw.current(), [key]);
+
+  return <canvas ref={ref} aria-hidden="true" className="absolute inset-0 block size-full" />;
+}
+
+/** The sky across the top of the app, with whatever sits on it (menu button, greeting, account). */
+export function SkyBanner({ tall, children }: { tall: boolean; children: ReactNode }) {
+  const { data } = useSky();
+  const [failed, setFailed] = useState(false);
+  const hour = kstNow().hour;
+  return (
+    <section
+      aria-label="하늘"
+      className={cn(
+        'relative isolate overflow-hidden bg-[#0B1020] transition-[height] duration-500 ease-[var(--ease-out)]',
+        tall ? 'h-[300px] sm:h-[360px] lg:h-[440px]' : 'h-[136px] lg:h-[160px]',
+      )}
+      style={failed ? { background: fallbackBackground(hour) } : undefined}
+    >
+      {!failed && <SkyCanvas place={data?.place ?? null} weather={data?.weather ?? null} onFail={() => setFailed(true)} />}
+      {/* Keeps white text readable on a bright or cloudy sky. */}
+      <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(100deg,rgba(8,12,32,0.42),rgba(8,12,32,0.12)_45%,transparent_70%)]" />
+      <div className="relative h-full">{children}</div>
+    </section>
+  );
+}

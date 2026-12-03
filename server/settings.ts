@@ -5,6 +5,7 @@ import path from 'node:path';
 import { config } from './config.ts';
 import { db } from './db.ts';
 import { CONTAINER_DIR } from './containers.ts';
+import { SKY_CITIES } from './skycities.ts';
 import { localDate } from './util.ts';
 
 db.exec(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
@@ -91,6 +92,15 @@ const defaults = {
   discordLinkRequired: true,
   /** Ask ghcr.io now and then whether a newer Aurora is out (only the 최고관리자 is told). */
   updateCheck: true,
+  /**
+   * The sky banner follows this place: a key of SKY_CITIES, or 'custom' for skyName / skyLat / skyLon.
+   * skyWeather: the server asks Open-Meteo (only the place's coordinates) for the weather there.
+   */
+  skyCity: 'seoul',
+  skyName: '',
+  skyLat: 37.5665,
+  skyLon: 126.978,
+  skyWeather: true,
 };
 
 export const WEBHOOK_RE = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
@@ -173,6 +183,7 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
       case 'discordLinkRequired':
       case 'cdnSitePath':
       case 'updateCheck':
+      case 'skyWeather':
         if (typeof v !== 'boolean') throw new Error('설정 값이 올바르지 않아요.');
         next[k] = v;
         break;
@@ -254,6 +265,20 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
           out[path] = n;
         }
         next.folderQuotas = out;
+        break;
+      }
+      case 'skyCity':
+        if (typeof v !== 'string' || (v !== 'custom' && !(v in SKY_CITIES))) throw new Error('하늘 배너 위치가 올바르지 않아요.');
+        next.skyCity = v;
+        break;
+      case 'skyName':
+        next.skyName = str(v, 20) ?? '';
+        break;
+      case 'skyLat':
+      case 'skyLon': {
+        const lim = k === 'skyLat' ? 90 : 180;
+        if (typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) > lim) throw new Error(k === 'skyLat' ? '위도는 -90 ~ 90 사이 숫자예요.' : '경도는 -180 ~ 180 사이 숫자예요.');
+        next[k] = Math.round(v * 10_000) / 10_000;
         break;
       }
       case 'shareDefaultDays': {
