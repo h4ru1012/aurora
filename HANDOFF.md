@@ -8,6 +8,21 @@
 
 **운영 상태**: 운영(ftp.h4ru.xyz)은 **0.3.3**. 사용자가 NAS 빌드까지 했고, 관리 → 설정 → 디스코드에서 세 값 모두 '받음', 메일 테스트도 됨, 디스코드 앱 Redirects(`https://ftp.h4ru.xyz/api/auth/discord/callback`) 등록, 약관을 기본 문구로 초기화하고 '다시 동의 받기' 적용까지 사용자가 함.
 
+**▶ 지금 하는 일: 인디고 새 디자인을 실제 앱에 적용 (2026-12-03 시작, 1.3.0 으로 낼 예정)**
+사용자 요청: "일단 커밋하고 작업해, 한도가 얼마 안 남아서 끊길 수 있으니 작업마다 기록해서 다른 계정에 넘길 수 있게". → 단계마다 커밋 + 이 체크리스트 갱신. push 는 사용자에게 묻고.
+- 목표 모양 = `docs/design/screens-indigo.html`(29개 화면, 브라우저로 열면 라이트/다크·PC/폰 전환) — 이 파일의 CSS 토큰(.t-light/.t-dark)과 배치를 그대로 옮기는 게 기준.
+- 규칙: 글꼴 Noto Sans KR 하나(Inter 빼기), 유리·흐림·과한 애니메이션 없음, 강조색 한 가지(라이트 #4f46e5 / 다크 #6366f1), 사이드바 인디고(라이트 #1e1b4b / 다크 #17143d), 폰은 위쪽 바 인디고 + 아래 탭 바 + + 버튼, 메뉴·대화상자는 폰에서 아래 시트.
+- 라이트/다크: 기기 설정 따라감(index.html 의 class="dark" 고정을 바꿈). 하드코딩된 `white/[..]` 클래스는 테마 따라 바뀌는 `tint/[..]` 로.
+- 체크리스트(끝나면 [x]):
+  - [ ] 1 토큰·글꼴·라이트/다크 전환 (index.css, index.html)
+  - [ ] 2 틀: 사이드바·위쪽 바·폰 탭 바·+ 버튼 (AppShell.tsx)
+  - [ ] 3 기본 부품: button/input/dialog/dropdown/tabs/switch/checkbox/misc (components/ui)
+  - [ ] 4 파일 화면: 목록 줄·종류별 아이콘 색·갤러리 보기(사진 폴더 자동, 폴더마다 기억)·선택 막대·업로드 패널 (Files.tsx, FileIcon.tsx, UploadPanel.tsx)
+  - [ ] 5 미리보기 (Preview.tsx)
+  - [ ] 6 로그인·설치·공유 받은 화면·약관/메일/디스코드 관문 (Login, Setup, ShareView, Legal, EmailCode, Discord)
+  - [ ] 7 관리(Manage, Admin, AdminGroups, ActivityLog, GrantEditor)·내 정보·공유 링크·휴지통 (Other.tsx)
+  - [ ] 8 3101 시험 사이트로 라이트·다크·폰 확인, 테스트, 1.3.0 커밋, 사진 보내기
+
 **1.2.5 = 새 로고 '내 클라우드' (2026-12-03, 로컬 커밋, push 안 함)**: 사용자가 로고 후보 중 3번(구름 안에 디스크 칸) 고름. `FileIcon.tsx` 에 `LogoMark`(인라인 SVG, 인디고 그라데이션 #5b55f0→#2e2a86, 흰 구름, #c7d2fe 칸, #14b8a6 불빛) — `Logo` 가 이걸 씀(lucide Layers 뺌). `web/public/favicon.svg` 같은 그림(rx 15), `apple-touch-icon.png`(180, 불투명)·`icon-192.png`(192, 메일 머리 로고)는 sharp 로 같은 그림에서 다시 만듦. 3101 에서 로그인 화면 로고·favicon 링크 확인. 화면 견본(screens-indigo)에도 새 로고 넣음. 인디고 디자인 전체 적용은 아직 — 사용자에게 물을 것.
 
 **로고 후보 (2026-12-03)**: 사용자가 '로고 아이콘'을 바꾸고 싶다고 함(화면 안 아이콘 아님) → 오로라 느낌 9개 → "웹 NAS 중심으로 다시, 9번(폴더 속 빛)은 남겨" → https://claude.ai/artifact/2nBfeCQcT9YcFTRcQqk47v (원본 `docs/design/logos.html`): 1 폴더 속 빛(남김), 2 NAS 박스, 3 NAS+지구, 4 브라우저 속 폴더, 5 폴더+지구, 6 드라이브+신호, 7 집 서버, 8 디스크 원판, 9 내 클라우드, 10 서버+링크. 고르면 favicon + 화면 로고(FileIcon.tsx Logo) 같이 바꿀 것.
