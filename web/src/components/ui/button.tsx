@@ -4,25 +4,25 @@ import type * as React from 'react';
 import { cn } from '@/lib/utils';
 
 export const buttonVariants = cva(
-  'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-semibold transition-[background,color,box-shadow,transform,opacity] outline-none select-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:size-[18px]',
+  'inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg text-[13.5px] font-semibold transition-[background,color,border-color,box-shadow,opacity] outline-none select-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:size-4',
   {
     variants: {
       variant: {
-        primary: 'bg-primary-gradient text-primary-foreground shadow-glow hover:brightness-110',
-        glass: 'glass text-foreground hover:bg-hover hover:border-border-strong',
+        primary: 'bg-primary text-primary-foreground shadow-glow hover:bg-primary-2',
+        glass: 'border border-border-strong bg-background text-foreground hover:bg-hover',
         ghost: 'text-text-2 hover:bg-hover hover:text-foreground',
         outline: 'border border-border-strong text-foreground hover:bg-hover',
-        danger: 'bg-danger/90 text-white hover:bg-danger',
+        danger: 'bg-danger text-white hover:brightness-110',
         'danger-ghost': 'text-danger-soft hover:bg-danger/12',
-        ok: 'bg-ok/90 text-[#05261a] hover:bg-ok',
+        ok: 'bg-ok text-white hover:brightness-110',
         link: 'text-link underline-offset-4 hover:underline px-0 h-auto',
       },
       size: {
-        sm: 'h-9 px-3 text-[13px]',
-        md: 'h-11 px-4',
-        lg: 'h-[50px] px-5 text-[15px] rounded-xl',
-        icon: 'size-11',
-        'icon-sm': 'size-9 rounded-md',
+        sm: 'h-8 px-2.5 text-[12.5px]',
+        md: 'h-9 px-3.5',
+        lg: 'h-11 px-5 text-[14.5px] rounded-[10px]',
+        icon: 'size-10',
+        'icon-sm': 'size-8 rounded-md',
       },
     },
     defaultVariants: { variant: 'glass', size: 'md' },
