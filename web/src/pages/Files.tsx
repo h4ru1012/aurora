@@ -70,6 +70,17 @@ function usePref<T extends string>(key: string, fallback: T): [T, (v: T) => void
   ];
 }
 
+/** The view a folder was last shown in (null = never chosen there). */
+function readFolderView(key: string | null): View | null {
+  if (!key) return null;
+  try {
+    const v = localStorage.getItem(key);
+    return v === 'list' || v === 'grid' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
 const collator = new Intl.Collator('ko', { numeric: true, sensitivity: 'base' });
 
 function sortEntries(list: Entry[], key: SortKey, desc: boolean): Entry[] {
@@ -112,7 +123,23 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
   const user = useUser();
   const trashDays = useMe().data?.trashDays ?? 30;
   const { pick, setUploadDir } = useShell();
-  const [view, setView] = usePref<View>('aurora:view', 'list');
+  const [viewPref, setViewPref] = usePref<View>('aurora:view', 'list');
+  // Each folder remembers its own view. A folder never set opens as a gallery when it is mostly photos and videos.
+  const folderKey = dir !== undefined ? `aurora:view:${dir}` : null;
+  const [folderView, setFolderView] = useState<View | null>(() => readFolderView(folderKey));
+  useEffect(() => setFolderView(readFolderView(folderKey)), [folderKey]);
+  const mediaShare = entries?.length ? entries.filter((e) => e.kind === 'image' || e.kind === 'video').length / entries.length : 0;
+  const view: View = folderView ?? (entries && entries.length >= 3 && mediaShare >= 0.6 ? 'grid' : viewPref);
+  const setView = (v: View) => {
+    setViewPref(v);
+    if (!folderKey) return;
+    setFolderView(v);
+    try {
+      localStorage.setItem(folderKey, v);
+    } catch {
+      // private window: remembered for now only
+    }
+  };
   const [sortKey, setSortKey] = usePref<SortKey>('aurora:sort', 'name');
   const [sortDir, setSortDir] = usePref<'asc' | 'desc'>('aurora:sortDir', 'asc');
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -301,16 +328,16 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
         if (files.length) uploads.add(files, dir!);
       }}
     >
-      <section className="mb-6 flex flex-wrap items-end gap-4">
+      <section className="mb-5 flex flex-wrap items-end gap-3">
         <div className="min-w-0 flex-1 basis-full sm:basis-0">
           {crumbs}
-          <h1 className="mt-1 truncate text-[26px] font-bold tracking-tight sm:text-[28px]">{title}</h1>
+          <h1 className="mt-0.5 truncate text-[22px] font-bold tracking-tight sm:text-[24px]">{title}</h1>
         </div>
         <div className="flex items-center gap-2">
           {here?.upload && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="primary">
+                <Button variant="primary" className="max-lg:hidden">
                   <Upload /> <span className="hidden sm:inline">업로드</span>
                 </Button>
               </DropdownMenuTrigger>
@@ -381,19 +408,19 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
               </DropdownMenuContent>
             </DropdownMenu>
           )}
-          <div className="flex rounded-xl border border-border bg-tint/[0.03] p-1">
+          <div className="flex rounded-lg border border-border-strong bg-input p-0.5">
             {(
               [
-                ['list', List, '목록'],
-                ['grid', LayoutGrid, '격자'],
+                ['list', List, '목록', '목록으로 보기'],
+                ['grid', LayoutGrid, '갤러리', '갤러리로 보기'],
               ] as const
-            ).map(([v, Icon, label]) => (
-              <Tooltip key={v} label={`${label}으로 보기`}>
+            ).map(([v, Icon, label, tip]) => (
+              <Tooltip key={v} label={tip}>
                 <button
                   onClick={() => setView(v)}
-                  className={cn('grid size-9 place-items-center rounded-lg text-muted-foreground hover:text-foreground', view === v && 'bg-tint/[0.08] text-foreground')}
+                  className={cn('grid size-8 place-items-center rounded-md text-muted-foreground hover:text-foreground', view === v && 'bg-background text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.14)]')}
                 >
-                  <Icon className="size-[18px]" />
+                  <Icon className="size-4" />
                   <span className="sr-only">{label}</span>
                 </button>
               </Tooltip>
@@ -405,20 +432,20 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
       {error ? (
         <EmptyState icon={<SearchX />} title={error} />
       ) : loading ? (
-        <div className="glass grid gap-1 rounded-2xl p-2">
+        <div className="grid gap-1">
           {Array.from({ length: 8 }, (_, i) => (
-            <div key={i} className="flex h-[60px] items-center gap-4 px-3">
-              <Skeleton className="size-10 rounded-xl" />
+            <div key={i} className="flex h-12 items-center gap-3 px-2">
+              <Skeleton className="size-9 rounded-lg" />
               <Skeleton className="h-4 flex-1 max-w-[320px]" />
               <Skeleton className="hidden h-4 w-20 sm:block" />
             </div>
           ))}
         </div>
       ) : !sorted.length ? (
-        <div className="glass rounded-2xl">{empty}</div>
+        <div className="rounded-xl border border-dashed border-border-strong">{empty}</div>
       ) : view === 'list' ? (
-        <div className="glass overflow-hidden rounded-2xl">
-          <div className="hidden h-11 grid-cols-[44px_1fr_110px_150px_52px] items-center border-b border-border px-2 text-xs font-medium text-muted-foreground sm:grid">
+        <div>
+          <div className="hidden h-9 grid-cols-[40px_1fr_110px_150px_44px] items-center border-b border-border px-1 text-[11.5px] font-medium text-muted-foreground sm:grid">
             <span className="grid place-items-center">
               <Checkbox checked={allChecked} onCheckedChange={(c) => setSelected(c === true ? new Set(sorted.map((e) => e.path)) : new Set())} aria-label="모두 선택" />
             </span>
@@ -436,18 +463,18 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
                   {...dragRow(e)}
                   onClick={(ev) => (ev.ctrlKey || ev.metaKey ? toggle(e.path) : open(e))}
                   className={cn(
-                    'group grid min-h-[60px] cursor-pointer grid-cols-[44px_1fr_52px] items-center border-b border-border/60 px-2 transition-colors last:border-b-0 hover:bg-hover sm:grid-cols-[44px_1fr_110px_150px_52px]',
-                    isSel && 'bg-selected shadow-[inset_0_0_0_1px_var(--selected-ring)] hover:bg-selected',
+                    'group grid min-h-[60px] cursor-pointer grid-cols-[40px_1fr_44px] items-center border-b border-border/70 px-1 transition-colors last:border-b-0 hover:bg-hover sm:min-h-[46px] sm:grid-cols-[40px_1fr_110px_150px_44px]',
+                    isSel && 'bg-selected hover:bg-selected',
                     drop.over === e.path && 'bg-selected shadow-[inset_0_0_0_2px_var(--primary)]',
                   )}
                 >
                   <span className="grid place-items-center" onClick={(ev) => ev.stopPropagation()}>
                     <Checkbox checked={isSel} onCheckedChange={(c) => toggle(e.path, c === true)} aria-label={`${e.name} 선택`} />
                   </span>
-                  <span className="flex min-w-0 items-center gap-3 py-2 pl-2">
+                  <span className="flex min-w-0 items-center gap-3 py-1.5 pl-1">
                     <FileIcon kind={e.kind} name={e.name} thumb={hasThumb(e) && capsOf(e).open ? urls.thumb(e.path, 240) : null} />
                     <span className="min-w-0">
-                      <span className="block truncate text-[14px] font-medium">{e.name}</span>
+                      <span className="block truncate text-[13.5px] font-medium">{e.name}</span>
                       <span className="block truncate text-xs text-muted-foreground sm:hidden">
                         {meta(e)} · {relativeTime(e.mtime)}
                       </span>
@@ -457,8 +484,8 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
                     </span>
                     {e.cdn && <Globe className="size-3.5 shrink-0 text-accent-2/80" aria-label="CDN 공개" />}
                   </span>
-                  <span className="tabular hidden text-right text-[13px] text-muted-foreground sm:block">{meta(e)}</span>
-                  <span className="tabular hidden pl-6 text-[13px] text-muted-foreground sm:block">{relativeTime(e.mtime)}</span>
+                  <span className="tabular hidden text-right text-[12.5px] text-muted-foreground sm:block">{meta(e)}</span>
+                  <span className="tabular hidden pl-6 text-[12.5px] text-muted-foreground sm:block">{relativeTime(e.mtime)}</span>
                   <span className="grid place-items-center">{menu(e)}</span>
                 </li>
               );
@@ -466,7 +493,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
           </ul>
         </div>
       ) : (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))] sm:gap-4">
+        <ul className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-[repeat(auto-fill,minmax(168px,1fr))]">
           {sorted.map((e) => {
             const isSel = selected.has(e.path);
             return (
@@ -474,30 +501,27 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
                 key={e.path}
                 {...dragRow(e)}
                 onClick={(ev) => (ev.ctrlKey || ev.metaKey ? toggle(e.path) : open(e))}
-                className={cn(
-                  'glass group relative cursor-pointer overflow-hidden rounded-2xl transition-[box-shadow,transform] hover:border-border-strong',
-                  (isSel || drop.over === e.path) && 'shadow-[inset_0_0_0_2px_var(--primary)]',
-                )}
+                className="group relative min-w-0 cursor-pointer"
               >
-                <div className="relative aspect-[4/3] overflow-hidden bg-tint/[0.02]">
+                <div className={cn('relative aspect-[4/3] overflow-hidden rounded-xl bg-tint/[0.05] transition-shadow', (isSel || drop.over === e.path) && 'ring-[2.5px] ring-primary ring-offset-2 ring-offset-background')}>
                   {hasThumb(e) && capsOf(e).open ? (
-                    <img src={urls.thumb(e.path, 480)} alt="" draggable={false} loading="lazy" decoding="async" className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" onError={(ev) => (ev.currentTarget.style.visibility = 'hidden')} />
+                    <img src={urls.thumb(e.path, 480)} alt="" draggable={false} loading="lazy" decoding="async" className="size-full object-cover transition-[filter] group-hover:brightness-[1.06]" onError={(ev) => (ev.currentTarget.style.visibility = 'hidden')} />
                   ) : (
                     <div className="grid size-full place-items-center">
                       <FileIcon kind={e.kind} name={e.name} size="lg" />
                     </div>
                   )}
                   <span
-                    className={cn('absolute left-2.5 top-2.5 rounded-md bg-black/60 p-1 opacity-0 transition-opacity group-hover:opacity-100', isSel && 'opacity-100')}
+                    className={cn('absolute left-2 top-2 rounded-md bg-black/45 p-1 opacity-0 transition-opacity group-hover:opacity-100 max-lg:opacity-100', isSel && 'opacity-100')}
                     onClick={(ev) => ev.stopPropagation()}
                   >
                     <Checkbox checked={isSel} onCheckedChange={(c) => toggle(e.path, c === true)} aria-label={`${e.name} 선택`} />
                   </span>
-                  {e.kind === 'video' && <span className="absolute bottom-2 right-2 rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold">영상</span>}
+                  {e.kind === 'video' && <span className="absolute bottom-2 right-2 rounded-md bg-black/55 px-1.5 py-0.5 text-[11px] font-semibold text-white">영상</span>}
                 </div>
-                <div className="flex items-center gap-1 py-2 pl-3 pr-1">
+                <div className="flex items-start gap-1 pl-0.5 pt-2">
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[13px] font-medium">{e.name}</div>
+                    <div className="truncate text-[12.5px] font-medium">{e.name}</div>
                     <div className="tabular truncate text-[11px] text-muted-foreground">{meta(e)}</div>
                   </div>
                   {menu(e)}
@@ -508,8 +532,19 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
         </ul>
       )}
 
+      {here?.upload && selected.size === 0 && (
+        <button
+          type="button"
+          onClick={() => pick('files')}
+          className="fixed bottom-[calc(env(safe-area-inset-bottom)+80px)] right-4 z-30 grid size-14 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-[0_8px_22px_rgba(49,46,129,0.35)] lg:hidden"
+        >
+          <Plus className="size-6" />
+          <span className="sr-only">파일 올리기</span>
+        </button>
+      )}
+
       {selected.size > 0 && (
-        <div className="anim-rise floating fixed bottom-[calc(max(12px,env(safe-area-inset-bottom))+80px)] left-1/2 z-40 flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-1 rounded-2xl p-1.5 pl-4 lg:bottom-6">
+        <div className="anim-rise floating fixed bottom-[calc(env(safe-area-inset-bottom)+76px)] left-1/2 z-40 flex w-max max-w-[calc(100vw-20px)] -translate-x-1/2 items-center gap-0.5 rounded-xl p-1 pl-3.5 lg:bottom-6">
           <span className="tabular mr-2 whitespace-nowrap text-sm font-semibold">{selected.size}개 선택</span>
           {canPickedDownload && (
             <Button variant="ghost" size="sm" onClick={() => void download([...selected])}>
@@ -539,8 +574,8 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
       )}
 
       {dragging && (
-        <div className="anim-fade pointer-events-none fixed inset-0 z-40 grid place-items-center bg-[rgba(7,8,13,0.85)]">
-          <div className="grid place-items-center gap-4 rounded-3xl border-2 border-dashed border-primary/60 bg-selected px-16 py-14 text-center">
+        <div className="anim-fade pointer-events-none fixed inset-0 z-40 grid place-items-center bg-background/85">
+          <div className="grid place-items-center gap-4 rounded-2xl border-2 border-dashed border-primary/60 bg-selected px-16 py-14 text-center">
             <UploadCloud className="size-12 text-link" />
             <div className="text-lg font-semibold">여기에 놓으면 올라가요.</div>
             <div className="text-sm text-muted-foreground">{whereLabel(dir ?? '', user.role !== 'admin')}</div>
