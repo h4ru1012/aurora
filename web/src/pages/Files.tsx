@@ -381,7 +381,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
               </DropdownMenuContent>
             </DropdownMenu>
           )}
-          <div className="flex rounded-xl border border-border bg-white/[0.03] p-1">
+          <div className="flex rounded-xl border border-border bg-tint/[0.03] p-1">
             {(
               [
                 ['list', List, '목록'],
@@ -391,7 +391,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
               <Tooltip key={v} label={`${label}으로 보기`}>
                 <button
                   onClick={() => setView(v)}
-                  className={cn('grid size-9 place-items-center rounded-lg text-muted-foreground hover:text-foreground', view === v && 'bg-white/[0.08] text-foreground')}
+                  className={cn('grid size-9 place-items-center rounded-lg text-muted-foreground hover:text-foreground', view === v && 'bg-tint/[0.08] text-foreground')}
                 >
                   <Icon className="size-[18px]" />
                   <span className="sr-only">{label}</span>
@@ -479,7 +479,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
                   (isSel || drop.over === e.path) && 'shadow-[inset_0_0_0_2px_var(--primary)]',
                 )}
               >
-                <div className="relative aspect-[4/3] overflow-hidden bg-white/[0.02]">
+                <div className="relative aspect-[4/3] overflow-hidden bg-tint/[0.02]">
                   {hasThumb(e) && capsOf(e).open ? (
                     <img src={urls.thumb(e.path, 480)} alt="" draggable={false} loading="lazy" decoding="async" className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" onError={(ev) => (ev.currentTarget.style.visibility = 'hidden')} />
                   ) : (

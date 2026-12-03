@@ -221,7 +221,7 @@ export function MoveDialog({
         <ChevronDown className={cn('text-muted-foreground transition-transform', place !== p && '-rotate-90')} />
       </button>
       {place === p && (
-        <div className="border-t border-border bg-white/[0.02]">
+        <div className="border-t border-border bg-tint/[0.02]">
           {rest.length > 0 && (
             <div className="flex min-w-0 flex-wrap items-center gap-1 px-3 pt-2 text-[13px]">
               <button className="rounded-md px-1.5 py-0.5 text-text-2 hover:bg-hover" onClick={() => setDir(root)}>

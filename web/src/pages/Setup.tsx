@@ -29,9 +29,9 @@ const STEPS = [
 
 function Toggle({ icon, title, desc, checked, onChange, children }: { icon: ReactNode; title: string; desc: string; checked: boolean; onChange: (v: boolean) => void; children?: ReactNode }) {
   return (
-    <div className="rounded-xl border border-border bg-white/[0.02] p-3.5">
+    <div className="rounded-xl border border-border bg-tint/[0.02] p-3.5">
       <label className="flex cursor-pointer items-center gap-3">
-        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-link [&_svg]:size-4">{icon}</span>
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-tint/[0.05] text-link [&_svg]:size-4">{icon}</span>
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold">{title}</span>
           <span className="block text-xs leading-snug text-muted-foreground">{desc}</span>
@@ -153,7 +153,7 @@ export function SetupPage() {
             {!done && (
               <div className="mt-5 flex gap-1.5 md:hidden">
                 {STEPS.map((_, i) => (
-                  <span key={i} className={cn('h-1.5 flex-1 rounded-full', i <= step ? 'bg-primary' : 'bg-white/10')} />
+                  <span key={i} className={cn('h-1.5 flex-1 rounded-full', i <= step ? 'bg-primary' : 'bg-tint/10')} />
                 ))}
               </div>
             )}

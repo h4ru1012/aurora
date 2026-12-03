@@ -70,7 +70,7 @@ export function FileIcon({
   const dims = size === 'sm' ? 'size-8 rounded-[9px] [&_svg]:size-4' : size === 'lg' ? 'size-14 rounded-2xl [&_svg]:size-6' : 'size-10 rounded-xl [&_svg]:size-[18px]';
   if (thumb && !failed && (kind === 'image' || kind === 'video')) {
     return (
-      <span className={cn('relative block shrink-0 overflow-hidden bg-white/5', dims, className)}>
+      <span className={cn('relative block shrink-0 overflow-hidden bg-tint/5', dims, className)}>
         <img src={thumb} alt="" loading="lazy" decoding="async" className="size-full object-cover" onError={() => setFailed(true)} />
         {kind === 'video' && (
           <span className="absolute bottom-0.5 right-0.5 grid size-4 place-items-center rounded-[5px] bg-black/60 [&_svg]:!size-2.5">

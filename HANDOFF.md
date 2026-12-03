@@ -14,7 +14,7 @@
 - 규칙: 글꼴 Noto Sans KR 하나(Inter 빼기), 유리·흐림·과한 애니메이션 없음, 강조색 한 가지(라이트 #4f46e5 / 다크 #6366f1), 사이드바 인디고(라이트 #1e1b4b / 다크 #17143d), 폰은 위쪽 바 인디고 + 아래 탭 바 + + 버튼, 메뉴·대화상자는 폰에서 아래 시트.
 - 라이트/다크: 기기 설정 따라감(index.html 의 class="dark" 고정을 바꿈). 하드코딩된 `white/[..]` 클래스는 테마 따라 바뀌는 `tint/[..]` 로.
 - 체크리스트(끝나면 [x]):
-  - [ ] 1 토큰·글꼴·라이트/다크 전환 (index.css, index.html)
+  - [x] 1 토큰·글꼴·라이트/다크 전환 — index.css 토큰을 라이트(:root)/다크(@media prefers-color-scheme) 로, `dark:` 변형도 media 로(CSP 가 inline script 막아서 html class 방식 못 씀), 새 토큰 --sidebar* / --tint(+ Tailwind color-tint·sidebar*), 반지름 10px 로 줄임, bg-primary-gradient·bg-logo-gradient 는 단색, Inter 패키지 제거(Noto Sans KR 만), index.html theme-color 두 개(라이트 #1e1b4b/다크 #17143d), Toaster theme=system, 모든 `bg-white/`·`border-white/` → `-tint/`
   - [ ] 2 틀: 사이드바·위쪽 바·폰 탭 바·+ 버튼 (AppShell.tsx)
   - [ ] 3 기본 부품: button/input/dialog/dropdown/tabs/switch/checkbox/misc (components/ui)
   - [ ] 4 파일 화면: 목록 줄·종류별 아이콘 색·갤러리 보기(사진 폴더 자동, 폴더마다 기억)·선택 막대·업로드 패널 (Files.tsx, FileIcon.tsx, UploadPanel.tsx)

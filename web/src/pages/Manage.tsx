@@ -134,7 +134,7 @@ function Card({ title, icon, children, className, action }: { title: string; ico
   return (
     <section className={cn('glass rounded-2xl p-5', className)}>
       <header className="mb-4 flex items-center gap-2.5">
-        <span className="grid size-8 place-items-center rounded-lg bg-white/[0.05] text-link [&_svg]:size-4">{icon}</span>
+        <span className="grid size-8 place-items-center rounded-lg bg-tint/[0.05] text-link [&_svg]:size-4">{icon}</span>
         <h2 className="flex-1 text-[15px] font-semibold">{title}</h2>
         {action}
       </header>
@@ -347,7 +347,7 @@ function Overview() {
                 ['ffprobe', s.tools.ffprobe, '영상 길이·해상도'],
               ] as const
             ).map(([name, v, use]) => (
-              <div key={name} className="flex items-center gap-3 rounded-xl border border-border bg-white/[0.02] px-3.5 py-3">
+              <div key={name} className="flex items-center gap-3 rounded-xl border border-border bg-tint/[0.02] px-3.5 py-3">
                 {v ? <CheckCircle2 className="size-[18px] text-ok" /> : <XCircle className="size-[18px] text-danger-soft" />}
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-semibold">{name}</div>
@@ -361,7 +361,7 @@ function Overview() {
           <ul className="grid gap-1">
             {tasks.map((t) => (
               <li key={t.action} className="flex items-center gap-3 rounded-xl px-1 py-2">
-                <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg bg-white/[0.05] text-muted-foreground [&_svg]:size-4', t.danger && 'text-danger-soft')}>{t.icon}</span>
+                <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg bg-tint/[0.05] text-muted-foreground [&_svg]:size-4', t.danger && 'text-danger-soft')}>{t.icon}</span>
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-medium">{t.title}</div>
                   <div className="text-xs leading-snug text-muted-foreground">{t.desc}</div>
