@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aurora — 계산으로 그린 하늘 시험</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #F5F6FB; font-family: 'Noto Sans KR', sans-serif; color: #17182B; font-size: 14px; }
+  .app { display: flex; min-height: 100vh; }
+  aside { width: 232px; flex-shrink: 0; background: #fff; border-right: 1px solid #E8E9F2; padding: 20px 14px; display: flex; flex-direction: column; gap: 2px; }
+  .logo { font-weight: 900; font-size: 19px; padding: 0 10px 22px; display: flex; align-items: center; gap: 9px; }
+  .logo i { width: 28px; height: 28px; border-radius: 9px; background: #4F46E5; display: block; }
+  nav a { text-decoration: none; height: 40px; padding: 0 12px; border-radius: 10px; display: flex; align-items: center; color: #4A4B63; }
+  nav a.on { background: #EEF0FF; color: #2E2A8A; font-weight: 700; }
+  main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .banner { position: relative; height: 330px; overflow: hidden; background: #0B1020; }
+  .banner canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .hello { position: relative; padding: 34px 40px; color: #fff; text-shadow: 0 1px 10px rgba(10,15,40,.55); }
+  .hello .when { font-size: 14.5px; font-weight: 700; }
+  .hello h1 { margin: 6px 0 0; font-size: 40px; font-weight: 900; letter-spacing: -1px; }
+  .hello .sub { font-size: 15.5px; font-weight: 600; margin-top: 8px; }
+  .bar { display: flex; gap: 12px; margin: -30px 32px 0; position: relative; }
+  .bar label { flex: 1; height: 60px; border-radius: 18px; background: #fff; box-shadow: 0 14px 34px rgba(30,40,90,.16); display: flex; align-items: center; gap: 12px; padding: 0 22px; }
+  .bar input { flex: 1; border: 0; outline: 0; font: inherit; font-size: 16px; }
+  .bar button { height: 60px; padding: 0 26px; border-radius: 18px; border: 0; background: #4F46E5; color: #fff; font: inherit; font-weight: 800; font-size: 15.5px; box-shadow: 0 14px 34px rgba(79,70,229,.32); }
+  .rows { margin: 20px 32px; background: #fff; border: 1px solid #E8E9F2; border-radius: 18px; padding: 4px 10px; }
+  .row { display: grid; grid-template-columns: 44px 1fr 90px 110px; align-items: center; height: 46px; padding: 0 10px; border-top: 1px solid #F1F2F7; }
+  .row:first-child { border-top: 0; }
+  .row span:nth-child(3), .row span:nth-child(4) { text-align: right; color: #55566E; }
+  .tile { width: 32px; height: 32px; border-radius: 9px; }
+  .ctl { position: fixed; right: 16px; bottom: 16px; background: #fff; border: 1px solid #E8E9F2; border-radius: 14px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.12); display: flex; flex-direction: column; gap: 8px; font-size: 13px; z-index: 9; }
+  .ctl .btns { display: flex; gap: 6px; }
+  .ctl button { font: inherit; border: 1px solid #D9DBE8; background: #fff; border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+  .ctl input[type=range] { width: 220px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="logo"><i></i>Aurora</div>
+    <nav>
+      <a class="on" href="#">스토리지</a><a href="#">최근 파일</a><a href="#">공유 링크</a><a href="#">휴지통</a><a href="#">관리</a>
+    </nav>
+  </aside>
+  <main>
+    <section class="banner" aria-label="인사">
+      <canvas id="sky" aria-hidden="true"></canvas>
+      <div class="hello">
+        <div class="when" id="when"></div>
+        <h1 id="hello"></h1>
+        <div class="sub" id="sub"></div>
+      </div>
+    </section>
+    <div class="bar">
+      <label><input type="search" aria-label="검색" placeholder="파일이나 폴더 찾기"></label>
+      <button type="button">올리기</button>
+    </div>
+    <div class="rows">
+      <div class="row"><span class="tile" style="background:#FCE7F3"></span><span>사진</span><span>412 GB</span><span>10분 전</span></div>
+      <div class="row"><span class="tile" style="background:#FFEDD5"></span><span>영상</span><span>640 GB</span><span>1시간 전</span></div>
+      <div class="row"><span class="tile" style="background:#DBEAFE"></span><span>문서</span><span>8 GB</span><span>어제</span></div>
+      <div class="row"><span class="tile" style="background:#CCFBF1"></span><span>CDN</span><span>1.2 GB</span><span>어제</span></div>
+    </div>
+  </main>
+</div>
+
+<div class="ctl">
+  <div>시간 <b id="hv"></b></div>
+  <input id="hour" type="range" min="0" max="24" step="0.25" value="14" aria-label="시간">
+  <div class="btns">
+    <button type="button" data-h="7">아침 7시</button><button type="button" data-h="13">낮 1시</button>
+    <button type="button" data-h="18">저녁 6시</button><button type="button" data-h="23">밤 11시</button>
+  </div>
+  <label><input id="anim" type="checkbox"> 구름·오로라 움직이기</label>
+</div>
+
+<script id="vs" type="x-shader/x-vertex">
+attribute vec2 a;
+void main(){ gl_Position = vec4(a, 0.0, 1.0); }
+</script>
+<script id="fs" type="x-shader/x-fragment">
+precision highp float;
+uniform vec2 uRes;
+uniform float uHour;
+uniform float uTime;
+#define PI 3.14159265
+
+// ---------- noise ----------
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float hash3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float noise(vec2 p){
+  vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float fbm(vec2 p){
+  float v = 0.0, a = 0.5; mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
+  for (int i = 0; i < 6; i++) { v += a * noise(p); p = m * p; a *= 0.5; }
+  return v;
+}
+
+// ---------- atmosphere (single scattering, Rayleigh + Mie) ----------
+const float R_PLANET = 6371e3;
+const float R_ATMOS = 6471e3;
+const vec3 K_RLH = vec3(5.5e-6, 13.0e-6, 22.4e-6);
+const float K_MIE = 9e-6;
+const float SH_RLH = 8e3;
+const float SH_MIE = 1.2e3;
+const float G_MIE = 0.758;
+
+vec2 rsi(vec3 r0, vec3 rd, float sr){
+  float a = dot(rd, rd), b = 2.0 * dot(rd, r0), c = dot(r0, r0) - sr * sr;
+  float d = b * b - 4.0 * a * c;
+  if (d < 0.0) return vec2(1e5, -1e5);
+  return vec2((-b - sqrt(d)) / (2.0 * a), (-b + sqrt(d)) / (2.0 * a));
+}
+
+vec3 atmosphere(vec3 r, vec3 pSun, float iSun, out vec3 trans){
+  vec3 r0 = vec3(0.0, R_PLANET + 1.0e3, 0.0);
+  trans = vec3(1.0);
+  vec2 p = rsi(r0, r, R_ATMOS);
+  if (p.x > p.y) return vec3(0.0);
+  vec2 pp = rsi(r0, r, R_PLANET);
+  if (pp.x > 0.0) p.y = min(p.y, pp.x);
+  float iStep = (p.y - max(p.x, 0.0)) / 16.0;
+  float iT = max(p.x, 0.0);
+  vec3 tR = vec3(0.0), tM = vec3(0.0);
+  float odR = 0.0, odM = 0.0;
+  float mu = dot(r, pSun), mumu = mu * mu, gg = G_MIE * G_MIE;
+  float pR = 3.0 / (16.0 * PI) * (1.0 + mumu);
+  float pM = 3.0 / (8.0 * PI) * ((1.0 - gg) * (mumu + 1.0)) / (pow(1.0 + gg - 2.0 * mu * G_MIE, 1.5) * (2.0 + gg));
+  for (int i = 0; i < 16; i++) {
+    vec3 ip = r0 + r * (iT + iStep * 0.5);
+    float ih = length(ip) - R_PLANET;
+    float sR = exp(-ih / SH_RLH) * iStep;
+    float sM = exp(-ih / SH_MIE) * iStep;
+    odR += sR; odM += sM;
+    float jStep = rsi(ip, pSun, R_ATMOS).y / 8.0;
+    float jT = 0.0, jR = 0.0, jM = 0.0;
+    for (int j = 0; j < 8; j++) {
+      vec3 jp = ip + pSun * (jT + jStep * 0.5);
+      float jh = length(jp) - R_PLANET;
+      jR += exp(-jh / SH_RLH) * jStep;
+      jM += exp(-jh / SH_MIE) * jStep;
+      jT += jStep;
+    }
+    vec3 att = exp(-(K_MIE * (odM + jM) + K_RLH * (odR + jR)));
+    tR += sR * att; tM += sM * att;
+    iT += iStep;
+  }
+  trans = exp(-(K_RLH * odR + K_MIE * 1.1 * odM));
+  return iSun * (pR * K_RLH * tR + pM * K_MIE * tM);
+}
+
+// Colour of sunlight after crossing the air from the sun down to us.
+vec3 sunLight(vec3 pSun){
+  vec3 r0 = vec3(0.0, R_PLANET + 1.0e3, 0.0);
+  float len = rsi(r0, pSun, R_ATMOS).y;
+  float step = len / 12.0, t = 0.0, odR = 0.0, odM = 0.0;
+  for (int i = 0; i < 12; i++) {
+    vec3 p = r0 + pSun * (t + step * 0.5);
+    float h = length(p) - R_PLANET;
+    odR += exp(-h / SH_RLH) * step; odM += exp(-h / SH_MIE) * step;
+    t += step;
+  }
+  return exp(-(K_RLH * odR + K_MIE * 1.1 * odM));
+}
+
+// ---------- aurora (layered curtains of folded noise) ----------
+mat2 mm2(float a){ float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
+const mat2 m2 = mat2(0.95534, 0.29552, -0.29552, 0.95534);
+float tri(float x){ return clamp(abs(fract(x) - 0.5), 0.01, 0.49); }
+vec2 tri2(vec2 p){ return vec2(tri(p.x) + tri(p.y), tri(p.y + tri(p.x))); }
+float triNoise2d(vec2 p, float spd){
+  float z = 1.8, z2 = 2.5, rz = 0.0;
+  p *= mm2(p.x * 0.06);
+  vec2 bp = p;
+  for (int i = 0; i < 5; i++) {
+    vec2 dg = tri2(bp * 1.85) * 0.75;
+    dg *= mm2(uTime * spd);
+    p -= dg / z2;
+    bp *= 1.3; z2 *= 0.45; z *= 0.42;
+    p *= 1.21 + (rz - 1.0) * 0.02;
+    rz += tri(p.x + tri(p.y)) * z;
+    p *= -m2;
+  }
+  return clamp(1.0 / pow(rz * 29.0, 1.3), 0.0, 0.55);
+}
+vec4 aurora(vec3 rd){
+  vec3 ro = vec3(0.0, 0.0, -6.7);
+  vec4 col = vec4(0.0), avg = vec4(0.0);
+  for (int k = 0; k < 50; k++) {
+    float i = float(k);
+    float of = 0.006 * hash(gl_FragCoord.xy) * smoothstep(0.0, 15.0, i);
+    float pt = ((0.8 + pow(i, 1.4) * 0.002) - ro.y) / (rd.y * 2.0 + 0.4);
+    pt -= of;
+    vec3 bpos = ro + pt * rd;
+    float rzt = triNoise2d(bpos.zx, 0.06);
+    vec4 c2 = vec4(0.0, 0.0, 0.0, rzt);
+    c2.rgb = (sin(1.0 - vec3(2.15, -0.5, 1.2) + i * 0.043) * 0.5 + 0.5) * rzt;
+    avg = mix(avg, c2, 0.5);
+    col += avg * exp2(-i * 0.065 - 2.5) * smoothstep(0.0, 5.0, i);
+  }
+  col *= clamp(rd.y * 15.0 + 0.4, 0.0, 1.0);
+  return col * 1.8;
+}
+
+// ---------- stars and the milky way ----------
+vec3 stars(vec3 rd){
+  vec3 col = vec3(0.0);
+  for (int l = 0; l < 3; l++) {
+    float sc = 180.0 + float(l) * 170.0;
+    vec3 p = rd * sc;
+    vec3 c = floor(p);
+    vec3 f = fract(p) - 0.5;
+    float h = hash3(c);
+    if (h > 0.982) {
+      vec3 o = vec3(hash3(c + 1.7), hash3(c + 3.1), hash3(c + 5.3)) - 0.5;
+      float d = length(f - o * 0.6);
+      float b = smoothstep(0.16, 0.0, d) * pow((h - 0.982) / 0.018, 2.0);
+      float tw = 0.75 + 0.25 * sin(uTime * 2.0 + h * 80.0);
+      col += b * tw * mix(vec3(1.0, 0.82, 0.66), vec3(0.72, 0.82, 1.0), hash3(c + 9.0)) * (l == 0 ? 3.0 : 1.4);
+    }
+  }
+  vec3 n = normalize(vec3(0.35, 0.55, 0.76));
+  float d = dot(rd, n);
+  float band = exp(-d * d * 22.0);
+  float dust = fbm(vec2(atan(rd.x, -rd.z) * 3.0, rd.y * 6.0) + 7.0);
+  float lanes = smoothstep(0.35, 0.7, fbm(vec2(atan(rd.x, -rd.z) * 9.0, rd.y * 18.0)));
+  col += band * (0.06 * dust + 0.02) * vec3(0.75, 0.78, 1.0) * (1.0 - 0.6 * lanes);
+  return col;
+}
+
+// ---------- mountains ----------
+float ridge(float az, float seed, float freq, float base, float amp){
+  float n = fbm(vec2(az * freq + seed, seed * 1.3));
+  float sharp = 1.0 - abs(noise(vec2(az * freq * 2.3 + seed * 2.0, seed)) * 2.0 - 1.0);
+  return base + amp * (n * 0.8 + sharp * 0.25);
+}
+
+vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+
+void main(){
+  vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / (0.5 * uRes.y);
+  float pitch = 0.22;
+  vec3 fw = normalize(vec3(0.0, sin(pitch), -cos(pitch)));
+  vec3 rt = vec3(1.0, 0.0, 0.0);
+  vec3 up = cross(rt, fw);
+  vec3 rd = normalize(fw + (rt * uv.x + up * uv.y) * 0.42);
+
+  float h = uHour;
+  // Sun: rises left at 6, highest at noon, sets right at 18.
+  float ts = (h - 6.0) / 12.0;
+  float sunEl = 0.95 * pow(max(sin(PI * ts), 0.0), 1.6) - 0.03;
+  if (ts < 0.0 || ts > 1.0) sunEl = -0.6 * sin(PI * clamp(abs(ts < 0.0 ? ts : ts - 1.0), 0.0, 1.0)) - 0.02;
+  float sunAz = mix(-1.15, 1.15, clamp(ts, 0.0, 1.0));
+  vec3 sunDir = normalize(vec3(cos(sunEl) * sin(sunAz), sin(sunEl), -cos(sunEl) * cos(sunAz)));
+  // Moon: rises left at 18, sets right at 6.
+  float tm = mod(h - 18.0 + 24.0, 24.0) / 12.0;
+  float moonEl = tm <= 1.0 ? 0.8 * sin(PI * tm) : -0.3;
+  float moonAz = mix(-1.0, 1.0, clamp(tm, 0.0, 1.0));
+  vec3 moonDir = normalize(vec3(cos(moonEl) * sin(moonAz), sin(moonEl), -cos(moonEl) * cos(moonAz)));
+
+  float night = smoothstep(0.02, -0.22, sunEl);
+  vec3 sunCol = sunLight(sunDir);
+
+  // Sky
+  vec3 trans;
+  vec3 sky = atmosphere(rd, sunDir, 22.0, trans);
+  vec3 tMoon;
+  sky += atmosphere(rd, moonDir, 22.0 * 0.004, tMoon) * night * step(0.0, moonEl);
+  sky += vec3(0.0008, 0.0014, 0.0035) * night;
+
+  // Sun disk and glow
+  float mu = dot(rd, sunDir);
+  sky += sunCol * trans * 40.0 * smoothstep(0.99996, 0.99999, mu);
+  sky += sunCol * trans * 0.6 * pow(max(mu, 0.0), 600.0);
+
+  // Night: stars, milky way, aurora, moon
+  if (night > 0.0 && rd.y > -0.05) {
+    float hz = smoothstep(-0.02, 0.12, rd.y);
+    sky += stars(rd) * night * hz * 0.6;
+    vec4 au = smoothstep(0.0, 1.5, aurora(rd)) * night;
+    sky = sky * (1.0 - au.a * 0.4) + au.rgb * 0.4;
+    float mm = dot(rd, moonDir);
+    float disk = smoothstep(0.99990, 0.99993, mm);
+    if (disk > 0.0) {
+      vec3 local = rd - moonDir * mm;
+      float maria = fbm(local.xy * 900.0 + 3.0);
+      sky = mix(sky, vec3(0.95, 0.93, 0.85) * (0.75 + 0.35 * maria) * 1.4, disk * step(0.0, moonEl));
+    }
+    sky += vec3(0.8, 0.82, 0.9) * 0.05 * pow(max(mm, 0.0), 2500.0) * step(0.0, moonEl);
+  }
+
+  // Clouds on a high layer, lit by the sun (or faintly by the moon)
+  if (rd.y > 0.0) {
+    float t = 1.0 / (rd.y + 0.035);
+    vec2 cp = rd.xz * t * 0.9 + vec2(uTime * 0.01, 0.0);
+    float cover = mix(0.48, 0.66, night);
+    float d = smoothstep(cover, cover + 0.28, fbm(cp * 1.2 + vec2(3.0, 1.0)));
+    if (d > 0.0) {
+      float d2 = smoothstep(cover, cover + 0.28, fbm((cp + normalize(sunDir.xz + 1e-4) * 0.08) * 1.2 + vec2(3.0, 1.0)));
+      float shade = clamp(1.0 - (d2 - d) * 3.0, 0.2, 1.25);
+      vec3 lightC = mix(sunCol * 2.4 * max(sunEl + 0.12, 0.0), vec3(0.03, 0.035, 0.05), night);
+      vec3 amb = atmosphere(normalize(vec3(rd.x, 0.25, rd.z)), sunDir, 22.0, trans) * 0.9 + vec3(0.006, 0.008, 0.015) * night;
+      vec3 cc = lightC * shade + amb;
+      cc += sunCol * 1.6 * pow(max(mu, 0.0), 10.0) * d * (1.0 - d) * (1.0 - night);
+      float fade = exp(-t * 0.13);
+      sky = mix(sky, cc, d * 0.92 * fade);
+    }
+  }
+
+  // Mountains: four ridges, further ones fade into the air.
+  float az = atan(rd.x, -rd.z);
+  float el = asin(clamp(rd.y, -1.0, 1.0));
+  vec3 col = sky;
+  vec3 hzDir = normalize(vec3(rd.x, 0.015, rd.z));
+  vec3 tt;
+  vec3 hzCol = atmosphere(hzDir, sunDir, 22.0, tt) + vec3(0.0015, 0.0025, 0.006) * night;
+  float r0 = ridge(az, 1.0, 2.2, 0.035, 0.11);
+  float r1 = ridge(az, 5.0, 3.1, 0.005, 0.10);
+  float r2 = ridge(az, 9.0, 4.6, -0.03, 0.09);
+  float r3 = ridge(az, 13.0, 7.0, -0.075, 0.08);
+  vec3 albedo = vec3(0.10, 0.13, 0.11);
+  vec3 lit = albedo * (hzCol * 0.9 + sunCol * max(sunEl, 0.0) * 1.6);
+  float shadeV = 0.0;
+  if (el < r0) { shadeV = 0.75; col = mix(lit * 1.1, hzCol * 1.0, 0.62); }
+  if (el < r1) { shadeV = 0.55; col = mix(lit, hzCol, 0.4); }
+  if (el < r2) { shadeV = 0.35; col = mix(lit * 0.8, hzCol, 0.2); }
+  if (el < r3) {
+    float tex = fbm(vec2(az * 60.0, el * 90.0));
+    col = mix(lit * (0.45 + 0.4 * tex), hzCol, 0.06);
+  }
+
+  float exposure = mix(0.95, 7.0, night);
+  col = aces(col * exposure);
+  col = pow(col, vec3(1.0 / 2.2));
+  col += (hash(gl_FragCoord.xy + fract(uTime)) - 0.5) / 255.0;
+  gl_FragColor = vec4(col, 1.0);
+}
+</script>
+<script>
+(() => {
+  const canvas = document.getElementById('sky');
+  const gl = canvas.getContext('webgl', { preserveDrawingBuffer: true, antialias: false });
+  if (!gl) { document.querySelector('.banner').style.background = 'linear-gradient(#4C8FE0,#D8ECFB)'; return; }
+  const sh = (type, id) => {
+    const s = gl.createShader(type); gl.shaderSource(s, document.getElementById(id).textContent); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.error(gl.getShaderInfoLog(s)); throw new Error('shader'); }
+    return s;
+  };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, 'vs')); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, 'fs'));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+  const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const uRes = gl.getUniformLocation(prog, 'uRes'), uHour = gl.getUniformLocation(prog, 'uHour'), uTime = gl.getUniformLocation(prog, 'uTime');
+
+  let hour = 14, t0 = performance.now(), animate = false, raf = 0;
+  const size = () => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  };
+  const draw = () => {
+    size();
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.uniform2f(uRes, canvas.width, canvas.height);
+    gl.uniform1f(uHour, hour);
+    gl.uniform1f(uTime, (performance.now() - t0) / 1000);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  };
+  const loop = () => { draw(); if (animate) raf = requestAnimationFrame(loop); };
+
+  const words = (h) => {
+    const H = Math.floor(h) % 24;
+    const hh = H === 0 ? '밤 12시' : H < 12 ? `오전 ${H}시` : H === 12 ? '낮 12시' : `오후 ${H - 12}시`;
+    let hello, sub;
+    if (H >= 5 && H < 9) { hello = '좋은 아침이에요, 관리자님'; sub = '밤사이 새 파일 3개가 들어왔어요'; }
+    else if (H >= 9 && H < 16) { hello = '좋은 오후예요, 관리자님'; sub = '오늘 새 파일 18개 · 2.7 TB 비어 있어요'; }
+    else if (H >= 16 && H < 19) { hello = '오늘 하루도 수고했어요'; sub = '오늘 올라온 사진 14장을 볼까요?'; }
+    else { hello = '좋은 밤이에요, 관리자님'; sub = '오늘도 잘 보관했어요 · 백업은 새벽 3시에 돌아가요'; }
+    document.getElementById('when').textContent = `12월 3일 수요일 · ${hh}`;
+    document.getElementById('hello').textContent = hello;
+    document.getElementById('sub').textContent = sub;
+    document.getElementById('hv').textContent = hh;
+  };
+  window.setHour = (h) => { hour = h; document.getElementById('hour').value = h; words(h); draw(); };
+  document.getElementById('hour').addEventListener('input', (e) => window.setHour(Number(e.target.value)));
+  document.querySelectorAll('.ctl [data-h]').forEach((b) => b.addEventListener('click', () => window.setHour(Number(b.dataset.h))));
+  document.getElementById('anim').addEventListener('change', (e) => { animate = e.target.checked; cancelAnimationFrame(raf); loop(); });
+  window.addEventListener('resize', draw);
+  const q = Number(new URLSearchParams(location.search).get('h'));
+  window.setHour(Number.isFinite(q) && location.search.includes('h=') ? q : new Date().getHours() + new Date().getMinutes() / 60);
+})();
+</script>
+</body>
+</html>
