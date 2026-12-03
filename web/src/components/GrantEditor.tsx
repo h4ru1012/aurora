@@ -43,7 +43,7 @@ function SubfolderPicker({ open, onClose, onPick, taken }: { open: boolean; onCl
             </span>
           ))}
         </div>
-        <div className="h-[280px] overflow-y-auto rounded-xl border border-border bg-white/[0.02] p-1.5">
+        <div className="h-[280px] overflow-y-auto rounded-xl border border-border bg-tint/[0.02] p-1.5">
           {dir && (
             <button className="flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground hover:bg-hover" onClick={() => setDir(dir.split('/').slice(0, -1).join('/'))}>
               <CornerLeftUp className="size-4" /> 위 폴더로
@@ -103,7 +103,7 @@ export function GrantEditor({ value, onChange }: { value: Grant[]; onChange: (v:
 
   return (
     <div className="grid gap-2">
-      <div className="grid max-h-[min(440px,58dvh)] gap-1.5 overflow-y-auto rounded-xl border border-border bg-white/[0.02] p-1.5">
+      <div className="grid max-h-[min(440px,58dvh)] gap-1.5 overflow-y-auto rounded-xl border border-border bg-tint/[0.02] p-1.5">
         {all.map((path) => {
           const g = grantOf(path);
           const isSub = path.includes('/');

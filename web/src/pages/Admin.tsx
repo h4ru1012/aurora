@@ -77,7 +77,7 @@ function FolderPicker({ value, onChange }: { value: string[]; onChange: (v: stri
   const all = [...new Set([...(data?.folders ?? []), ...value])];
   if (!all.length) return <p className="text-sm text-muted-foreground">NAS 에 폴더가 아직 없어요.</p>;
   return (
-    <div className="grid max-h-[260px] gap-1 overflow-y-auto rounded-xl border border-border bg-white/[0.02] p-1.5">
+    <div className="grid max-h-[260px] gap-1 overflow-y-auto rounded-xl border border-border bg-tint/[0.02] p-1.5">
       {all.map((f) => {
         const on = value.includes(f);
         return (
@@ -309,7 +309,7 @@ function InviteList() {
               <span className="flex w-full flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                 쓴 사람:
                 {i.usedBy.map((u) => (
-                  <span key={`${u.username}-${u.usedAt}`} className="inline-flex items-center gap-1 rounded-md border border-border bg-white/[0.04] px-1.5 py-0.5 text-text-2" title={new Date(u.usedAt).toLocaleString('ko-KR')}>
+                  <span key={`${u.username}-${u.usedAt}`} className="inline-flex items-center gap-1 rounded-md border border-border bg-tint/[0.04] px-1.5 py-0.5 text-text-2" title={new Date(u.usedAt).toLocaleString('ko-KR')}>
                     {u.name} <span className="text-muted-foreground">@{u.username}</span>
                     <span className={u.status === 'active' ? 'text-ok-soft' : u.status === 'pending' ? 'text-warn-soft' : u.status === 'rejected' ? 'text-danger-soft' : 'text-muted-foreground'}>
                       · {u.status === 'active' ? '승인됨' : u.status === 'pending' ? '대기' : u.status === 'disabled' ? '정지' : u.status === 'rejected' ? '거부' : '삭제됨'}
@@ -517,7 +517,7 @@ export function MembersPanel() {
                               </span>
                             )),
                             ...(u.folders ?? []).map((f) => (
-                            <span key={f.path} className="max-w-[260px] truncate rounded-md border border-border bg-white/[0.04] px-2 py-0.5 text-xs text-text-2" title={permSummary(f)}>
+                            <span key={f.path} className="max-w-[260px] truncate rounded-md border border-border bg-tint/[0.04] px-2 py-0.5 text-xs text-text-2" title={permSummary(f)}>
                               {f.path} <span className="text-muted-foreground">· {permSummary(f)}</span>
                             </span>
                             )),

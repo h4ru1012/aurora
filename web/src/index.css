@@ -1,61 +1,111 @@
 @import "tailwindcss";
-@import "@fontsource-variable/inter";
 @import "@fontsource-variable/noto-sans-kr";
 
-@custom-variant dark (&:where(.dark, .dark *));
+/* Light or dark follows the device (no switch of our own: the CSP allows no inline script). */
+@custom-variant dark (@media (prefers-color-scheme: dark));
 
 /*
- * Design tokens. The default theme is the WebFTP "glass dark" design; a different
- * theme only has to redefine these variables (e.g. :root[data-theme="mono"]).
+ * Design tokens: the indigo design (docs/design/screens-indigo.html). Light values here, dark values below.
+ * Names are older than the design (glass = card surface, link = accent text); components use the names only.
  */
 :root {
-  --background: #07080d;
-  --foreground: #f4f5f7;
-  --text-2: #c3c9d4;
-  --muted-foreground: #9aa3b2;
-  --link: #aba4f2;
+  color-scheme: light;
+  --background: #ffffff;
+  --foreground: #111827;
+  --text-2: #374151;
+  --muted-foreground: #6b7280;
+  --link: #4338ca;
 
-  /* Solid surfaces (no see-through glass): cards, the sidebar, and things that float (menus, dialogs). */
-  --glass: #11131b;
-  --glass-strong: #0e1017;
-  --floating: #1a1d28;
-  --border: rgba(255, 255, 255, 0.09);
-  --border-strong: rgba(255, 255, 255, 0.14);
-  --input: rgba(255, 255, 255, 0.05);
-  --hover: rgba(255, 255, 255, 0.05);
+  /* Surfaces: cards, a second quieter surface, and things that float (menus, dialogs). */
+  --glass: #ffffff;
+  --glass-strong: #f8f9fb;
+  --floating: #ffffff;
+  --border: #eceef2;
+  --border-strong: #dfe2e8;
+  --input: #f6f7f9;
+  --hover: #f4f4f9;
+  /* For see-through tints that must work on both themes: tint/[0.05] = a little darker (light) or lighter (dark). */
+  --tint: #111827;
 
-  /* Brand: #5A4FCF and its neighbours (used for gradients, charts, file icons). */
-  --primary: #5a4fcf;
-  --primary-light: #7d74e6;
-  --primary-2: #4237b0;
-  --brand-blue: #5b7fe6;
-  --brand-violet: #8a5ad8;
+  /* One accent: indigo. */
+  --primary: #4f46e5;
+  --primary-light: #6366f1;
+  --primary-2: #4338ca;
+  --brand-blue: #6366f1;
+  --brand-violet: #7c3aed;
   --primary-foreground: #ffffff;
-  --accent-2: #8aa6f5;
-  --selected: rgba(90, 79, 207, 0.18);
-  --selected-ring: rgba(90, 79, 207, 0.45);
+  --accent-2: #4f6bd8;
+  --selected: #eef0ff;
+  --selected-ring: rgba(79, 70, 229, 0.35);
 
-  --ok: #34d399;
-  --ok-soft: #6ee7b7;
-  --warn: #f59e0b;
-  --warn-soft: #fcd34d;
-  --danger: #f43f5e;
-  --danger-soft: #fda4af;
+  /* "-soft" ones are used as text on tinted backgrounds, so they are dark enough to read on white. */
+  --ok: #16a34a;
+  --ok-soft: #15803d;
+  --warn: #d97706;
+  --warn-soft: #b45309;
+  --danger: #dc2626;
+  --danger-soft: #dc2626;
 
-  --ring: rgba(125, 116, 230, 0.7);
-  --radius: 14px;
-  --shadow-float: 0 20px 50px rgba(0, 0, 0, 0.55);
-  --glow: 0 8px 24px rgba(90, 79, 207, 0.45);
+  /* The indigo sidebar (and the phone's top bar). */
+  --sidebar: #1e1b4b;
+  --sidebar-fg: #eef0ff;
+  --sidebar-muted: #a5a8d6;
+  --sidebar-active: rgba(255, 255, 255, 0.12);
+  --sidebar-line: rgba(255, 255, 255, 0.1);
 
-  --page-bg:
-    radial-gradient(900px 600px at 0% 0%, rgba(90, 79, 207, 0.26), transparent 60%),
-    radial-gradient(800px 600px at 100% 10%, rgba(91, 127, 230, 0.13), transparent 60%),
-    radial-gradient(700px 500px at 60% 100%, rgba(138, 90, 216, 0.12), transparent 60%),
-    #07080d;
+  --ring: rgba(79, 70, 229, 0.5);
+  --radius: 10px;
+  --shadow-float: 0 14px 36px rgba(17, 24, 39, 0.14);
+  --glow: 0 1px 2px rgba(49, 46, 129, 0.25);
+  --scrollbar: rgba(17, 24, 39, 0.2);
+  --page-bg: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --background: #0e0f16;
+    --foreground: #e8e8f2;
+    --text-2: #c4c6d6;
+    --muted-foreground: #9a9cb2;
+    --link: #a5b4fc;
+    --glass: #131420;
+    --glass-strong: #11121c;
+    --floating: #181a29;
+    --border: #20222f;
+    --border-strong: #2a2c42;
+    --input: #131521;
+    --hover: #161827;
+    --tint: #ffffff;
+    --primary: #6366f1;
+    --primary-light: #818cf8;
+    --primary-2: #4f46e5;
+    --brand-blue: #818cf8;
+    --brand-violet: #a78bfa;
+    --accent-2: #8aa6f5;
+    --selected: rgba(129, 140, 248, 0.16);
+    --selected-ring: rgba(129, 140, 248, 0.45);
+    --ok: #3ccf7e;
+    --ok-soft: #6ee7b7;
+    --warn: #f5a524;
+    --warn-soft: #fcd34d;
+    --danger: #f0646a;
+    --danger-soft: #fda4af;
+    --sidebar: #17143d;
+    --sidebar-fg: #ecebff;
+    --sidebar-muted: #9d9bd0;
+    --sidebar-active: rgba(255, 255, 255, 0.1);
+    --sidebar-line: rgba(255, 255, 255, 0.08);
+    --ring: rgba(129, 140, 248, 0.6);
+    --shadow-float: 0 18px 44px rgba(0, 0, 0, 0.55);
+    --glow: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --scrollbar: rgba(255, 255, 255, 0.16);
+    --page-bg: #0e0f16;
+  }
 }
 
 @theme inline {
-  --font-sans: "Inter Variable", "Noto Sans KR Variable", system-ui, sans-serif;
+  --font-sans: "Noto Sans KR Variable", system-ui, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-text-2: var(--text-2);
@@ -68,6 +118,7 @@
   --color-border-strong: var(--border-strong);
   --color-input: var(--input);
   --color-hover: var(--hover);
+  --color-tint: var(--tint);
   --color-primary: var(--primary);
   --color-primary-2: var(--primary-2);
   --color-primary-light: var(--primary-light);
@@ -83,12 +134,18 @@
   --color-warn-soft: var(--warn-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-fg: var(--sidebar-fg);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-sidebar-line: var(--sidebar-line);
   --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 6px);
-  --radius-md: calc(var(--radius) - 4px);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-xl: calc(var(--radius) + 2px);
+  --radius-2xl: calc(var(--radius) + 4px);
+  --radius-3xl: calc(var(--radius) + 8px);
   --shadow-float: var(--shadow-float);
   --shadow-glow: var(--glow);
 }
@@ -98,28 +155,25 @@
     border-color: var(--border);
   }
   html {
-    color-scheme: dark;
     -webkit-tap-highlight-color: transparent;
   }
   body {
     @apply font-sans text-foreground antialiased;
     background: var(--page-bg);
-    background-attachment: fixed;
     min-height: 100dvh;
-    font-feature-settings: "cv11", "ss01";
     word-break: keep-all;
   }
   ::selection {
-    background: rgba(90, 79, 207, 0.45);
+    background: var(--selected-ring);
   }
   /* Thin, quiet scrollbars */
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+    scrollbar-color: var(--scrollbar) transparent;
   }
 }
 
-/* The names are from the old glass look; they are plain solid surfaces now (no blur behind them). */
+/* The names are from the old glass look; they are plain solid surfaces now. */
 @utility glass {
   background: var(--glass);
   border: 1px solid var(--border);
@@ -136,13 +190,15 @@
   box-shadow: var(--shadow-float);
 }
 
+/* Flat now (no gradients): kept as names so older markup keeps working. */
 @utility bg-primary-gradient {
-  background: linear-gradient(135deg, var(--primary-light), var(--primary) 45%, var(--primary-2));
+  background: var(--primary);
 }
 
 @utility bg-logo-gradient {
-  background: linear-gradient(135deg, var(--primary-light), var(--primary) 50%, var(--brand-blue));
+  background: var(--primary);
 }
+
 
 @utility tabular {
   font-variant-numeric: tabular-nums;

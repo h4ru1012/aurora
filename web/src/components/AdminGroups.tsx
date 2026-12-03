@@ -243,7 +243,7 @@ function GroupMembersDialog({ group, onClose }: { group: GroupInfo | null; onClo
           <DialogTitle>'{group?.name}' 회원</DialogTitle>
           <DialogDescription>관리자는 원래 모든 권한이 있어서 목록에 없어요.</DialogDescription>
         </DialogHeader>
-        <div className="grid max-h-[50dvh] gap-1 overflow-y-auto rounded-xl border border-border bg-white/[0.02] p-1.5">
+        <div className="grid max-h-[50dvh] gap-1 overflow-y-auto rounded-xl border border-border bg-tint/[0.02] p-1.5">
           {members.map((u) => {
             const on = ids.includes(u.id);
             return (
@@ -354,7 +354,7 @@ export function GroupsPanel() {
                   <span className="text-xs text-muted-foreground">회원</span>
                   {g.members.length ? (
                     g.members.map((id) => (
-                      <span key={id} className="rounded-md border border-border bg-white/[0.04] px-2 py-0.5 text-xs">
+                      <span key={id} className="rounded-md border border-border bg-tint/[0.04] px-2 py-0.5 text-xs">
                         {nameOf(id)}
                       </span>
                     ))
@@ -366,7 +366,7 @@ export function GroupsPanel() {
                   <span className="text-xs text-muted-foreground">폴더</span>
                   {g.folders.length ? (
                     g.folders.map((f) => (
-                      <span key={f.path} className={cn('rounded-md border border-border bg-white/[0.04] px-2 py-0.5 text-xs', !f.perms.length && 'border-danger/30 text-danger-soft')}>
+                      <span key={f.path} className={cn('rounded-md border border-border bg-tint/[0.04] px-2 py-0.5 text-xs', !f.perms.length && 'border-danger/30 text-danger-soft')}>
                         {f.path} <span className="text-muted-foreground">· {permSummary(f)}</span>
                       </span>
                     ))

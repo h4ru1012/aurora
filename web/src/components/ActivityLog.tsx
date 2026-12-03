@@ -171,14 +171,14 @@ function Row({ r }: { r: ActivityRow }) {
   const a = place ? { ...known, label: place } : known;
   const who = r.name ?? (r.action === 'login-fail' ? '알 수 없는 사람' : '방문자');
   return (
-    <li className={cn('border-b border-border/60 last:border-b-0', open && 'bg-white/[0.02]')}>
+    <li className={cn('border-b border-border/60 last:border-b-0', open && 'bg-tint/[0.02]')}>
       <button
         onClick={() => setOpen((o) => !o)}
         className="grid w-full grid-cols-[52px_1fr] items-start gap-x-3 px-4 py-2.5 text-left outline-none hover:bg-hover focus-visible:bg-hover xl:grid-cols-[70px_minmax(120px,160px)_minmax(240px,1fr)_minmax(150px,210px)_minmax(110px,160px)] xl:items-center"
       >
         <span className="tabular pt-0.5 text-xs text-muted-foreground xl:pt-0">{time.format(r.at)}</span>
         <span className="flex min-w-0 items-center gap-2 xl:order-none">
-          {r.name ? <Avatar name={r.name} className="size-6 text-[11px]" /> : <span className="grid size-6 place-items-center rounded-full bg-white/[0.06] text-[11px] text-muted-foreground">?</span>}
+          {r.name ? <Avatar name={r.name} className="size-6 text-[11px]" /> : <span className="grid size-6 place-items-center rounded-full bg-tint/[0.06] text-[11px] text-muted-foreground">?</span>}
           <span className={cn('truncate text-sm font-medium', !r.name && 'text-muted-foreground')}>{who}</span>
         </span>
         <span className="col-start-2 mt-1 flex min-w-0 items-center gap-2 xl:col-start-auto xl:mt-0">
@@ -279,14 +279,14 @@ export function ActivityLog({ mine = false }: { mine?: boolean } = {}) {
     <div className="grid gap-3">
       {!mine && (
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-1 rounded-xl border border-border bg-white/[0.03] p-1">
+        <div className="flex flex-wrap gap-1 rounded-xl border border-border bg-tint/[0.03] p-1">
           {KINDS.map((k) => (
             <button
               key={k.value}
               onClick={() => (setKind(k.value), setAction(''))}
               className={cn(
                 'h-8 rounded-lg px-3 text-[13px] font-semibold text-muted-foreground hover:text-foreground',
-                kind === k.value && 'bg-white/[0.08] text-foreground',
+                kind === k.value && 'bg-tint/[0.08] text-foreground',
                 kind === k.value && k.value === 'fail' && 'bg-danger/15 text-danger-soft',
               )}
             >
@@ -300,7 +300,7 @@ export function ActivityLog({ mine = false }: { mine?: boolean } = {}) {
             value={action}
             onChange={(e) => setAction(e.target.value)}
             aria-label="행동"
-            className="h-10 max-w-[220px] appearance-none rounded-xl border border-border bg-white/[0.03] pl-9 pr-8 text-[13px] text-text-2 outline-none focus-visible:border-primary/60"
+            className="h-10 max-w-[220px] appearance-none rounded-xl border border-border bg-tint/[0.03] pl-9 pr-8 text-[13px] text-text-2 outline-none focus-visible:border-primary/60"
           >
             <option value="">모든 행동</option>
             {ACTION_GROUPS.map((g) => (
@@ -319,7 +319,7 @@ export function ActivityLog({ mine = false }: { mine?: boolean } = {}) {
           <select
             value={user}
             onChange={(e) => setUser(e.target.value)}
-            className="h-10 appearance-none rounded-xl border border-border bg-white/[0.03] pl-9 pr-8 text-[13px] text-text-2 outline-none focus-visible:border-primary/60"
+            className="h-10 appearance-none rounded-xl border border-border bg-tint/[0.03] pl-9 pr-8 text-[13px] text-text-2 outline-none focus-visible:border-primary/60"
           >
             <option value="">모든 사람</option>
             <option value="guest">방문자 (로그인 안 함)</option>
@@ -336,7 +336,7 @@ export function ActivityLog({ mine = false }: { mine?: boolean } = {}) {
             value={qInput}
             onChange={(e) => setQInput(e.target.value)}
             placeholder="경로, IP, 이름으로 찾기"
-            className="h-10 w-full rounded-xl border border-border bg-white/[0.03] pl-9 pr-3 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:border-primary/60"
+            className="h-10 w-full rounded-xl border border-border bg-tint/[0.03] pl-9 pr-3 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:border-primary/60"
           />
         </label>
         {log.isFetching && !log.isFetchingNextPage && <Spinner className="size-4" />}
@@ -360,7 +360,7 @@ export function ActivityLog({ mine = false }: { mine?: boolean } = {}) {
           </div>
           {groups.map((g) => (
             <section key={g.label}>
-              <h3 className="border-b border-border/60 bg-white/[0.025] px-4 py-1.5 text-xs font-semibold text-text-2">{g.label}</h3>
+              <h3 className="border-b border-border/60 bg-tint/[0.025] px-4 py-1.5 text-xs font-semibold text-text-2">{g.label}</h3>
               <ul>
                 {g.rows.map((r) => (
                   <Row key={r.id} r={r} />

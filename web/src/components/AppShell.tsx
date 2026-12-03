@@ -80,7 +80,7 @@ function Meter({ label, pct }: { label: string; pct: number }) {
   return (
     <div className="grid grid-cols-[44px_1fr_34px] items-center gap-2 text-[11px] text-muted-foreground">
       <span>{label}</span>
-      <span className="h-1 overflow-hidden rounded-full bg-white/[0.07]">
+      <span className="h-1 overflow-hidden rounded-full bg-tint/[0.07]">
         <span className={cn('block h-full rounded-full', pct >= 90 ? 'bg-danger' : pct >= 70 ? 'bg-warn' : 'bg-[#34D399]')} style={{ width: `${pct}%` }} />
       </span>
       <span className="tabular text-right">{pct.toFixed(0)}%</span>
@@ -128,7 +128,7 @@ function StorageCard() {
   // Whatever else is on the disk (other shared folders, the system) is the grey rest of the bar.
   const known = parts.reduce((n, p) => n + p.v, 0);
   return (
-    <div className="rounded-2xl border border-border bg-white/[0.03] p-4">
+    <div className="rounded-2xl border border-border bg-tint/[0.03] p-4">
       <div className="flex items-baseline justify-between">
         <span className="text-[13px] font-semibold">저장 공간</span>
         <span className="tabular text-xs text-muted-foreground">{pct.toFixed(0)}%</span>
@@ -136,13 +136,13 @@ function StorageCard() {
       <div className="tabular mt-1 text-xs text-muted-foreground">
         {formatBytes(used)} / {formatBytes(data.total)}
       </div>
-      <div className="mt-3 flex h-1.5 overflow-hidden rounded-full bg-white/[0.07]">
+      <div className="mt-3 flex h-1.5 overflow-hidden rounded-full bg-tint/[0.07]">
         {k ? (
           <>
             {parts.map((p) => (
               <div key={p.label} className={p.c} style={{ width: `${data.total ? (p.v / data.total) * 100 : 0}%` }} />
             ))}
-            <div className="bg-white/25" style={{ width: `${data.total ? (Math.max(0, used - known) / data.total) * 100 : 0}%` }} />
+            <div className="bg-tint/25" style={{ width: `${data.total ? (Math.max(0, used - known) / data.total) * 100 : 0}%` }} />
           </>
         ) : (
           <div className="bg-logo-gradient" style={{ width: `${pct}%` }} />
@@ -259,7 +259,7 @@ function UserMenu() {
     <div className="flex shrink-0 items-center gap-2">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button className="flex h-11 items-center gap-2.5 rounded-full border border-border bg-white/[0.03] pl-1 pr-1 outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring md:pr-3.5">
+          <button className="flex h-11 items-center gap-2.5 rounded-full border border-border bg-tint/[0.03] pl-1 pr-1 outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring md:pr-3.5">
             <Avatar name={user.name} />
             <span className="hidden max-w-[180px] text-left md:block">
               <span className="block truncate text-[13px] font-semibold leading-tight">{user.name}</span>
@@ -324,9 +324,9 @@ function SearchBox() {
         value={q}
         onChange={(e) => setQ(e.target.value)}
         placeholder="모든 폴더에서 찾기"
-        className="h-11 w-full rounded-xl border border-border bg-white/[0.04] pl-11 pr-16 text-sm outline-none transition-[border,box-shadow] placeholder:text-muted-foreground focus:border-primary/60 focus:ring-4 focus:ring-primary/15"
+        className="h-11 w-full rounded-xl border border-border bg-tint/[0.04] pl-11 pr-16 text-sm outline-none transition-[border,box-shadow] placeholder:text-muted-foreground focus:border-primary/60 focus:ring-4 focus:ring-primary/15"
       />
-      <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-border bg-white/[0.04] px-1.5 py-0.5 text-[11px] text-muted-foreground sm:block">
+      <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-border bg-tint/[0.04] px-1.5 py-0.5 text-[11px] text-muted-foreground sm:block">
         Ctrl K
       </kbd>
     </form>

@@ -27,7 +27,7 @@ createRoot(document.getElementById('root')!).render(
           <App />
         </BrowserRouter>
         <Toaster
-          theme="dark"
+          theme="system"
           position="top-center"
           toastOptions={{
             classNames: {
