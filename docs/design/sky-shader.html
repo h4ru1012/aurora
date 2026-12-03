@@ -16,7 +16,7 @@
   nav a { text-decoration: none; height: 40px; padding: 0 12px; border-radius: 10px; display: flex; align-items: center; color: #4A4B63; }
   nav a.on { background: #EEF0FF; color: #2E2A8A; font-weight: 700; }
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .banner { position: relative; height: 330px; overflow: hidden; background: #0B1020; }
+  .banner { position: relative; height: 460px; overflow: hidden; background: #0B1020; }
   .banner canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .hello { position: relative; padding: 34px 40px; color: #fff; text-shadow: 0 1px 10px rgba(10,15,40,.55); }
   .hello .when { font-size: 14.5px; font-weight: 700; }
@@ -74,6 +74,9 @@
     <button type="button" data-h="7">아침 7시</button><button type="button" data-h="13">낮 1시</button>
     <button type="button" data-h="18">저녁 6시</button><button type="button" data-h="23">밤 11시</button>
   </div>
+  <div class="btns">
+    <button type="button" data-moon="-1">보름달</button><button type="button" data-moon="0">반달</button><button type="button" data-moon="0.7">초승달</button>
+  </div>
   <label><input id="anim" type="checkbox"> 구름·오로라 움직이기</label>
 </div>
 
@@ -86,6 +89,7 @@ precision highp float;
 uniform vec2 uRes;
 uniform float uHour;
 uniform float uTime;
+uniform float uPhase;   // moon: -1 full, 0 half (right side lit), 0.75 thin crescent
 #define PI 3.14159265
 
 // ---------- noise ----------
@@ -259,21 +263,25 @@ vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59)
 void main(){
   vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / (0.5 * uRes.y);
   float pitch = 0.22, fov = 0.42;
-  vec3 fw = normalize(vec3(0.0, sin(pitch), -cos(pitch)));
-  vec3 rt = vec3(1.0, 0.0, 0.0);
-  vec3 up = cross(rt, fw);
-  vec3 rd = normalize(fw + (rt * uv.x + up * uv.y) * fov);
+  // Angle-based view (like a panorama photo), so the sun and moon stay round near the edges.
+  float vEl = pitch + uv.y * fov;
+  float vAz = uv.x * fov / cos(vEl);   // widen higher rows so circles stay circles
+  vec3 rd = vec3(cos(vEl) * sin(vAz), sin(vEl), -cos(vEl) * cos(vAz));
   float px = fov / (0.5 * uRes.y);        // size of one pixel, in radians
 
   float h = uHour;
   float ts = (h - 6.0) / 12.0;
-  float sunEl = 0.95 * pow(max(sin(PI * ts), 0.0), 1.6) - 0.03;
+  // Keep the sun and moon inside the picture: the highest point sits a little under the top edge,
+  // and they travel only as far left and right as this screen is wide.
+  float topEl = pitch + fov - 0.13;
+  float azMax = uRes.x / uRes.y * fov - 0.1;
+  float sunEl = (topEl + 0.03) * pow(max(sin(PI * ts), 0.0), 1.2) - 0.03;
   if (ts < 0.0 || ts > 1.0) sunEl = -0.6 * sin(PI * clamp(abs(ts < 0.0 ? ts : ts - 1.0), 0.0, 1.0)) - 0.03;
-  float sunAz = mix(-1.15, 1.15, clamp(ts, 0.0, 1.0));
+  float sunAz = mix(-azMax, azMax, clamp(ts, 0.0, 1.0));
   vec3 sunDir = normalize(vec3(cos(sunEl) * sin(sunAz), sin(sunEl), -cos(sunEl) * cos(sunAz)));
   float tm = mod(h - 18.0 + 24.0, 24.0) / 12.0;
-  float moonEl = tm <= 1.0 ? 0.75 * sin(PI * tm) : -0.3;
-  float moonAz = mix(-1.0, 1.0, clamp(tm, 0.0, 1.0));
+  float moonEl = tm <= 1.0 ? topEl * pow(sin(PI * tm), 0.8) : -0.3;
+  float moonAz = mix(-azMax, azMax, clamp(tm, 0.0, 1.0));
   vec3 moonDir = normalize(vec3(cos(moonEl) * sin(moonAz), sin(moonEl), -cos(moonEl) * cos(moonAz)));
 
   float night = smoothstep(0.02, -0.22, sunEl);
@@ -289,28 +297,37 @@ void main(){
   float mu = dot(rd, sunDir);
   // Sun disk with limb darkening, plus a soft bloom around it.
   float sd = acos(clamp(mu, -1.0, 1.0));
-  float sunR = 0.0047;
+  float sunR = 0.03;
   float disk = 1.0 - smoothstep(sunR - px, sunR + px, sd);
   float limb = sqrt(max(1.0 - pow(sd / sunR, 2.0), 0.0));
   sky += sunCol * trans * 60.0 * disk * (0.55 + 0.45 * limb);
-  sky += sunCol * trans * (0.35 * pow(max(mu, 0.0), 900.0) + 0.04 * pow(max(mu, 0.0), 40.0));
+  sky += sunCol * trans * (0.45 * pow(max(mu, 0.0), 60.0) + 0.04 * pow(max(mu, 0.0), 40.0));
 
   // ---- night sky ----
   if (night > 0.0 && rd.y > -0.05) {
     float hz = smoothstep(-0.01, 0.1, rd.y);
     sky += stars(rd, px) * night * hz * 0.5;
     vec4 au = smoothstep(0.0, 1.5, aurora(rd)) * night;
-    sky = sky * (1.0 - au.a * 0.15) + au.rgb * 0.16;
+    sky = sky * (1.0 - au.a * 0.12) + au.rgb * 0.12;
     float mm = dot(rd, moonDir);
     float md = acos(clamp(mm, -1.0, 1.0));
-    float moonR = 0.0046;
+    float moonR = 0.032;
     float mdisk = (1.0 - smoothstep(moonR - px, moonR + px, md)) * moonUp;
     if (mdisk > 0.0) {
       vec3 local = rd - moonDir * mm;
-      float maria = fbm4(local.xy / moonR * 1.6 + 3.0);
-      sky = mix(sky, vec3(0.92, 0.9, 0.82) * (0.7 + 0.35 * maria) * 0.9, mdisk);
+      vec3 mRight = normalize(cross(moonDir, vec3(0.0, 1.0, 0.0)));
+      vec3 mUp = cross(mRight, moonDir);
+      vec2 q = vec2(dot(local, mRight), dot(local, mUp)) / moonR;    // -1..1 across the disc
+      float maria = fbm4(q * 1.6 + 3.0);
+      // The lit part ends at the terminator, an ellipse whose width follows the phase.
+      float xt = uPhase * sqrt(max(1.0 - q.y * q.y, 0.0));
+      float lit = smoothstep(xt - 0.05, xt + 0.05, q.x);
+      vec3 bright = vec3(0.92, 0.9, 0.82) * (0.7 + 0.35 * maria) * 0.9;
+      vec3 earthshine = sky * 0.85 + vec3(0.006, 0.007, 0.009) * (0.8 + 0.4 * maria);
+      sky = mix(sky, mix(earthshine, bright, lit), mdisk);
     }
-    sky += vec3(0.75, 0.78, 0.85) * (0.02 * pow(max(mm, 0.0), 3000.0) + 0.004 * pow(max(mm, 0.0), 60.0)) * moonUp;
+    float moonLight = clamp((1.0 - uPhase) * 0.5, 0.05, 1.0);
+    sky += vec3(0.75, 0.78, 0.85) * (0.04 * pow(max(mm, 0.0), 150.0) + 0.004 * pow(max(mm, 0.0), 60.0)) * moonUp * moonLight;
   }
 
   // ---- clouds: a low cumulus layer and a thin high cirrus layer ----
@@ -406,9 +423,9 @@ void main(){
   const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   const loc = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  const uRes = gl.getUniformLocation(prog, 'uRes'), uHour = gl.getUniformLocation(prog, 'uHour'), uTime = gl.getUniformLocation(prog, 'uTime');
+  const uRes = gl.getUniformLocation(prog, 'uRes'), uHour = gl.getUniformLocation(prog, 'uHour'), uTime = gl.getUniformLocation(prog, 'uTime'), uPhase = gl.getUniformLocation(prog, 'uPhase');
 
-  let hour = 14, t0 = performance.now(), animate = false, raf = 0;
+  let phase = -1, hour = 14, t0 = performance.now(), animate = false, raf = 0;
   const size = () => {
     const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1) * 1.5, 3); // drawn larger than shown, then smoothed down
     const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
@@ -420,6 +437,7 @@ void main(){
     gl.uniform2f(uRes, canvas.width, canvas.height);
     gl.uniform1f(uHour, hour);
     gl.uniform1f(uTime, (performance.now() - t0) / 1000);
+    gl.uniform1f(uPhase, phase);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
   const loop = () => { draw(); if (animate) raf = requestAnimationFrame(loop); };
@@ -437,6 +455,8 @@ void main(){
     document.getElementById('sub').textContent = sub;
     document.getElementById('hv').textContent = hh;
   };
+  window.setMoon = (k) => { phase = k; draw(); };
+  document.querySelectorAll('.ctl [data-moon]').forEach((b) => b.addEventListener('click', () => window.setMoon(Number(b.dataset.moon))));
   window.setHour = (h) => { hour = h; document.getElementById('hour').value = h; words(h); draw(); };
   document.getElementById('hour').addEventListener('input', (e) => window.setHour(Number(e.target.value)));
   document.querySelectorAll('.ctl [data-h]').forEach((b) => b.addEventListener('click', () => window.setHour(Number(b.dataset.h))));
