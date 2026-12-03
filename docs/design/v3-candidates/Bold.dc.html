@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>볼드 — 스토리지 첫 화면</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;800;900&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#111111}a:hover{color:#000000}
+</style>
+</helmet>
+<div style="width: 1280px; height: 820px; box-sizing: border-box; background: #FFF6E0; font-family: 'Noto Sans KR', sans-serif; color: #111111; padding: 28px 36px; display: flex; flex-direction: column; gap: 22px; overflow: hidden">
+  <header style="display: flex; align-items: center; gap: 14px">
+    <div style="font-size: 30px; font-weight: 900; letter-spacing: -1px; background: {{accent}}; color: #FFFFFF; border: 2.5px solid #111; box-shadow: 4px 4px 0 #111; padding: 2px 14px; border-radius: 12px">AURORA</div>
+    <nav aria-label="주 메뉴" style="display: flex; gap: 10px; margin-left: 18px">
+      <a href="#" style="text-decoration: none; font-weight: 800; font-size: 15px; padding: 8px 16px; border: 2.5px solid #111; border-radius: 999px; background: #FFD23F; box-shadow: 3px 3px 0 #111">스토리지</a>
+      <a href="#" style="text-decoration: none; font-weight: 700; font-size: 15px; padding: 8px 16px; border: 2.5px solid transparent; border-radius: 999px">최근</a>
+      <a href="#" style="text-decoration: none; font-weight: 700; font-size: 15px; padding: 8px 16px; border: 2.5px solid transparent; border-radius: 999px">공유</a>
+      <a href="#" style="text-decoration: none; font-weight: 700; font-size: 15px; padding: 8px 16px; border: 2.5px solid transparent; border-radius: 999px">휴지통</a>
+      <a href="#" style="text-decoration: none; font-weight: 700; font-size: 15px; padding: 8px 16px; border: 2.5px solid transparent; border-radius: 999px">관리</a>
+    </nav>
+    <div style="flex: 1"></div>
+    <label style="height: 46px; width: 280px; border: 2.5px solid #111; border-radius: 14px; background: #FFFFFF; display: flex; align-items: center; gap: 10px; padding: 0 14px; box-sizing: border-box">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+      <input type="search" aria-label="검색" placeholder="뭐 찾아요?" style="flex: 1; border: 0; outline: 0; background: transparent; font-family: inherit; font-size: 15px; font-weight: 600">
+    </label>
+  </header>
+
+  <div style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 22px">
+    <section style="background: {{accent}}; color: #FFFFFF; border: 2.5px solid #111; border-radius: 24px; box-shadow: 6px 6px 0 #111; padding: 24px 28px; display: flex; align-items: center; gap: 28px">
+      <div style="flex: 1">
+        <h1 style="margin: 0; font-size: 40px; font-weight: 900; letter-spacing: -1.4px; line-height: 1.1">파일을 던져요.<br>Aurora가 받을게요.</h1>
+        <p style="margin: 10px 0 0; font-size: 15px; font-weight: 600; color: #E6E3FF">끌어다 놓거나 아래 버튼을 눌러요. 4 TB 중 2.7 TB가 비어 있어요.</p>
+      </div>
+      <button type="button" style="flex-shrink: 0; width: 120px; height: 120px; border-radius: 999px; border: 2.5px solid #111; background: #FFD23F; color: #111; box-shadow: 4px 4px 0 #111; font-family: inherit; font-weight: 900; font-size: 17px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+        올리기
+      </button>
+    </section>
+    <section style="background: #FFFFFF; border: 2.5px solid #111; border-radius: 24px; box-shadow: 6px 6px 0 #111; padding: 22px 24px; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; align-items: baseline"><h2 style="margin: 0; font-size: 18px; font-weight: 900">저장 공간</h2><span style="margin-left: auto; font-weight: 900; font-size: 26px">33%</span></div>
+      <div style="height: 30px; border: 2.5px solid #111; border-radius: 10px; overflow: hidden; display: flex; background: #FFF6E0">
+        <div style="width: 16%; background: #FF7A59; border-right: 2.5px solid #111"></div>
+        <div style="width: 10%; background: #FF8FB1; border-right: 2.5px solid #111"></div>
+        <div style="width: 5%; background: #4CC9F0; border-right: 2.5px solid #111"></div>
+        <div style="width: 2%; background: #7BE495; border-right: 2.5px solid #111"></div>
+      </div>
+      <div style="display: flex; gap: 14px; font-size: 13px; font-weight: 700; flex-wrap: wrap">
+        <span>영상 640 GB</span><span>사진 412 GB</span><span>백업 190 GB</span><span>그 밖 58 GB</span>
+      </div>
+    </section>
+  </div>
+
+  <div style="display: flex; align-items: baseline; gap: 10px"><h2 style="margin: 0; font-size: 22px; font-weight: 900">폴더</h2><span style="font-weight: 700; color: #4A4A4A">6개</span></div>
+  <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 18px">
+    <sc-for list="{{folders}}" as="f" hint-placeholder-count="6">
+      <a href="#" style="text-decoration: none; background: {{f.bg}}; border: 2.5px solid #111; border-radius: 20px; box-shadow: 5px 5px 0 #111; padding: 16px; height: 150px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="#FFFFFF" stroke="#111" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+        <div>
+          <div style="font-weight: 900; font-size: 19px">{{f.name}}</div>
+          <div style="font-weight: 700; font-size: 12.5px">{{f.meta}}</div>
+        </div>
+      </a>
+    </sc-for>
+  </div>
+
+  <div style="display: flex; gap: 12px; align-items: center; margin-top: 4px">
+    <h2 style="margin: 0; font-size: 18px; font-weight: 900">방금 올라옴</h2>
+    <sc-for list="{{recent}}" as="r" hint-placeholder-count="4">
+      <span style="display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px 0 6px; border: 2.5px solid #111; border-radius: 999px; background: #FFFFFF; font-weight: 700; font-size: 13.5px">
+        <span style="width: 26px; height: 26px; border-radius: 999px; border: 2px solid #111; background: {{r.c}}"></span>{{r.name}}
+      </span>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#5B3DF5","options":["#5B3DF5","#111111","#E63E6D","#0C8A6B"]},"$preview":{"width":1280,"height":820}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      accent: this.props.accent ?? '#5B3DF5',
+      folders: [
+        { name: '사진', meta: '3,412개', bg: '#FF8FB1' },
+        { name: '영상', meta: '218개', bg: '#FF7A59' },
+        { name: '문서', meta: '1,052개', bg: '#4CC9F0' },
+        { name: 'CDN', meta: '공개 96개', bg: '#7BE495' },
+        { name: '음악', meta: '804개', bg: '#C3A6FF' },
+        { name: '백업', meta: '12개', bg: '#FFD23F' }
+      ],
+      recent: [
+        { name: 'IMG_2041.jpg', c: '#FF8FB1' },
+        { name: '여행 브이로그.mp4', c: '#FF7A59' },
+        { name: '견적서_12월.pdf', c: '#4CC9F0' },
+        { name: 'logo-final.svg', c: '#7BE495' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
