@@ -260,7 +260,7 @@ function UserMenu() {
     <div className="flex shrink-0 items-center">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button className="flex h-10 items-center gap-2.5 rounded-full bg-black/20 p-1 text-white outline-none ring-white/50 transition-colors hover:bg-black/35 focus-visible:ring-2 lg:pr-3">
+          <button aria-label={`${user.name} 계정 메뉴`} className="flex h-10 items-center gap-2.5 rounded-full bg-black/20 p-1 text-white outline-none ring-white/50 transition-colors hover:bg-black/35 focus-visible:ring-2 lg:pr-3">
             <Avatar name={user.name} className="size-8 text-[13px] ring-2 ring-white/40" />
             <span className="hidden max-w-[180px] text-left lg:block">
               <span className="block truncate text-[13px] font-semibold leading-tight">{user.name}</span>
@@ -370,7 +370,7 @@ function SkyHeader({ onMenu }: { onMenu: () => void }) {
   const notes = [w?.rain ? '비가 와요. 우산 챙기세요' : '', w?.snow ? '눈이 와요' : '', usage ? `${formatBytes(usage.free)} 비어 있어요` : ''].filter(Boolean);
   return (
     <SkyBanner tall={tall}>
-      <div className="mx-auto flex h-full w-full max-w-[1280px] flex-col px-3 pb-12 pt-3 text-white sm:px-6 lg:px-8 lg:pb-14 lg:pt-5">
+      <div className="mx-auto flex h-full w-full max-w-[1280px] flex-col px-3 pb-12 pt-[max(0.75rem,env(safe-area-inset-top))] text-white sm:px-6 lg:px-8 lg:pb-14 lg:pt-5">
         <div className="flex items-center gap-2">
           <Button variant="ghost" size="icon" className="text-white hover:bg-black/25 hover:text-white lg:hidden" onClick={onMenu}>
             <Menu />

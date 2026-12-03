@@ -21,12 +21,22 @@ export interface SkyWeather {
 export interface SkyInfo {
   place: SkyPlace;
   weather: SkyWeather | null;
+  /** The server is still asking the weather service: look again soon. */
+  pending?: boolean;
 }
 
 /** Where the NAS is and the weather there (asked by the server, refreshed every half hour). */
 export function useSky() {
-  return useQuery({ queryKey: ['sky'], queryFn: () => api.get<SkyInfo>('/api/sky'), staleTime: 10 * 60_000, refetchInterval: 30 * 60_000 });
+  return useQuery({
+    queryKey: ['sky'],
+    queryFn: () => api.get<SkyInfo>('/api/sky'),
+    staleTime: 10 * 60_000,
+    refetchInterval: (q) => (q.state.data?.pending ? 20_000 : 30 * 60_000),
+  });
 }
+
+/** If the server can't say where it is, the sky still shows (over Seoul). */
+const SEOUL: SkyPlace = { name: '서울', lat: 37.5665, lon: 126.978 };
 
 /** Without weather the sky is a pleasant, lightly clouded one. */
 const MILD: SkyWeather = { cloud: 0.35, rain: 0, snow: 0, fog: 0, name: '', temp: null };
@@ -48,7 +58,7 @@ function fallbackBackground(hour: number): string {
 const UNIFORMS = ['uRes', 'uTime', 'uPhase', 'uMoonSide', 'uSunDir', 'uMoonDir', 'uCloud', 'uRain', 'uSnow', 'uFog'] as const;
 
 /**
- * The sky picture. Drawn once, then again each minute, when the size changes and when the tab comes back,
+ * The sky picture. Drawn once, then again every few minutes, when the size changes and when the tab comes back,
  * never in a loop (it is heavy to draw and nothing in it needs to move).
  */
 function SkyCanvas({ place, weather, onFail }: { place: SkyPlace | null; weather: SkyWeather | null; onFail: () => void }) {
@@ -146,7 +156,8 @@ function SkyCanvas({ place, weather, onFail }: { place: SkyPlace | null; weather
     draw();
     const ro = new ResizeObserver(soon);
     ro.observe(canvas);
-    const tick = window.setInterval(() => !document.hidden && draw(), 60_000);
+    // The sun moves about a degree in five minutes: often enough, and the drawing is not free.
+    const tick = window.setInterval(() => !document.hidden && draw(), 5 * 60_000);
     const onVisible = () => !document.hidden && draw();
     document.addEventListener('visibilitychange', onVisible);
     const onLost = (e: Event) => e.preventDefault();
@@ -175,19 +186,20 @@ function SkyCanvas({ place, weather, onFail }: { place: SkyPlace | null; weather
 
 /** The sky across the top of the app, with whatever sits on it (menu button, greeting, account). */
 export function SkyBanner({ tall, children }: { tall: boolean; children: ReactNode }) {
-  const { data } = useSky();
+  const { data, isError } = useSky();
   const [failed, setFailed] = useState(false);
+  const place = data?.place ?? (isError ? SEOUL : null);
   const hour = kstNow().hour;
   return (
     <section
       aria-label="하늘"
       className={cn(
-        'relative isolate overflow-hidden bg-[#0B1020] transition-[height] duration-500 ease-[var(--ease-out)]',
+        'relative isolate overflow-hidden bg-[#0B1020] transition-[height] duration-500 ease-[var(--ease-out)] motion-reduce:transition-none',
         tall ? 'h-[300px] sm:h-[360px] lg:h-[440px]' : 'h-[136px] lg:h-[160px]',
       )}
       style={failed ? { background: fallbackBackground(hour) } : undefined}
     >
-      {!failed && <SkyCanvas place={data?.place ?? null} weather={data?.weather ?? null} onFail={() => setFailed(true)} />}
+      {!failed && <SkyCanvas place={place} weather={data?.weather ?? null} onFail={() => setFailed(true)} />}
       {/* Keeps white text readable on a bright or cloudy sky. */}
       <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(100deg,rgba(8,12,32,0.42),rgba(8,12,32,0.12)_45%,transparent_70%)]" />
       <div className="relative h-full">{children}</div>
