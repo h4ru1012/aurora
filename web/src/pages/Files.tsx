@@ -337,7 +337,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
           {here?.upload && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="primary" className="max-lg:hidden">
+                <Button variant="primary" className="max-sm:hidden">
                   <Upload /> <span className="hidden sm:inline">업로드</span>
                 </Button>
               </DropdownMenuTrigger>
@@ -512,7 +512,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
                     </div>
                   )}
                   <span
-                    className={cn('absolute left-2 top-2 rounded-md bg-black/45 p-1 opacity-0 transition-opacity group-hover:opacity-100 max-lg:opacity-100', isSel && 'opacity-100')}
+                    className={cn('absolute left-2 top-2 rounded-md bg-black/45 p-1 opacity-0 transition-opacity group-hover:opacity-100 [@media(hover:none)]:opacity-100', isSel && 'opacity-100')}
                     onClick={(ev) => ev.stopPropagation()}
                   >
                     <Checkbox checked={isSel} onCheckedChange={(c) => toggle(e.path, c === true)} aria-label={`${e.name} 선택`} />
@@ -536,7 +536,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
         <button
           type="button"
           onClick={() => pick('files')}
-          className="fixed bottom-[calc(env(safe-area-inset-bottom)+80px)] right-4 z-30 grid size-14 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-[0_8px_22px_rgba(49,46,129,0.35)] lg:hidden"
+          className="fixed bottom-[calc(env(safe-area-inset-bottom)+80px)] right-4 z-30 grid size-14 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-[0_8px_22px_rgba(49,46,129,0.35)] sm:hidden"
         >
           <Plus className="size-6" />
           <span className="sr-only">파일 올리기</span>
