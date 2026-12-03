@@ -86,7 +86,11 @@ export async function updateInfo(fresh = false): Promise<UpdateInfo> {
   const enabled = getSettings().updateCheck;
   if (enabled) {
     const age = cache ? Date.now() - cache.at : Infinity;
-    if (fresh || age > (cache?.failed ? FAIL_TTL : OK_TTL)) await check();
+    if (fresh) {
+      // "지금 다시 확인" asks now: a check already under way (the hourly one) may have started before the new version was out.
+      if (running) await running;
+      await check();
+    } else if (age > (cache?.failed ? FAIL_TTL : OK_TTL)) await check();
   }
   const latest = enabled ? (cache?.latest ?? null) : null;
   return {
