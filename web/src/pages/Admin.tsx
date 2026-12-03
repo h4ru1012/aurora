@@ -30,7 +30,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input, Label } from '@/components/ui/input';
-import { Badge, EmptyState, Skeleton } from '@/components/ui/misc';
+import { CountUp, Badge, EmptyState, Skeleton } from '@/components/ui/misc';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, type Grant, type Invite, type User } from '@/lib/api';
 import { queryClient, useMe, useUser } from '@/lib/query';
@@ -57,9 +57,9 @@ const refresh = () => {
 
 function StatCard({ icon, label, value, sub, tone }: { icon: ReactNode; label: string; value: ReactNode; sub?: string; tone: string }) {
   return (
-    <div className="glass rounded-2xl p-5">
-      <div className={cn('mb-4 grid size-10 place-items-center rounded-xl [&_svg]:size-[18px]', tone)}>{icon}</div>
-      <div className="tabular text-[28px] font-bold leading-none tracking-tight">{value}</div>
+    <div className="hover-lift hover-pop glass rounded-2xl p-5">
+      <div className={cn('pop-icon mb-4 grid size-10 place-items-center rounded-xl [&_svg]:size-[18px]', tone)}>{icon}</div>
+      <div className="tabular text-[28px] font-bold leading-none tracking-tight">{typeof value === 'number' ? <CountUp value={value} /> : value}</div>
       <div className="mt-2 text-[13px] text-muted-foreground">
         {label}
         {sub && <span className="text-muted-foreground/70"> · {sub}</span>}
@@ -293,7 +293,7 @@ function InviteList() {
   const del = useMutation({ mutationFn: (code: string) => api.del(`/api/admin/invites/${encodeURIComponent(code)}`), onSuccess: refresh });
   if (!data?.invites.length) return <div className="glass rounded-2xl"><EmptyState icon={<Ticket />} title="만든 초대 코드가 없어요." /></div>;
   return (
-    <ul className="glass divide-y divide-border/60 overflow-hidden rounded-2xl">
+    <ul className="stagger glass divide-y divide-border/60 overflow-hidden rounded-2xl">
       {data.invites.map((i) => {
         const expired = (i.expiresAt && i.expiresAt < Date.now()) || i.uses >= i.maxUses;
         return (
@@ -365,7 +365,7 @@ export function MembersPanel() {
 
   return (
     <div>
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <div className="stagger mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard icon={<Users />} label="전체 회원" value={stats?.members ?? '–'} tone="bg-primary/15 text-link" />
         <StatCard icon={<Hourglass />} label="승인 대기" value={stats?.pending ?? '–'} tone="bg-warn/15 text-warn-soft" />
         <StatCard icon={<Download />} label="오늘 다운로드" value={stats?.downloadsToday ?? '–'} sub={stats ? formatBytes(stats.bytesToday) : undefined} tone="bg-accent-2/15 text-accent-2" />
@@ -377,7 +377,7 @@ export function MembersPanel() {
           <h2 className="mb-3 flex items-center gap-2 text-[15px] font-semibold text-warn-soft">
             <Hourglass className="size-4" /> 승인을 기다리는 사람 {pending.length}명
           </h2>
-          <ul className="grid gap-2">
+          <ul className="stagger grid gap-2">
             {pending.map((u) => (
               <li key={u.id} className="flex flex-wrap items-center gap-3 rounded-xl bg-black/20 px-3 py-3">
                 <Avatar name={u.name} />

@@ -50,12 +50,12 @@ export function SharesPage() {
         <Skeleton className="h-64 rounded-2xl" />
       ) : !data?.shares.length ? (
         <div className="glass rounded-2xl">
-          <EmptyState icon={<Link2 />} title="만든 공유 링크가 없어요.">
+          <EmptyState art="link" icon={<Link2 />} title="만든 공유 링크가 없어요.">
             파일이나 폴더 메뉴에서 ‘공유 링크 만들기’를 눌러 보세요.
           </EmptyState>
         </div>
       ) : (
-        <ul className="glass divide-y divide-border/60 overflow-hidden rounded-2xl">
+        <ul className="stagger glass divide-y divide-border/60 overflow-hidden rounded-2xl">
           {data.shares.map((s) => {
             const expired = !!s.expiresAt && s.expiresAt < Date.now();
             return (
@@ -124,10 +124,10 @@ export function TrashPage() {
         <Skeleton className="h-64 rounded-2xl" />
       ) : !data?.items.length ? (
         <div className="glass rounded-2xl">
-          <EmptyState icon={<Trash2 />} title="휴지통이 비어 있어요." />
+          <EmptyState art="trash" icon={<Trash2 />} title="휴지통이 비어 있어요." />
         </div>
       ) : (
-        <ul className="glass divide-y divide-border/60 overflow-hidden rounded-2xl">
+        <ul className="stagger glass divide-y divide-border/60 overflow-hidden rounded-2xl">
           {data.items.map((t) => (
             <li key={t.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
               <FileIcon kind={t.kind} name={t.name} />

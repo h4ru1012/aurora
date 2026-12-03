@@ -136,7 +136,7 @@ function StorageCard() {
       <div className="tabular mt-1 text-xs text-sidebar-muted">
         {formatBytes(used)} / {formatBytes(data.total)}
       </div>
-      <div className="mt-3 flex h-1.5 overflow-hidden rounded-full bg-white/[0.07]">
+      <div className="anim-fill mt-3 flex h-1.5 overflow-hidden rounded-full bg-white/[0.07]">
         {k ? (
           <>
             {parts.map((p) => (
@@ -179,14 +179,14 @@ function NavItem({ to, icon, label, badge, end }: { to: string; icon: ReactNode;
       end={end}
       className={({ isActive }) =>
         cn(
-          'flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium text-sidebar-muted outline-none transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:ring-2 focus-visible:ring-white/40 [&_svg]:size-[17px]',
-          isActive && 'bg-sidebar-active text-white',
+          'hover-wiggle relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium text-sidebar-muted outline-none transition-[background-color,color,transform] duration-200 hover:translate-x-0.5 hover:bg-white/[0.07] hover:text-white focus-visible:ring-2 focus-visible:ring-white/40 [&_svg]:size-[17px]',
+          isActive && 'bg-sidebar-active text-white before:absolute before:left-0 before:top-2 before:h-5 before:w-[3px] before:rounded-full before:bg-[#a5b4fc] before:anim-pop',
         )
       }
     >
       {icon}
       <span className="flex-1 truncate">{label}</span>
-      {!!badge && <span className="tabular grid h-5 min-w-5 place-items-center rounded-full bg-warn px-1.5 text-[11px] font-bold text-[#2a1a00]">{badge}</span>}
+      {!!badge && <span className="anim-pop tabular grid h-5 min-w-5 place-items-center rounded-full bg-warn px-1.5 text-[11px] font-bold text-[#2a1a00]">{badge}</span>}
     </NavLink>
   );
 }
@@ -209,7 +209,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       <Link to="/files" className="px-1.5 pt-1.5 outline-none">
         <Logo name={me?.siteName} className="[&>span:first-child]:size-8 [&>span:first-child]:rounded-[9px] [&>span:last-child]:text-[16px]" />
       </Link>
-      <nav className="grid gap-0.5">
+      <nav className="stagger grid gap-0.5 [&>*]:[animation-name:aurora-slide]">
         <NavItem to="/files" icon={<HardDrive />} label="스토리지" />
         {user.container && (
           // Its own place, not a 스토리지 folder. Things dragged onto it land in my 컨테이너.
@@ -239,7 +239,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           ))}
         </div>
       )}
-      <div className="mt-auto">
+      <div className="anim-rise mt-auto [animation-delay:250ms]">
         <StorageCard />
       </div>
     </div>
@@ -339,7 +339,10 @@ function MobileNav() {
     <NavLink
       to={to}
       className={({ isActive }) =>
-        cn('grid h-16 flex-1 place-items-center content-center gap-1 text-[10.5px] font-medium text-muted-foreground [&_svg]:size-[21px]', isActive && 'font-semibold text-link')
+        cn(
+          'grid h-16 flex-1 place-items-center content-center gap-1 text-[10.5px] font-medium text-muted-foreground transition-colors [&_svg]:size-[21px] [&_svg]:transition-transform [&_svg]:duration-300 active:[&_svg]:scale-90',
+          isActive && 'font-semibold text-link [&_svg]:anim-jelly [&_svg]:-translate-y-0.5',
+        )
       }
     >
       {icon}
@@ -402,7 +405,17 @@ export function AppShell({ children }: { children: ReactNode }) {
             <UserMenu />
           </header>
           <UpdateBanner />
-          <main className="min-w-0 flex-1 pb-24 lg:pb-10">{children}</main>
+          <main className="relative min-w-0 flex-1 pb-24 lg:pb-10">
+            {/* The indigo wash behind every page's title (lights drift through it on mouse devices). */}
+            <div className="hero-band" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </div>
+            <div key={location.pathname} className="anim-page relative z-[1]">
+              {children}
+            </div>
+          </main>
         </div>
       </div>
       <MobileNav />

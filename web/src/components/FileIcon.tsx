@@ -139,7 +139,7 @@ export function LogoMark({ className }: { className?: string }) {
 export function Logo({ className, name = 'Aurora' }: { className?: string; name?: string }) {
   return (
     <span className={cn('flex items-center gap-2.5', className)}>
-      <span className="grid size-9 shrink-0 overflow-hidden rounded-[11px] shadow-[0_6px_18px_rgba(46,42,134,0.35)]">
+      <span className="logo-shine grid size-9 shrink-0 overflow-hidden rounded-[11px] shadow-[0_6px_18px_rgba(46,42,134,0.35)]">
         <LogoMark className="size-full" />
       </span>
       <span className="text-[17px] font-bold tracking-tight">{name}</span>
