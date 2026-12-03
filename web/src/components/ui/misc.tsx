@@ -85,9 +85,9 @@ function EmptyArt({ kind }: { kind: 'folder' | 'trash' | 'search' | 'link' | 'cl
         <path d="M97 84l16 16" stroke="var(--primary)" strokeWidth="11" strokeLinecap="round" />
       </g>
     ) : kind === 'link' ? (
-      <g fill="none" strokeWidth="11" strokeLinecap="round">
-        <path d="M70 78a16 16 0 0 1 0-22l10-10a16 16 0 0 1 22 22l-4 4" stroke="var(--primary)" />
-        <path d="M100 56a16 16 0 0 1 0 22l-10 10a16 16 0 0 1-22-22l4-4" stroke="var(--primary-light)" />
+      <g fill="none" strokeWidth="9">
+        <rect x="44" y="50" width="50" height="28" rx="14" transform="rotate(-30 69 64)" stroke="var(--primary)" />
+        <rect x="76" y="56" width="50" height="28" rx="14" transform="rotate(-30 101 70)" stroke="var(--primary-light)" />
       </g>
     ) : kind === 'clock' ? (
       <g>
