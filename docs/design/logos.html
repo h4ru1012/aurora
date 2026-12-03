@@ -59,6 +59,9 @@ header.top p { margin: 0; color: var(--sub); max-width: 66ch; }
     <linearGradient id="bg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e1b4b"/><stop offset="1" stop-color="#312e81"/></linearGradient>
     <linearGradient id="aur" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#5eead4"/><stop offset=".5" stop-color="#a5b4fc"/><stop offset="1" stop-color="#e9d5ff"/></linearGradient>
     <linearGradient id="aurv" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#5eead4"/><stop offset=".55" stop-color="#a5b4fc"/><stop offset="1" stop-color="#c4b5fd" stop-opacity="0"/></linearGradient>
+    <linearGradient id="aurv2" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#5eead4"/><stop offset=".55" stop-color="#a5b4fc"/><stop offset="1" stop-color="#e9d5ff"/></linearGradient>
+    <linearGradient id="aurh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5eead4"/><stop offset=".5" stop-color="#a5b4fc"/><stop offset="1" stop-color="#e9d5ff"/></linearGradient>
+    <linearGradient id="aurd" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#14b8a6"/><stop offset=".5" stop-color="#6366f1"/><stop offset="1" stop-color="#a855f7"/></linearGradient>
     <linearGradient id="glow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#fff" stop-opacity=".55"/></linearGradient>
   </defs>
 </svg>
@@ -66,10 +69,10 @@ header.top p { margin: 0; color: var(--sub); max-width: 66ch; }
 <div class="wrap">
   <header class="top">
     <h1>Aurora 로고 후보</h1>
-    <p>'웹 NAS'(집에 있는 내 서버를 웹으로 쓰는 것)라는 뜻이 잘 보이게 다시 그렸어요. 1번은 지난번에 남겨 두신 '폴더 속 빛'이고, 2~10번이 새 안이에요. 카드마다 앱 아이콘, 사이드바(라이트·다크), 로그인 화면, 브라우저 탭에 들어간 모습을 같이 보여 드려요. 맨 처음은 비교용 지금 로고예요.</p>
+    <p>웹 NAS 와 오로라를 한 모양에 합치고, 요소는 두세 개만 써서 단순하게 다시 그렸어요. 1~3번은 남겨 두신 안(폴더 속 빛, 브라우저 속 폴더, 내 클라우드)이고, 4~10번이 새 안이에요. 카드마다 사이드바(라이트·다크), 로그인 화면, 브라우저 탭, 작은 크기에 넣은 모습을 같이 보여 드려요. 맨 처음은 비교용 지금 로고예요.</p>
   </header>
   <div class="grid" id="grid"></div>
-  <p class="foot">작은 크기(브라우저 탭 16px)에서도 알아볼 수 있는지 같이 봐 주세요. 마음에 드는 번호를 알려 주시면, 사이트 아이콘(favicon)과 앱 화면 로고를 같이 바꿔요. 두 개를 섞거나(예: 2번 모양에 1번 빛) 조금 고치는 것도 돼요.</p>
+  <p class="foot">작은 크기(브라우저 탭 16px)에서도 알아볼 수 있는지 같이 봐 주세요. 마음에 드는 번호를 알려 주시면, 사이트 아이콘(favicon)과 앱 화면 로고를 같이 바꿔요. 두 개를 섞거나(예: 4번 모양에 7번 색) 조금 고치는 것도 돼요.</p>
 </div>
 
 <script>
@@ -77,26 +80,26 @@ const tile = (inner, bg = 'url(#bg)') => `<rect width="64" height="64" rx="15" f
 const L = [
   { id: 'now', now: true, name: '겹친 판', desc: '지금 쓰는 모양이에요. 흔한 "레이어" 아이콘이라 Aurora만의 느낌은 약해요.',
     svg: tile(`<g fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M33.4 15.3a3 3 0 0 0-2.8 0l-14.2 6.5a1.6 1.6 0 0 0 0 3l14.2 6.5a3 3 0 0 0 2.8 0l14.2-6.5a1.6 1.6 0 0 0 0-3Z"/><path d="m48 40.4-14.6 6.6a3 3 0 0 1-2.8 0L16 40.4"/><path d="m48 32.4-14.6 6.6a3 3 0 0 1-2.8 0L16 32.4"/></g>`) },
-  { id: 'folderlight', kept: true, name: '폴더 속 빛', desc: '폴더 모양 안에서 오로라 빛이 피어올라요. 파일 보관함이라는 뜻이 잘 보여요. (지난번 9번, 남겨 둔 안)',
+  { id: 'folderlight', kept: true, name: '폴더 속 빛', desc: '폴더 모양 안에서 오로라 빛이 피어올라요. 파일 보관함 + 오로라. (남겨 둔 안)',
     svg: tile(`<path d="M13 22a4 4 0 0 1 4-4h9l4 4h17a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4H17a4 4 0 0 1-4-4Z" fill="#fff"/><path d="M22 42c0-7 4-8 4-14M32 43c0-8 5-9 5-16M42 42c0-6 3-7 3-12" fill="none" stroke="url(#aurv)" stroke-width="3.6" stroke-linecap="round"/><path d="M22 42c0-7 4-8 4-14M32 43c0-8 5-9 5-16M42 42c0-6 3-7 3-12" fill="none" stroke="#4f46e5" stroke-width="3.6" stroke-linecap="round" opacity=".35"/>`) },
-  { id: 'nas', name: 'NAS 박스', desc: '집에 두는 NAS 본체를 앞에서 본 모양이에요. 디스크 칸 세 개와 불빛. 무엇인지 가장 바로 알 수 있어요.',
-    svg: tile(`<rect x="19" y="10" width="26" height="44" rx="6" fill="#fff"/><rect x="24" y="16.5" width="16" height="6.5" rx="2" fill="#c7d2fe"/><rect x="24" y="26" width="16" height="6.5" rx="2" fill="#c7d2fe"/><rect x="24" y="35.5" width="16" height="6.5" rx="2" fill="#c7d2fe"/><circle cx="36.6" cy="19.75" r="1.5" fill="#14b8a6"/><circle cx="36.6" cy="29.25" r="1.5" fill="#14b8a6"/><circle cx="36.6" cy="38.75" r="1.5" fill="#6366f1"/><circle cx="32" cy="48" r="2" fill="#6366f1"/>`) },
-  { id: 'webnas', name: 'NAS + 지구', desc: 'NAS 본체 옆에 작은 지구 배지. "집 서버를 어디서든 웹으로"라는 뜻이 한눈에 보여요.',
-    svg: tile(`<rect x="12" y="10" width="26" height="44" rx="6" fill="#fff"/><rect x="17" y="16.5" width="16" height="6.5" rx="2" fill="#c7d2fe"/><rect x="17" y="26" width="16" height="6.5" rx="2" fill="#c7d2fe"/><rect x="17" y="35.5" width="16" height="6.5" rx="2" fill="#c7d2fe"/><circle cx="29.6" cy="19.75" r="1.5" fill="#14b8a6"/><circle cx="29.6" cy="29.25" r="1.5" fill="#14b8a6"/><circle cx="25" cy="48" r="2" fill="#6366f1"/><circle cx="45" cy="44" r="11.5" fill="#14b8a6" stroke="#3a35b5" stroke-width="3"/><g fill="none" stroke="#fff" stroke-width="1.8"><circle cx="45" cy="44" r="7.5"/><ellipse cx="45" cy="44" rx="3.2" ry="7.5"/><path d="M37.5 44h15"/></g>`) },
-  { id: 'browser', name: '브라우저 속 폴더', desc: '웹 브라우저 창 안에 폴더가 들어 있어요. "웹으로 여는 내 파일"이라는 뜻이에요.',
+  { id: 'browser', kept: true, name: '브라우저 속 폴더', desc: '웹 브라우저 창 안에 폴더가 들어 있어요. "웹으로 여는 내 파일"이라는 뜻이에요. (남겨 둔 안)',
     svg: tile(`<rect x="10" y="12" width="44" height="40" rx="7" fill="#fff"/><path d="M10 19a7 7 0 0 1 7-7h30a7 7 0 0 1 7 7v3H10Z" fill="#e0e7ff"/><circle cx="16" cy="17" r="1.6" fill="#a5b4fc"/><circle cx="21" cy="17" r="1.6" fill="#a5b4fc"/><circle cx="26" cy="17" r="1.6" fill="#a5b4fc"/><path d="M19 30a2.5 2.5 0 0 1 2.5-2.5h6l2.5 2.5h12.5A2.5 2.5 0 0 1 45 32.5v11A2.5 2.5 0 0 1 42.5 46h-21A2.5 2.5 0 0 1 19 43.5Z" fill="#6366f1"/><path d="M24 40h9" stroke="#5eead4" stroke-width="2.6" stroke-linecap="round"/>`) },
-  { id: 'globefolder', name: '폴더 + 지구', desc: '폴더 가운데에 지구가 있어요. 파일을 인터넷 어디서나 연다는 뜻이에요.',
-    svg: tile(`<path d="M10 20a4 4 0 0 1 4-4h10l4 4h22a4 4 0 0 1 4 4v22a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4Z" fill="#fff"/><g fill="none" stroke="#5b55f0" stroke-width="2.4"><circle cx="32" cy="35" r="9.5"/><ellipse cx="32" cy="35" rx="4" ry="9.5"/><path d="M22.5 35h19M24 30h16M24 40h16"/></g>`) },
-  { id: 'signal', name: '드라이브 + 신호', desc: '디스크 위로 무선 신호가 퍼져요. 집 디스크에 밖에서도 닿는다는 느낌이에요.',
-    svg: tile(`<rect x="11" y="37" width="42" height="15" rx="5" fill="#fff"/><path d="M17 44.5h16" stroke="#c7d2fe" stroke-width="3" stroke-linecap="round"/><circle cx="45.5" cy="44.5" r="2.2" fill="#14b8a6"/><g fill="none" stroke-linecap="round" stroke-width="3.8"><path d="M17.5 23.5a20.5 20.5 0 0 1 29 0" stroke="#a5b4fc"/><path d="M23.5 28.5a12 12 0 0 1 17 0" stroke="#5eead4"/></g><circle cx="32" cy="32.5" r="2.6" fill="#fff"/>`) },
-  { id: 'home', name: '집 서버', desc: '집 모양 안에 디스크 칸이 있어요. "우리 집에 있는 내 서버"라는 뜻이에요.',
-    svg: tile(`<path d="M32 10 9.5 29.5H15V52h34V29.5h5.5Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><rect x="21.5" y="31" width="21" height="6" rx="2" fill="#c7d2fe"/><rect x="21.5" y="40" width="21" height="6" rx="2" fill="#c7d2fe"/><circle cx="38.5" cy="34" r="1.4" fill="#14b8a6"/><circle cx="38.5" cy="43" r="1.4" fill="#14b8a6"/>`) },
-  { id: 'platter', name: '디스크 원판', desc: '하드디스크 속 원판과 읽는 팔. 저장 장치라는 게 분명하고 모양이 단순해요.',
-    svg: tile(`<circle cx="30" cy="35" r="18" fill="#fff"/><circle cx="30" cy="35" r="12" fill="none" stroke="#e0e7ff" stroke-width="2"/><path d="M18.6 30.5a12.5 12.5 0 0 1 7.5-7.6" fill="none" stroke="#a5b4fc" stroke-width="2.6" stroke-linecap="round"/><circle cx="30" cy="35" r="4" fill="#6366f1"/><path d="M47 13 35.5 32" stroke="#14b8a6" stroke-width="3.6" stroke-linecap="round"/><circle cx="47" cy="13" r="3.2" fill="#14b8a6"/>`) },
-  { id: 'cloud', name: '내 클라우드', desc: '구름 모양 안에 디스크 칸. "남의 클라우드가 아닌 내 클라우드"라는 뜻이에요.',
+  { id: 'cloud', kept: true, name: '내 클라우드', desc: '구름 모양 안에 디스크 칸. "남의 클라우드가 아닌 내 클라우드"라는 뜻이에요. (남겨 둔 안)',
     svg: tile(`<path d="M20.5 47a10.5 10.5 0 0 1-1.6-20.9A13.5 13.5 0 0 1 44.6 23a10.5 10.5 0 0 1 .4 24Z" fill="#fff"/><rect x="22" y="34" width="20" height="6" rx="2" fill="#c7d2fe"/><circle cx="38" cy="37" r="1.5" fill="#14b8a6"/>`) },
-  { id: 'serverlink', name: '서버 + 링크', desc: '서버 두 칸과 공유 링크 배지. 파일을 링크로 나눠 주는 웹 NAS 라는 뜻이에요.',
-    svg: tile(`<rect x="10" y="12" width="36" height="15" rx="4.5" fill="#fff"/><rect x="10" y="31" width="36" height="15" rx="4.5" fill="#fff"/><circle cx="17.5" cy="19.5" r="2.2" fill="#14b8a6"/><circle cx="17.5" cy="38.5" r="2.2" fill="#14b8a6"/><path d="M25 19.5h14M25 38.5h10" stroke="#c7d2fe" stroke-width="3" stroke-linecap="round"/><circle cx="46" cy="46" r="11.5" fill="#14b8a6" stroke="#3a35b5" stroke-width="3"/><g fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M44.2 48.6l-1.6 1.6a3 3 0 0 1-4.2-4.2l3-3a3 3 0 0 1 4.2 0"/><path d="M47.8 43.4l1.6-1.6a3 3 0 0 1 4.2 4.2l-3 3a3 3 0 0 1-4.2 0"/><path d="M43.5 48.5l5-5"/></g>`) },
+  { id: 'bays', name: '빛 기둥 디스크', desc: 'NAS 안에 세워 둔 디스크 세 개가 그대로 오로라 빛기둥이 돼요. 받침 하나와 기둥 셋뿐이라 아주 단순해요.',
+    svg: tile(`<rect x="16" y="15" width="8" height="29" rx="4" fill="url(#aurv2)"/><rect x="28" y="15" width="8" height="29" rx="4" fill="url(#aurv2)"/><rect x="40" y="15" width="8" height="29" rx="4" fill="url(#aurv2)"/><rect x="13" y="47.5" width="38" height="4.5" rx="2.25" fill="#fff"/>`) },
+  { id: 'stripes', name: '오로라 칸', desc: 'NAS 의 디스크 칸 세 줄을 오로라 색으로 칠했어요. 줄 끝의 점은 불빛이에요.',
+    svg: tile(`<rect x="15" y="17" width="34" height="8" rx="4" fill="#e9d5ff"/><rect x="15" y="28" width="34" height="8" rx="4" fill="#a5b4fc"/><rect x="15" y="39" width="34" height="8" rx="4" fill="#5eead4"/><circle cx="44" cy="21" r="1.9" fill="#312e81"/><circle cx="44" cy="32" r="1.9" fill="#312e81"/><circle cx="44" cy="43" r="1.9" fill="#312e81"/>`) },
+  { id: 'twobay', name: '오로라 서버', desc: '서버 두 칸 중 위 칸이 오로라 빛으로 물들었어요. 아래 칸은 하얀 디스크예요.',
+    svg: tile(`<rect x="14" y="15" width="36" height="15" rx="5" fill="url(#aurh)"/><rect x="14" y="34" width="36" height="15" rx="5" fill="#fff"/><circle cx="42.5" cy="22.5" r="2.2" fill="#fff"/><circle cx="42.5" cy="41.5" r="2.2" fill="#14b8a6"/>`) },
+  { id: 'boxwave', name: '빛이 지나는 NAS', desc: '하얀 NAS 본체에 오로라 물결 한 줄. 두 가지만 있어서 작은 크기에서도 또렷해요.',
+    svg: tile(`<rect x="15" y="14" width="34" height="36" rx="8" fill="#fff"/><path d="M21 33.5c3.7-4.2 7.4-4.2 11 0s7.3 4.2 11 0" fill="none" stroke="url(#aurd)" stroke-width="5" stroke-linecap="round"/>`) },
+  { id: 'folderwave', name: '폴더 물결', desc: '하얀 폴더 위로 오로라 물결 한 줄. 파일 보관함 + 오로라를 가장 짧게 말해요.',
+    svg: tile(`<path d="M11 21a4 4 0 0 1 4-4h10.5l4 4H49a4 4 0 0 1 4 4v20a4 4 0 0 1-4 4H15a4 4 0 0 1-4-4Z" fill="#fff"/><path d="M19 36c4.3-4.6 8.7-4.6 13 0s8.7 4.6 13 0" fill="none" stroke="url(#aurd)" stroke-width="5" stroke-linecap="round"/>`) },
+  { id: 'disc', name: '빛 도는 디스크', desc: '디스크 원판 위로 오로라 빛이 반 바퀴 돌아요. 동그라미라 앱 아이콘으로 예뻐요.',
+    svg: tile(`<circle cx="32" cy="32" r="19" fill="#fff"/><path d="M19.5 34a12.5 12.5 0 0 1 21.6-8.6" fill="none" stroke="url(#aurd)" stroke-width="5" stroke-linecap="round"/><circle cx="32" cy="34" r="3.6" fill="#4f46e5"/>`) },
+  { id: 'aslot', name: 'A + 디스크 칸', desc: '굵은 A 의 가로획 자리에 디스크 칸(오로라 색)을 넣었어요. 이름과 NAS 를 한 번에.',
+    svg: tile(`<path d="M32 13.5c1.4 0 2.6.8 3.2 2.1L48.6 47a2.6 2.6 0 0 1-2.4 3.6h-2.5a2.6 2.6 0 0 1-2.4-1.6L32 27.5 23 49a2.6 2.6 0 0 1-2.4 1.6h-2.6a2.6 2.6 0 0 1-2.4-3.6l13.3-31.4c.6-1.3 1.8-2.1 3.1-2.1Z" fill="#fff"/><rect x="20.5" y="36" width="23" height="7" rx="3.5" fill="url(#aurh)" stroke="#3b36b8" stroke-width="1.5"/>`) },
 ];
 
 const svg = (inner, size) => `<svg viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true">${inner}</svg>`;
