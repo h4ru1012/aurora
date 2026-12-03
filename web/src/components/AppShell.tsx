@@ -24,7 +24,7 @@ import { Logo } from './FileIcon';
 import { UploadPanel } from './UploadPanel';
 import { UpdateBanner } from './UpdateNotice';
 import { Button } from './ui/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from './ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu';
 import { hasAnywhere } from '@/lib/perms';
 
 interface ShellApi {
@@ -78,9 +78,9 @@ function span(ms: number): string {
 
 function Meter({ label, pct }: { label: string; pct: number }) {
   return (
-    <div className="grid grid-cols-[44px_1fr_34px] items-center gap-2 text-[11px] text-muted-foreground">
+    <div className="grid grid-cols-[44px_1fr_34px] items-center gap-2 text-[11px] text-sidebar-muted">
       <span>{label}</span>
-      <span className="h-1 overflow-hidden rounded-full bg-tint/[0.07]">
+      <span className="h-1 overflow-hidden rounded-full bg-white/[0.07]">
         <span className={cn('block h-full rounded-full', pct >= 90 ? 'bg-danger' : pct >= 70 ? 'bg-warn' : 'bg-[#34D399]')} style={{ width: `${pct}%` }} />
       </span>
       <span className="tabular text-right">{pct.toFixed(0)}%</span>
@@ -93,18 +93,18 @@ function ServerStats() {
   if (!data) return null;
   const mem = data.memTotal ? ((data.memTotal - data.memFree) / data.memTotal) * 100 : 0;
   return (
-    <div className="mt-3 grid gap-1.5 border-t border-border pt-3">
+    <div className="mt-3 grid gap-1.5 border-t border-sidebar-line pt-3">
       <div className="flex items-baseline justify-between">
         <span className="text-[13px] font-semibold">서버</span>
-        <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <span className="flex items-center gap-1.5 text-[11px] text-sidebar-muted">
           <span className="size-1.5 rounded-full bg-[#34D399]" />
           켜진 지 {span(data.osUptime)}
         </span>
       </div>
       <Meter label="CPU" pct={data.cpu} />
       <Meter label="메모리" pct={mem} />
-      <div className="text-[11px] text-muted-foreground">사이트를 다시 켠 지 {span(data.uptime)}</div>
-      <div className="tabular border-t border-border pt-2 text-[11px] text-muted-foreground" title={data.version}>{versionLabel(data.version)}</div>
+      <div className="text-[11px] text-sidebar-muted">사이트를 다시 켠 지 {span(data.uptime)}</div>
+      <div className="tabular border-t border-sidebar-line pt-2 text-[11px] text-sidebar-muted" title={data.version}>{versionLabel(data.version)}</div>
     </div>
   );
 }
@@ -128,30 +128,30 @@ function StorageCard() {
   // Whatever else is on the disk (other shared folders, the system) is the grey rest of the bar.
   const known = parts.reduce((n, p) => n + p.v, 0);
   return (
-    <div className="rounded-2xl border border-border bg-tint/[0.03] p-4">
+    <div className="rounded-xl bg-white/[0.06] p-3">
       <div className="flex items-baseline justify-between">
         <span className="text-[13px] font-semibold">저장 공간</span>
-        <span className="tabular text-xs text-muted-foreground">{pct.toFixed(0)}%</span>
+        <span className="tabular text-xs text-sidebar-muted">{pct.toFixed(0)}%</span>
       </div>
-      <div className="tabular mt-1 text-xs text-muted-foreground">
+      <div className="tabular mt-1 text-xs text-sidebar-muted">
         {formatBytes(used)} / {formatBytes(data.total)}
       </div>
-      <div className="mt-3 flex h-1.5 overflow-hidden rounded-full bg-tint/[0.07]">
+      <div className="mt-3 flex h-1.5 overflow-hidden rounded-full bg-white/[0.07]">
         {k ? (
           <>
             {parts.map((p) => (
               <div key={p.label} className={p.c} style={{ width: `${data.total ? (p.v / data.total) * 100 : 0}%` }} />
             ))}
-            <div className="bg-tint/25" style={{ width: `${data.total ? (Math.max(0, used - known) / data.total) * 100 : 0}%` }} />
+            <div className="bg-white/25" style={{ width: `${data.total ? (Math.max(0, used - known) / data.total) * 100 : 0}%` }} />
           </>
         ) : (
-          <div className="bg-logo-gradient" style={{ width: `${pct}%` }} />
+          <div className="bg-[#a5b4fc]" style={{ width: `${pct}%` }} />
         )}
       </div>
       {k && (
         <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1">
           {parts.map((p) => (
-            <span key={p.label} className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+            <span key={p.label} className="flex items-center gap-1.5 text-[11px] text-sidebar-muted">
               <span className={cn('size-1.5 shrink-0 rounded-full', p.c)} />
               {p.label} <span className="tabular ml-auto">{formatBytes(p.v, 0)}</span>
             </span>
@@ -179,8 +179,8 @@ function NavItem({ to, icon, label, badge, end }: { to: string; icon: ReactNode;
       end={end}
       className={({ isActive }) =>
         cn(
-          'flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-text-2 outline-none transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-[18px]',
-          isActive && 'bg-selected text-foreground shadow-[inset_0_0_0_1px_var(--selected-ring)] [&_svg]:text-link',
+          'flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium text-sidebar-muted outline-none transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:ring-2 focus-visible:ring-white/40 [&_svg]:size-[17px]',
+          isActive && 'bg-sidebar-active text-white',
         )
       }
     >
@@ -205,15 +205,15 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   });
 
   return (
-    <div className="flex h-full flex-col gap-5 p-4" onClick={(e) => (e.target as HTMLElement).closest('a') && onNavigate?.()}>
-      <Link to="/files" className="px-2 pt-1 outline-none">
-        <Logo name={me?.siteName} />
+    <div className="flex h-full flex-col gap-4 p-3 text-sidebar-fg" onClick={(e) => (e.target as HTMLElement).closest('a') && onNavigate?.()}>
+      <Link to="/files" className="px-1.5 pt-1.5 outline-none">
+        <Logo name={me?.siteName} className="[&>span:first-child]:size-8 [&>span:first-child]:rounded-[9px] [&>span:last-child]:text-[16px]" />
       </Link>
-      <nav className="grid gap-1">
+      <nav className="grid gap-0.5">
         <NavItem to="/files" icon={<HardDrive />} label="스토리지" />
         {user.container && (
           // Its own place, not a 스토리지 folder. Things dragged onto it land in my 컨테이너.
-          <div {...drop.props(user.container)} className={cn('rounded-xl', drop.over === user.container && 'shadow-[inset_0_0_0_2px_var(--primary)]')}>
+          <div {...drop.props(user.container)} className={cn('rounded-lg', drop.over === user.container && 'shadow-[inset_0_0_0_2px_#a5b4fc]')}>
             <NavItem to="/container" icon={<Box />} label="컨테이너" />
           </div>
         )}
@@ -223,17 +223,17 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         {isAdmin && <NavItem to="/admin" icon={<Settings />} label="관리" badge={stats?.pending} />}
       </nav>
       {!!favs?.favorites.length && (
-        <div className="grid gap-1">
-          <div className="px-3 pb-1 text-xs font-semibold text-muted-foreground">즐겨찾는 폴더</div>
+        <div className="grid gap-0.5">
+          <div className="px-2.5 pb-1 text-[11px] font-semibold text-sidebar-muted">즐겨찾기</div>
           {favs.favorites.map((f) => (
             <NavLink
               key={f.path}
               to={hrefOf(f.path)}
               className={({ isActive }) =>
-                cn('flex h-10 items-center gap-3 rounded-xl px-3 text-sm text-text-2 hover:bg-hover hover:text-foreground', isActive && 'bg-hover text-foreground')
+                cn('flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] text-sidebar-muted hover:bg-white/[0.07] hover:text-white', isActive && 'bg-sidebar-active text-white')
               }
             >
-              <span className={cn('size-2 rounded-full', DOT[f.color] ?? DOT.violet)} />
+              <span className={cn('ml-1 size-2 rounded-[3px]', DOT[f.color] ?? DOT.violet)} />
               <span className="truncate">{f.path.split('/').pop()}</span>
             </NavLink>
           ))}
@@ -256,12 +256,12 @@ function UserMenu() {
     navigate('/login');
   };
   return (
-    <div className="flex shrink-0 items-center gap-2">
+    <div className="flex shrink-0 items-center">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button className="flex h-11 items-center gap-2.5 rounded-full border border-border bg-tint/[0.03] pl-1 pr-1 outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring md:pr-3.5">
-            <Avatar name={user.name} />
-            <span className="hidden max-w-[180px] text-left md:block">
+          <button className="flex h-10 items-center gap-2.5 rounded-full p-1 outline-none ring-white/30 hover:bg-white/10 focus-visible:ring-2 lg:pr-3 lg:ring-ring lg:hover:bg-hover">
+            <Avatar name={user.name} className="size-8 text-[13px] ring-2 ring-white/25 lg:ring-0" />
+            <span className="hidden max-w-[180px] text-left lg:block">
               <span className="block truncate text-[13px] font-semibold leading-tight">{user.name}</span>
               <span className="block truncate text-[11px] leading-tight text-muted-foreground">
                 @{user.username} · {roleLabel(user)}
@@ -279,12 +279,12 @@ function UserMenu() {
               <Settings /> 관리
             </DropdownMenuItem>
           )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem danger onSelect={() => void logout()}>
+            <LogOut /> 로그아웃
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <Button variant="danger" size="icon-sm" className="rounded-full" title="로그아웃" onClick={() => void logout()}>
-        <LogOut />
-        <span className="sr-only">로그아웃</span>
-      </Button>
     </div>
   );
 }
@@ -312,21 +312,21 @@ function SearchBox() {
   return (
     <form
       role="search"
-      className="relative w-full max-w-[560px]"
+      className="relative w-full lg:max-w-[440px]"
       onSubmit={(e) => {
         e.preventDefault();
         if (q.trim()) navigate(`/search?q=${encodeURIComponent(q.trim())}`);
       }}
     >
-      <Search className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-muted-foreground" />
+      <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-white/60 lg:text-muted-foreground" />
       <input
         ref={ref}
         value={q}
         onChange={(e) => setQ(e.target.value)}
         placeholder="모든 폴더에서 찾기"
-        className="h-11 w-full rounded-xl border border-border bg-tint/[0.04] pl-11 pr-16 text-sm outline-none transition-[border,box-shadow] placeholder:text-muted-foreground focus:border-primary/60 focus:ring-4 focus:ring-primary/15"
+        className="h-10 w-full rounded-lg border border-white/10 bg-white/10 pl-9 pr-3 text-sm text-white outline-none transition-[border,box-shadow] placeholder:text-white/60 focus:border-white/30 lg:h-9 lg:border-border lg:bg-input lg:pr-16 lg:text-foreground lg:placeholder:text-muted-foreground lg:focus:border-primary/60 lg:focus:ring-4 lg:focus:ring-primary/15"
       />
-      <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-border bg-tint/[0.04] px-1.5 py-0.5 text-[11px] text-muted-foreground sm:block">
+      <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-border bg-background px-1.5 py-px text-[10.5px] text-muted-foreground lg:block">
         Ctrl K
       </kbd>
     </form>
@@ -339,7 +339,7 @@ function MobileNav() {
     <NavLink
       to={to}
       className={({ isActive }) =>
-        cn('grid h-14 flex-1 place-items-center content-center gap-0.5 rounded-2xl text-[11px] font-semibold text-muted-foreground [&_svg]:size-[21px]', isActive && 'text-foreground [&_svg]:text-link')
+        cn('grid h-16 flex-1 place-items-center content-center gap-1 text-[10.5px] font-medium text-muted-foreground [&_svg]:size-[21px]', isActive && 'font-semibold text-link')
       }
     >
       {icon}
@@ -347,7 +347,7 @@ function MobileNav() {
     </NavLink>
   );
   return (
-    <nav className="floating fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-40 flex gap-1 rounded-[22px] p-1.5 lg:hidden">
+    <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-background px-1 pb-[env(safe-area-inset-bottom)] lg:hidden">
       {item('/files', <HardDrive />, '파일')}
       {item('/recent', <Clock />, '최근')}
       {user.container && item('/container', <Box />, '컨테이너')}
@@ -374,14 +374,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <ShellContext.Provider value={{ uploadDir, setUploadDir, pick }}>
       <div className="flex min-h-dvh">
-        <aside className="glass-strong sticky top-0 hidden h-dvh w-[260px] shrink-0 border-y-0 border-l-0 lg:block">
+        <aside className="sticky top-0 hidden h-dvh w-[236px] shrink-0 bg-sidebar lg:block">
           <Sidebar />
         </aside>
         {drawer && (
           <div className="fixed inset-0 z-50 lg:hidden">
             <div className="anim-fade absolute inset-0 bg-black/70" onClick={() => setDrawer(false)} />
-            <aside className="anim-rise glass-strong absolute inset-y-0 left-0 w-[280px] max-w-[85vw] border-y-0 border-l-0">
-              <button className="absolute right-3 top-4 grid size-10 place-items-center rounded-lg text-muted-foreground hover:bg-hover" onClick={() => setDrawer(false)}>
+            <aside className="anim-rise absolute inset-y-0 left-0 w-[272px] max-w-[85vw] bg-sidebar">
+              <button className="absolute right-2 top-3 grid size-10 place-items-center rounded-lg text-sidebar-muted hover:bg-white/10" onClick={() => setDrawer(false)}>
                 <X className="size-5" />
                 <span className="sr-only">메뉴 닫기</span>
               </button>
@@ -390,22 +390,19 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         )}
         <div className="flex min-w-0 flex-1 flex-col">
-          {/* Wide screens: search in the middle (three columns: empty · search · account). Narrow: menu · search · account in a row. */}
-          <header className="sticky top-0 z-30 flex h-[72px] items-center gap-3 border-b border-border bg-background px-4 sm:px-6 lg:grid lg:grid-cols-[1fr_minmax(0,560px)_1fr]">
-            <Button variant="ghost" size="icon" className="-ml-2 lg:hidden" onClick={() => setDrawer(true)}>
+          {/* Phones: an indigo bar (menu · search · account). Wide screens: a plain bar under the indigo sidebar. */}
+          <header className="sticky top-0 z-30 flex h-14 items-center gap-2 bg-sidebar px-2 text-sidebar-fg lg:h-[60px] lg:gap-4 lg:border-b lg:border-border lg:bg-background lg:px-6 lg:text-foreground">
+            <Button variant="ghost" size="icon" className="text-sidebar-fg hover:bg-white/10 hover:text-white lg:hidden" onClick={() => setDrawer(true)}>
               <Menu />
               <span className="sr-only">메뉴</span>
             </Button>
-            <div className="hidden lg:block" />
-            <div className="flex min-w-0 flex-1 justify-center">
+            <div className="min-w-0 flex-1">
               <SearchBox />
             </div>
-            <div className="flex justify-end">
-              <UserMenu />
-            </div>
+            <UserMenu />
           </header>
           <UpdateBanner />
-          <main className="min-w-0 flex-1 pb-28 lg:pb-10">{children}</main>
+          <main className="min-w-0 flex-1 pb-24 lg:pb-10">{children}</main>
         </div>
       </div>
       <MobileNav />
