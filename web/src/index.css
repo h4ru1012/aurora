@@ -15,16 +15,10 @@
   --muted-foreground: #9aa3b2;
   --link: #aba4f2;
 
-  /* Glass tints: see-through enough for the aurora to glow through, dark enough for text. */
-  --glass: rgba(16, 18, 30, 0.46);
-  --glass-strong: rgba(14, 16, 27, 0.6);
-  --floating: rgba(24, 26, 40, 0.74);
-  --glass-edge: linear-gradient(140deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.07) 30%, rgba(255, 255, 255, 0.03) 60%, rgba(255, 255, 255, 0.14));
-  --glass-edge-strong: linear-gradient(150deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.1) 35%, rgba(255, 255, 255, 0.05) 65%, rgba(255, 255, 255, 0.2));
-  --glass-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.02),
-    0 10px 40px rgba(0, 0, 0, 0.28);
+  /* Solid surfaces (no see-through glass): cards, the sidebar, and things that float (menus, dialogs). */
+  --glass: #11131b;
+  --glass-strong: #0e1017;
+  --floating: #1a1d28;
   --border: rgba(255, 255, 255, 0.09);
   --border-strong: rgba(255, 255, 255, 0.14);
   --input: rgba(255, 255, 255, 0.05);
@@ -109,7 +103,6 @@
   }
   body {
     @apply font-sans text-foreground antialiased;
-    /* The moving aurora is <div class="aurora-bg"> (AuroraBackground); this shows before it mounts. */
     background: var(--page-bg);
     background-attachment: fixed;
     min-height: 100dvh;
@@ -126,60 +119,21 @@
   }
 }
 
-/* ------------------------------------------------------------ liquid glass
- * Apple "Liquid Glass"-like material: very blurred and saturated backdrop, a light edge that is brighter at the top
- * left (where the light comes from), a soft specular sheen, an inner highlight line, and a glint that follows the
- * pointer (--mx/--my, set by lib/glint.ts). No pseudo-elements, so it works on fixed/sticky/absolute boxes alike.
- */
+/* The names are from the old glass look; they are plain solid surfaces now (no blur behind them). */
 @utility glass {
-  border: 1px solid transparent;
-  background:
-    radial-gradient(260px circle at var(--mx, -999px) var(--my, -999px), rgba(255, 255, 255, 0.075), transparent 65%) padding-box,
-    linear-gradient(160deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.012) 38%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, 0.03)) padding-box,
-    linear-gradient(var(--glass), var(--glass)) padding-box,
-    var(--glass-edge) border-box;
-  box-shadow: var(--glass-shadow);
-  -webkit-backdrop-filter: blur(28px) saturate(185%) brightness(1.04);
-  backdrop-filter: blur(28px) saturate(185%) brightness(1.04);
+  background: var(--glass);
+  border: 1px solid var(--border);
 }
 
 @utility glass-strong {
-  border: 1px solid transparent;
-  background:
-    radial-gradient(320px circle at var(--mx, -999px) var(--my, -999px), rgba(255, 255, 255, 0.06), transparent 65%) padding-box,
-    linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.01) 40%, rgba(255, 255, 255, 0) 65%) padding-box,
-    linear-gradient(var(--glass-strong), var(--glass-strong)) padding-box,
-    var(--glass-edge) border-box;
-  box-shadow: var(--glass-shadow);
-  -webkit-backdrop-filter: blur(34px) saturate(190%) brightness(1.03);
-  backdrop-filter: blur(34px) saturate(190%) brightness(1.03);
+  background: var(--glass-strong);
+  border: 1px solid var(--border);
 }
 
 @utility floating {
-  border: 1px solid transparent;
-  background:
-    radial-gradient(240px circle at var(--mx, -999px) var(--my, -999px), rgba(255, 255, 255, 0.08), transparent 65%) padding-box,
-    linear-gradient(170deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.015) 45%, rgba(255, 255, 255, 0) 70%) padding-box,
-    linear-gradient(var(--floating), var(--floating)) padding-box,
-    var(--glass-edge-strong) border-box;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.2),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.04),
-    var(--shadow-float);
-  -webkit-backdrop-filter: blur(30px) saturate(200%);
-  backdrop-filter: blur(30px) saturate(200%);
-}
-
-/* A glossy pill on coloured buttons: light from the top, a lens edge at the bottom. */
-@utility gloss {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.38),
-    inset 0 -2px 6px rgba(0, 0, 0, 0.18),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
-    var(--glow);
-  background-image:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.04) 48%, rgba(255, 255, 255, 0) 52%),
-    linear-gradient(135deg, var(--primary-light), var(--primary) 45%, var(--primary-2));
+  background: var(--floating);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-float);
 }
 
 @utility bg-primary-gradient {
@@ -187,429 +141,45 @@
 }
 
 @utility bg-logo-gradient {
-  background: linear-gradient(135deg, var(--primary-light), var(--primary) 30%, var(--brand-blue) 60%, var(--brand-violet) 85%, var(--primary-light));
-  background-size: 300% 300%;
-  animation: aurora-flow 8s ease-in-out infinite;
-}
-
-@utility text-shine {
-  background: linear-gradient(100deg, #fff 0%, #fff 35%, #c9c3ff 48%, #9fb5ff 55%, #fff 68%, #fff 100%);
-  background-size: 250% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: text-shine 7s ease-in-out infinite;
+  background: linear-gradient(135deg, var(--primary-light), var(--primary) 50%, var(--brand-blue));
 }
 
 @utility tabular {
   font-variant-numeric: tabular-nums;
 }
 
-/* A light sweep across on hover (needs `relative overflow-hidden`, which Button has). */
-@utility shine {
-  &::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.32) 48%, rgba(255, 255, 255, 0.08) 56%, transparent 70%);
-    transform: translateX(-130%);
-    transition: transform 750ms cubic-bezier(0.2, 0.7, 0.2, 1);
-  }
-  &:hover::after {
-    transform: translateX(130%);
-  }
-}
-
-/* ------------------------------------------------------------ the living aurora behind everything */
-.aurora-bg {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  overflow: hidden;
-  pointer-events: none;
-  background: #06070c;
-}
-.aurora-bg > i {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(80px);
-  opacity: 0.9;
-  will-change: transform;
-}
-.aurora-bg > i:nth-child(1) {
-  width: 62vmax;
-  height: 62vmax;
-  left: -18vmax;
-  top: -22vmax;
-  background: radial-gradient(circle, rgba(110, 92, 255, 0.85), transparent 62%);
-  animation: blob-a 34s ease-in-out infinite alternate;
-}
-.aurora-bg > i:nth-child(2) {
-  width: 52vmax;
-  height: 52vmax;
-  right: -16vmax;
-  top: -6vmax;
-  background: radial-gradient(circle, rgba(70, 130, 255, 0.6), transparent 62%);
-  animation: blob-b 41s ease-in-out infinite alternate;
-}
-.aurora-bg > i:nth-child(3) {
-  width: 58vmax;
-  height: 58vmax;
-  left: 22vw;
-  bottom: -30vmax;
-  background: radial-gradient(circle, rgba(168, 85, 247, 0.55), transparent 62%);
-  animation: blob-c 47s ease-in-out infinite alternate;
-}
-.aurora-bg > i:nth-child(4) {
-  width: 30vmax;
-  height: 30vmax;
-  left: 45vw;
-  top: 18vh;
-  background: radial-gradient(circle, rgba(45, 212, 191, 0.24), transparent 62%);
-  animation: blob-d 29s ease-in-out infinite alternate;
-}
-/* Fine grain so the gradients don't band. */
-.aurora-bg::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  opacity: 0.05;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-/* Phones and tablets keep a still aurora: moving light under many glass layers costs battery. */
-@media (hover: none), (pointer: coarse) {
-  .aurora-bg > i {
-    animation: none !important;
-  }
-}
-
-/* ------------------------------------------------------------ motion */
-/* Spring-ish curves. */
-:root {
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-/* Tailwind 4 positions with the `translate` property, so these transforms don't fight it.
- * Entrances fill `backwards` only: nothing (not even filter: blur(0)) stays on the element afterwards — a leftover
- * filter would cut the glass inside it off from the aurora behind. Exits fill `both` so they stay gone. */
+/* Tailwind 4 positions with the `translate` property, so these transforms don't fight it. */
 @keyframes aurora-fade {
   from {
-    opacity: 0;
-  }
-}
-@keyframes aurora-fade-out {
-  to {
     opacity: 0;
   }
 }
 @keyframes aurora-pop {
   from {
     opacity: 0;
-    transform: scale(0.9);
-    filter: blur(6px);
-  }
-  60% {
-    filter: blur(0);
-  }
-}
-@keyframes aurora-pop-out {
-  to {
-    opacity: 0;
-    transform: scale(0.94);
-    filter: blur(4px);
+    transform: scale(0.97);
   }
 }
 @keyframes aurora-rise {
   from {
     opacity: 0;
-    transform: translateY(18px) scale(0.98);
+    transform: translateY(10px);
   }
 }
-@keyframes aurora-page {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-    filter: blur(8px);
-  }
-  70% {
-    filter: blur(0);
-  }
-}
-@keyframes aurora-item {
-  from {
-    opacity: 0;
-    transform: translateY(12px) scale(0.97);
-  }
-}
-@keyframes aurora-drop {
-  from {
-    opacity: 0;
-    transform: scale(0.88) translateY(-6px);
-    filter: blur(4px);
-  }
-}
-@keyframes aurora-flow {
-  0%,
-  100% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-}
-@keyframes text-shine {
-  0%,
-  100% {
-    background-position: 100% 0;
-  }
-  50% {
-    background-position: 0% 0;
-  }
-}
-@keyframes shimmer {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(100%);
-  }
-}
-@keyframes float {
-  0%,
-  100% {
-    transform: translateY(0) rotate(0deg);
-  }
-  50% {
-    transform: translateY(-7px) rotate(-3deg);
-  }
-}
-@keyframes check-pop {
-  0% {
-    transform: scale(0.3) rotate(-20deg);
-    opacity: 0;
-  }
-  60% {
-    transform: scale(1.25) rotate(4deg);
-    opacity: 1;
-  }
-}
-@keyframes jelly {
-  0% {
-    transform: scale(1, 1);
-  }
-  30% {
-    transform: scale(1.12, 0.9);
-  }
-  50% {
-    transform: scale(0.94, 1.06);
-  }
-  70% {
-    transform: scale(1.03, 0.98);
-  }
-  100% {
-    transform: scale(1, 1);
-  }
-}
-@keyframes bar-grow {
-  from {
-    transform: scaleY(0.15);
-    opacity: 0;
-  }
-}
-@keyframes blob-a {
-  to {
-    transform: translate(18vw, 14vh) scale(1.18) rotate(30deg);
-  }
-}
-@keyframes blob-b {
-  to {
-    transform: translate(-22vw, 22vh) scale(0.86) rotate(-25deg);
-  }
-}
-@keyframes blob-c {
-  to {
-    transform: translate(-14vw, -24vh) scale(1.22);
-  }
-}
-@keyframes blob-d {
-  to {
-    transform: translate(-30vw, 30vh) scale(1.6);
-  }
-}
-
 @utility anim-fade {
-  animation: aurora-fade 220ms ease-out backwards;
+  animation: aurora-fade 150ms ease-out;
 }
 @utility anim-pop {
-  animation: aurora-pop 380ms var(--ease-spring) backwards;
+  animation: aurora-pop 150ms ease-out;
 }
 @utility anim-rise {
-  animation: aurora-rise 480ms var(--ease-spring) backwards;
+  animation: aurora-rise 200ms ease-out;
 }
-@utility anim-page {
-  animation: aurora-page 520ms var(--ease-out) backwards;
-}
-@utility anim-drop {
-  transform-origin: var(--radix-dropdown-menu-content-transform-origin, var(--radix-popper-transform-origin, top));
-  animation: aurora-drop 320ms var(--ease-spring) backwards;
-}
-@utility anim-float {
-  animation: float 4.5s ease-in-out infinite;
-}
-@utility anim-jelly {
-  animation: jelly 600ms var(--ease-out);
-}
-@utility anim-check {
-  animation: check-pop 360ms var(--ease-spring) backwards;
-}
-@utility anim-bar {
-  transform-origin: bottom;
-  animation: bar-grow 700ms var(--ease-spring) backwards;
-}
-/* Closing: Radix waits for these before removing the element. */
-@utility anim-out {
-  animation: aurora-pop-out 180ms ease-in both;
-}
-@utility anim-fade-out {
-  animation: aurora-fade-out 180ms ease-in both;
-}
-
-/* Children come in one after another (first 20; the rest together). */
-@utility stagger {
-  & > * {
-    animation: aurora-item 520ms var(--ease-spring) backwards;
-    animation-delay: 350ms;
-  }
-  & > *:nth-child(1) {
-    animation-delay: 0ms;
-  }
-  & > *:nth-child(2) {
-    animation-delay: 30ms;
-  }
-  & > *:nth-child(3) {
-    animation-delay: 60ms;
-  }
-  & > *:nth-child(4) {
-    animation-delay: 90ms;
-  }
-  & > *:nth-child(5) {
-    animation-delay: 115ms;
-  }
-  & > *:nth-child(6) {
-    animation-delay: 140ms;
-  }
-  & > *:nth-child(7) {
-    animation-delay: 165ms;
-  }
-  & > *:nth-child(8) {
-    animation-delay: 185ms;
-  }
-  & > *:nth-child(9) {
-    animation-delay: 205ms;
-  }
-  & > *:nth-child(10) {
-    animation-delay: 225ms;
-  }
-  & > *:nth-child(11) {
-    animation-delay: 240ms;
-  }
-  & > *:nth-child(12) {
-    animation-delay: 255ms;
-  }
-  & > *:nth-child(13) {
-    animation-delay: 270ms;
-  }
-  & > *:nth-child(14) {
-    animation-delay: 283ms;
-  }
-  & > *:nth-child(15) {
-    animation-delay: 296ms;
-  }
-  & > *:nth-child(16) {
-    animation-delay: 308ms;
-  }
-  & > *:nth-child(17) {
-    animation-delay: 318ms;
-  }
-  & > *:nth-child(18) {
-    animation-delay: 327ms;
-  }
-  & > *:nth-child(19) {
-    animation-delay: 335ms;
-  }
-  & > *:nth-child(20) {
-    animation-delay: 342ms;
-  }
-}
-
-/* Ripple from where a button was pressed (lib/glint.ts). */
-.ripple {
-  position: absolute;
-  border-radius: 50%;
-  pointer-events: none;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.12) 40%, transparent 70%);
-  transform: scale(0);
-  animation: ripple 650ms var(--ease-out) forwards;
-}
-@keyframes ripple {
-  to {
-    transform: scale(1);
-    opacity: 0;
-  }
-}
-
-/* Thumbnails fade in sharp once loaded (data-loaded is set by the img's onLoad). */
-img.img-in {
-  opacity: 0;
-  filter: blur(10px);
-  transform: scale(1.04);
-  transition:
-    opacity 500ms ease-out,
-    filter 600ms ease-out,
-    transform 700ms var(--ease-out);
-}
-img.img-in[data-loaded] {
-  opacity: 1;
-  filter: none;
-  transform: none;
-}
-
-/* Skeleton: a sheen sweeping across. */
-@utility skeleton {
-  position: relative;
-  overflow: hidden;
-  background: rgba(255, 255, 255, 0.06);
-  &::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.09), transparent);
-    animation: shimmer 1.4s ease-in-out infinite;
-  }
-}
-
-/* Progress bars: light running along. */
-@utility progress-run {
-  position: relative;
-  overflow: hidden;
-  &::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
-    animation: shimmer 1.8s ease-in-out infinite;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 1ms !important;
-    animation-iteration-count: 1 !important;
-    animation-delay: 0ms !important;
     transition-duration: 1ms !important;
   }
 }

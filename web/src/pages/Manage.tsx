@@ -32,7 +32,7 @@ import { Avatar } from '@/components/AppShell';
 import { ConfirmDialog, errorMessage } from '@/components/dialogs';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/input';
-import { Badge, CountUp, Progress, Skeleton } from '@/components/ui/misc';
+import { Badge, Progress, Skeleton } from '@/components/ui/misc';
 import { Switch } from '@/components/ui/switch';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -134,7 +134,7 @@ function Card({ title, icon, children, className, action }: { title: string; ico
   return (
     <section className={cn('glass rounded-2xl p-5', className)}>
       <header className="mb-4 flex items-center gap-2.5">
-        <span className="grid size-8 place-items-center rounded-lg bg-gradient-to-br from-primary/30 to-white/[0.04] text-link shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] [&_svg]:size-4">{icon}</span>
+        <span className="grid size-8 place-items-center rounded-lg bg-white/[0.05] text-link [&_svg]:size-4">{icon}</span>
         <h2 className="flex-1 text-[15px] font-semibold">{title}</h2>
         {action}
       </header>
@@ -198,9 +198,9 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 function Metric({ to, icon, label, value, sub, tone }: { to?: string; icon: ReactNode; label: string; value: ReactNode; sub?: string; tone: string }) {
   const body = (
     <>
-      <span className={cn('grid size-10 place-items-center rounded-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.15)] transition-[rotate,scale] duration-500 ease-[var(--ease-spring)] group-hover:-rotate-12 group-hover:scale-110 [&_svg]:size-[18px]', tone)}>{icon}</span>
+      <span className={cn('grid size-10 place-items-center rounded-xl [&_svg]:size-[18px]', tone)}>{icon}</span>
       <div className="min-w-0">
-        <div className="tabular text-[22px] font-bold leading-tight">{typeof value === 'number' ? <CountUp value={value} /> : value}</div>
+        <div className="tabular text-[22px] font-bold leading-tight">{value}</div>
         <div className="truncate text-xs text-muted-foreground">
           {label}
           {sub && ` · ${sub}`}
@@ -208,9 +208,9 @@ function Metric({ to, icon, label, value, sub, tone }: { to?: string; icon: Reac
       </div>
     </>
   );
-  const cls = 'glass group flex items-center gap-3.5 rounded-2xl p-4 transition-[translate,box-shadow] duration-500 ease-[var(--ease-spring)] hover:-translate-y-1';
+  const cls = 'glass flex items-center gap-3.5 rounded-2xl p-4';
   return to ? (
-    <Link to={to} className={cls}>
+    <Link to={to} className={cn(cls, 'transition-colors hover:border-border-strong')}>
       {body}
     </Link>
   ) : (
@@ -230,10 +230,10 @@ function WeekChart({ week }: { week: System['week'] }) {
   return (
     <div>
       <div className="flex h-36 items-end gap-2">
-        {days.map((d, i) => (
+        {days.map((d) => (
           <div key={d.day} className="group relative flex h-full flex-1 items-end justify-center gap-1">
-            <div className="anim-bar w-full max-w-3 rounded-t-[4px] bg-gradient-to-t from-[#5b7fe6] to-[#a9bdfa] shadow-[0_0_12px_rgba(138,166,245,0.45)] transition-[filter] group-hover:brightness-125" style={{ height: `${(d.downloads / max) * 100}%`, minHeight: d.downloads ? 3 : 0, animationDelay: `${i * 70}ms` }} />
-            <div className="anim-bar w-full max-w-3 rounded-t-[4px] bg-gradient-to-t from-[#4237b0] to-[#8f86f0] shadow-[0_0_12px_rgba(90,79,207,0.5)] transition-[filter] group-hover:brightness-125" style={{ height: `${(d.uploads / max) * 100}%`, minHeight: d.uploads ? 3 : 0, animationDelay: `${i * 70 + 35}ms` }} />
+            <div className="w-full max-w-3 rounded-t-[4px] bg-[#8AA6F5]" style={{ height: `${(d.downloads / max) * 100}%`, minHeight: d.downloads ? 3 : 0 }} />
+            <div className="w-full max-w-3 rounded-t-[4px] bg-[#5A4FCF]" style={{ height: `${(d.uploads / max) * 100}%`, minHeight: d.uploads ? 3 : 0 }} />
             <div className="floating pointer-events-none absolute bottom-full z-10 mb-2 hidden whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs group-hover:block">
               다운로드 {d.downloads}번 · {formatBytes(d.downBytes)}
               <br />
@@ -287,7 +287,7 @@ function Overview() {
 
   return (
     <div className="grid gap-4">
-      <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Metric to="/admin?tab=members" icon={<Users />} label="활성 회원" value={s.counts.users} sub={s.counts.pending ? `대기 ${s.counts.pending}` : undefined} tone="bg-primary/15 text-link" />
         <Metric icon={<Laptop />} label="로그인된 기기" value={s.counts.sessions} tone="bg-accent-2/15 text-accent-2" />
         <Metric to="/shares" icon={<Link2 />} label="활성 공유 링크" value={s.counts.shares} tone="bg-ok/15 text-ok-soft" />
@@ -868,7 +868,7 @@ function SettingsForm() {
           </div>
         </Field>
       </div>
-      <div className="sticky bottom-[96px] -mx-5 flex items-center justify-end gap-3 rounded-b-2xl border-t border-border bg-[var(--glass-strong)] px-5 py-4 backdrop-blur-xl lg:bottom-0">
+      <div className="sticky bottom-[96px] -mx-5 flex items-center justify-end gap-3 rounded-b-2xl border-t border-border bg-[var(--glass-strong)] px-5 py-4 lg:bottom-0">
         {dirty && <span className="mr-auto text-xs text-warn-soft">저장하지 않은 변경이 있어요.</span>}
         <Button type="button" variant="ghost" disabled={!dirty} onClick={() => setF(data.settings)}>
           되돌리기
@@ -1001,7 +1001,7 @@ export function ManagePage() {
     <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8">
       <section className="mb-6">
         <p className="text-[13px] text-muted-foreground">서버 상태, 회원, 설정, 로그인된 기기, 활동 기록</p>
-        <h1 className="text-shine mt-1 text-[26px] font-bold tracking-tight sm:text-[28px]">관리</h1>
+        <h1 className="mt-1 text-[26px] font-bold tracking-tight sm:text-[28px]">관리</h1>
       </section>
       <Tabs value={tab} onValueChange={(v) => setParams(v === 'overview' ? {} : { tab: v }, { replace: true })}>
         <TabsList className="mb-4 inline-grid w-full max-w-[680px]">

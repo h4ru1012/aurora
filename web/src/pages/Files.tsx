@@ -304,7 +304,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
       <section className="mb-6 flex flex-wrap items-end gap-4">
         <div className="min-w-0 flex-1 basis-full sm:basis-0">
           {crumbs}
-          <h1 className="text-shine mt-1 truncate text-[26px] font-bold tracking-tight sm:text-[28px]">{title}</h1>
+          <h1 className="mt-1 truncate text-[26px] font-bold tracking-tight sm:text-[28px]">{title}</h1>
         </div>
         <div className="flex items-center gap-2">
           {here?.upload && (
@@ -427,7 +427,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
             <span className="pl-6">수정한 날</span>
             <span />
           </div>
-          <ul className="stagger">
+          <ul>
             {sorted.map((e) => {
               const isSel = selected.has(e.path);
               return (
@@ -436,7 +436,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
                   {...dragRow(e)}
                   onClick={(ev) => (ev.ctrlKey || ev.metaKey ? toggle(e.path) : open(e))}
                   className={cn(
-                    'group grid min-h-[60px] cursor-pointer grid-cols-[44px_1fr_52px] items-center border-b border-border/60 px-2 transition-[background,box-shadow] duration-300 last:border-b-0 hover:bg-gradient-to-r hover:from-primary/[0.14] hover:via-white/[0.04] hover:to-transparent sm:grid-cols-[44px_1fr_110px_150px_52px]',
+                    'group grid min-h-[60px] cursor-pointer grid-cols-[44px_1fr_52px] items-center border-b border-border/60 px-2 transition-colors last:border-b-0 hover:bg-hover sm:grid-cols-[44px_1fr_110px_150px_52px]',
                     isSel && 'bg-selected shadow-[inset_0_0_0_1px_var(--selected-ring)] hover:bg-selected',
                     drop.over === e.path && 'bg-selected shadow-[inset_0_0_0_2px_var(--primary)]',
                   )}
@@ -445,7 +445,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
                     <Checkbox checked={isSel} onCheckedChange={(c) => toggle(e.path, c === true)} aria-label={`${e.name} 선택`} />
                   </span>
                   <span className="flex min-w-0 items-center gap-3 py-2 pl-2">
-                    <FileIcon kind={e.kind} name={e.name} thumb={hasThumb(e) && capsOf(e).open ? urls.thumb(e.path, 240) : null} className="transition-[rotate,scale,box-shadow] duration-300 ease-[var(--ease-spring)] group-hover:-rotate-6 group-hover:scale-110 group-hover:shadow-[0_6px_18px_rgba(0,0,0,0.35)]" />
+                    <FileIcon kind={e.kind} name={e.name} thumb={hasThumb(e) && capsOf(e).open ? urls.thumb(e.path, 240) : null} />
                     <span className="min-w-0">
                       <span className="block truncate text-[14px] font-medium">{e.name}</span>
                       <span className="block truncate text-xs text-muted-foreground sm:hidden">
@@ -466,7 +466,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
           </ul>
         </div>
       ) : (
-        <ul className="stagger grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))] sm:gap-4">
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))] sm:gap-4">
           {sorted.map((e) => {
             const isSel = selected.has(e.path);
             return (
@@ -475,20 +475,20 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
                 {...dragRow(e)}
                 onClick={(ev) => (ev.ctrlKey || ev.metaKey ? toggle(e.path) : open(e))}
                 className={cn(
-                  'glass group relative cursor-pointer overflow-hidden rounded-2xl transition-[box-shadow,translate,scale] duration-500 ease-[var(--ease-spring)] hover:-translate-y-1.5 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_22px_44px_rgba(0,0,0,0.45),0_0_0_1px_rgba(171,164,242,0.25)] active:scale-[0.97]',
+                  'glass group relative cursor-pointer overflow-hidden rounded-2xl transition-[box-shadow,transform] hover:border-border-strong',
                   (isSel || drop.over === e.path) && 'shadow-[inset_0_0_0_2px_var(--primary)]',
                 )}
               >
                 <div className="relative aspect-[4/3] overflow-hidden bg-white/[0.02]">
                   {hasThumb(e) && capsOf(e).open ? (
-                    <img src={urls.thumb(e.path, 480)} alt="" draggable={false} loading="lazy" decoding="async" className="img-in size-full object-cover transition-[scale] duration-700 ease-[var(--ease-out)] group-hover:scale-[1.08]" onLoad={(ev) => (ev.currentTarget.dataset.loaded = '')} onError={(ev) => (ev.currentTarget.style.visibility = 'hidden')} />
+                    <img src={urls.thumb(e.path, 480)} alt="" draggable={false} loading="lazy" decoding="async" className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" onError={(ev) => (ev.currentTarget.style.visibility = 'hidden')} />
                   ) : (
                     <div className="grid size-full place-items-center">
                       <FileIcon kind={e.kind} name={e.name} size="lg" />
                     </div>
                   )}
                   <span
-                    className={cn('absolute left-2.5 top-2.5 rounded-md bg-black/40 p-1 opacity-0 backdrop-blur transition-opacity group-hover:opacity-100', isSel && 'opacity-100')}
+                    className={cn('absolute left-2.5 top-2.5 rounded-md bg-black/60 p-1 opacity-0 transition-opacity group-hover:opacity-100', isSel && 'opacity-100')}
                     onClick={(ev) => ev.stopPropagation()}
                   >
                     <Checkbox checked={isSel} onCheckedChange={(c) => toggle(e.path, c === true)} aria-label={`${e.name} 선택`} />
@@ -539,8 +539,8 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
       )}
 
       {dragging && (
-        <div className="anim-fade pointer-events-none fixed inset-0 z-40 grid place-items-center bg-[rgba(7,8,13,0.7)] backdrop-blur-sm">
-          <div className="anim-pop grid place-items-center gap-4 rounded-3xl border-2 border-dashed border-primary/60 bg-selected px-16 py-14 text-center shadow-[0_0_60px_rgba(90,79,207,0.35)]">
+        <div className="anim-fade pointer-events-none fixed inset-0 z-40 grid place-items-center bg-[rgba(7,8,13,0.85)]">
+          <div className="grid place-items-center gap-4 rounded-3xl border-2 border-dashed border-primary/60 bg-selected px-16 py-14 text-center">
             <UploadCloud className="size-12 text-link" />
             <div className="text-lg font-semibold">여기에 놓으면 올라가요.</div>
             <div className="text-sm text-muted-foreground">{whereLabel(dir ?? '', user.role !== 'admin')}</div>
