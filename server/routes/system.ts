@@ -9,6 +9,7 @@ import { db, topAdminId } from '../db.ts';
 import { internalPath } from '../files.ts';
 import { purgeOldTrash } from '../ops.ts';
 import { getSettings, updateSettings } from '../settings.ts';
+import { SKY_CITIES } from '../skycities.ts';
 import { fail, sha256 } from '../util.ts';
 import { invalidateUsage } from './fs.ts';
 import { purgeStaleUploads } from './upload.ts';
@@ -125,6 +126,8 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
 
   app.get('/api/admin/settings', async () => ({
     settings: getSettings(),
+    // Places the sky banner can follow, in the order the menu shows them.
+    skyCities: Object.entries(SKY_CITIES).map(([key, c]) => ({ key, name: c.name })),
     defaults: { legalTerms: DEFAULT_TERMS, legalPrivacy: DEFAULT_PRIVACY },
     // What the site got from the container for 디스코드 연결 (whether each value arrived, never the values),
     // and the exact address to register as the Discord app's redirect.

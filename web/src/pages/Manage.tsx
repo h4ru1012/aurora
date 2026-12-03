@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
+  CloudSun,
   Mail,
   FileText,
   Bell,
@@ -105,6 +106,11 @@ interface Settings {
   emailVerification: boolean;
   discordLinkRequired: boolean;
   updateCheck: boolean;
+  skyCity: string;
+  skyName: string;
+  skyLat: number;
+  skyLon: number;
+  skyWeather: boolean;
 }
 
 interface SessionRow {
@@ -578,6 +584,7 @@ function SettingsForm() {
         defaults: { legalTerms: string; legalPrivacy: string };
         discord?: { clientId: boolean; clientSecret: boolean; redirectUri: string; publicUrlSet: boolean };
         publicUrl: string;
+        skyCities: { key: string; name: string }[];
       }>('/api/admin/settings'),
   });
   const [f, setF] = useState<Settings | null>(null);
@@ -710,6 +717,53 @@ function SettingsForm() {
 
         <Field label="새 버전 알림" hint="서버가 매시 정각에 ghcr.io 에 Aurora 새 버전이 있는지 물어봐요(이 사이트에 대한 것은 보내지 않아요). 새 버전이 나오면 최고관리자 화면 위쪽에 알려요.">
           <Switch checked={f.updateCheck} onCheckedChange={(v) => set('updateCheck', v)} />
+        </Field>
+
+        <SectionTitle icon={<CloudSun />} title="하늘 배너" />
+        <Field label="위치" hint="맨 위 하늘이 이 곳의 시간·해·달·날씨를 따라가요. 목록에 없으면 '직접 입력'에서 위도·경도를 넣어 주세요.">
+          <div className="grid max-w-md gap-2">
+            <select
+              value={f.skyCity}
+              onChange={(e) => set('skyCity', e.target.value)}
+              aria-label="하늘 배너 위치"
+              className="h-11 rounded-xl border border-border bg-input px-3 text-sm outline-none focus-visible:border-primary/70 focus-visible:ring-4 focus-visible:ring-primary/15"
+            >
+              {data.skyCities.map((c) => (
+                <option key={c.key} value={c.key}>
+                  {c.name}
+                </option>
+              ))}
+              <option value="custom">직접 입력</option>
+            </select>
+            {f.skyCity === 'custom' && (
+              <div className="grid grid-cols-3 gap-2">
+                <Input value={f.skyName} onChange={(e) => set('skyName', e.target.value)} placeholder="이름 (예: 우리 집)" maxLength={20} className="h-11" aria-label="위치 이름" />
+                <Input
+                  type="number"
+                  step="0.0001"
+                  min={-90}
+                  max={90}
+                  value={f.skyLat}
+                  onChange={(e) => set('skyLat', Number(e.target.value))}
+                  aria-label="위도"
+                  className="h-11"
+                />
+                <Input
+                  type="number"
+                  step="0.0001"
+                  min={-180}
+                  max={180}
+                  value={f.skyLon}
+                  onChange={(e) => set('skyLon', Number(e.target.value))}
+                  aria-label="경도"
+                  className="h-11"
+                />
+              </div>
+            )}
+          </div>
+        </Field>
+        <Field label="날씨 반영" hint="켜면 서버가 30분마다 Open-Meteo 에 이 위치의 날씨를 물어봐요(보내는 건 위치 좌표뿐, 회원 정보는 보내지 않아요). 구름·비·눈·안개가 하늘에 나타나요. 끄면 맑은 하늘로 보여요.">
+          <Switch checked={f.skyWeather} onCheckedChange={(v) => set('skyWeather', v)} />
         </Field>
 
         <SectionTitle icon={<Mail />} title="이메일 인증" />
