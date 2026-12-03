@@ -31,7 +31,7 @@ function Unlock({ id, onDone }: { id: string; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   return (
     <form
-      className="glass-strong anim-pop mx-auto grid w-full max-w-[380px] gap-4 rounded-[28px] p-6"
+      className="glass-strong mx-auto grid w-full max-w-[380px] gap-4 rounded-3xl p-6"
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);

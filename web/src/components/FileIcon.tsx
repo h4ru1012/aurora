@@ -72,7 +72,7 @@ export function FileIcon({
   if (thumb && !failed && (kind === 'image' || kind === 'video')) {
     return (
       <span className={cn('relative block shrink-0 overflow-hidden bg-white/5', dims, className)}>
-        <img src={thumb} alt="" loading="lazy" decoding="async" className="img-in size-full object-cover" onLoad={(e) => (e.currentTarget.dataset.loaded = '')} onError={() => setFailed(true)} />
+        <img src={thumb} alt="" loading="lazy" decoding="async" className="size-full object-cover" onError={() => setFailed(true)} />
         {kind === 'video' && (
           <span className="absolute bottom-0.5 right-0.5 grid size-4 place-items-center rounded-[5px] bg-black/60 [&_svg]:!size-2.5">
             <Film className="text-white" />
@@ -91,10 +91,10 @@ export function FileIcon({
 export function Logo({ className, name = 'Aurora' }: { className?: string; name?: string }) {
   return (
     <span className={cn('flex items-center gap-2.5', className)}>
-      <span className="bg-logo-gradient grid size-9 place-items-center rounded-[11px] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_6px_20px_rgba(90,79,207,0.5)] transition-[rotate,scale] duration-500 ease-[var(--ease-spring)] hover:-rotate-12 hover:scale-110">
+      <span className="bg-logo-gradient grid size-9 place-items-center rounded-[11px] text-white shadow-[0_6px_20px_rgba(90,79,207,0.45)]">
         <Layers className="size-[19px]" strokeWidth={2.2} />
       </span>
-      <span className="text-shine text-[17px] font-bold tracking-tight">{name}</span>
+      <span className="text-[17px] font-bold tracking-tight">{name}</span>
     </span>
   );
 }

@@ -230,7 +230,7 @@ export function Preview({
   const visual = entry.kind === 'image' || entry.kind === 'video';
 
   return (
-    <div className="anim-fade fixed inset-0 z-50 flex bg-[rgba(4,5,9,0.86)] backdrop-blur-xl" role="dialog" aria-modal="true" aria-label={entry.name}>
+    <div className="anim-fade fixed inset-0 z-50 flex bg-[rgba(4,5,9,0.97)]" role="dialog" aria-modal="true" aria-label={entry.name}>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 shrink-0 items-center gap-2 px-3 sm:px-5">
           <Button variant="ghost" size="icon" onClick={onClose}>

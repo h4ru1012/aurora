@@ -99,7 +99,7 @@ function LoginForm({ onSwitch }: { onSwitch: () => void }) {
 
   return (
     <form
-      className="stagger flex h-full flex-col gap-4"
+      className="flex h-full flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         login.mutate();
@@ -270,7 +270,7 @@ export function LoginPage() {
   const secure = window.location.protocol === 'https:';
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center px-4 py-8 sm:py-10">
-      <div className="glass-strong anim-pop grid w-full max-w-[420px] overflow-hidden rounded-[28px] shadow-float md:max-w-[920px] md:grid-cols-[1fr_440px]">
+      <div className="glass-strong grid w-full max-w-[420px] overflow-hidden rounded-3xl shadow-float md:max-w-[920px] md:grid-cols-[1fr_440px]">
         {/* Left: title (like DSM) */}
         <section className="relative flex flex-col gap-6 overflow-hidden border-b border-border p-6 sm:p-8 md:min-h-[600px] md:border-b-0 md:border-r md:p-10">
           <div
@@ -281,13 +281,10 @@ export function LoginPage() {
                 'radial-gradient(420px 320px at 0% 0%, rgba(90,79,207,0.38), transparent 70%), radial-gradient(380px 300px at 100% 100%, rgba(91,127,230,0.16), transparent 70%)',
             }}
           />
-          {/* Two slow lights drifting behind the title. */}
-          <i aria-hidden className="pointer-events-none absolute -left-24 top-6 size-80 rounded-full bg-[radial-gradient(circle,rgba(125,116,230,0.5),transparent_65%)] blur-2xl animate-[blob-a_16s_ease-in-out_infinite_alternate]" />
-          <i aria-hidden className="pointer-events-none absolute -bottom-28 -right-10 size-96 rounded-full bg-[radial-gradient(circle,rgba(91,127,230,0.38),transparent_65%)] blur-2xl animate-[blob-b_21s_ease-in-out_infinite_alternate]" />
-          <Logo name={data?.siteName} className="anim-float relative [&>span:first-child]:size-11 [&>span:first-child]:rounded-[13px] [&>span:last-child]:text-xl" />
+          <Logo name={data?.siteName} className="relative [&>span:first-child]:size-11 [&>span:first-child]:rounded-[13px] [&>span:last-child]:text-xl" />
           <div className="relative md:mt-auto">
             {/* Set in 관리 → 설정; line breaks only on wide screens. */}
-            <h1 className="text-shine break-keep text-[26px] font-bold leading-tight tracking-tight md:text-[40px]">
+            <h1 className="break-keep text-[26px] font-bold leading-tight tracking-tight md:text-[40px]">
               <span className="md:hidden">{loginTitle.replace(/\n/g, ' ')}</span>
               <span className="hidden whitespace-pre-line md:inline">{loginTitle}</span>
             </h1>
