@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>쉬운 화면 — 가족용</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1E3A8A}a:hover{color:#172554}
+</style>
+</helmet>
+<div style="width: 1280px; height: 820px; box-sizing: border-box; background: #FFFFFF; font-family: 'Noto Sans KR', sans-serif; color: #111827; padding: 34px 56px; display: flex; flex-direction: column; gap: 28px; overflow: hidden">
+  <header style="display: flex; align-items: center; gap: 16px">
+    <div>
+      <div style="font-size: 20px; color: #374151">Aurora · 우리 집 사진함</div>
+      <h1 style="margin: 4px 0 0; font-size: 44px; font-weight: 900; letter-spacing: -1px">안녕하세요, 엄마</h1>
+    </div>
+    <div style="flex: 1"></div>
+    <button type="button" style="height: 60px; padding: 0 26px; border-radius: 16px; border: 2px solid #D1D5DB; background: #FFFFFF; font-family: inherit; font-size: 20px; font-weight: 700">도움말</button>
+    <button type="button" style="height: 60px; padding: 0 26px; border-radius: 16px; border: 2px solid #D1D5DB; background: #FFFFFF; font-family: inherit; font-size: 20px; font-weight: 700">나가기</button>
+  </header>
+
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px">
+    <sc-for list="{{acts}}" as="a" hint-placeholder-count="4">
+      <a href="#" style="text-decoration: none; height: 200px; border-radius: 28px; background: {{a.bg}}; color: {{a.fg}}; padding: 26px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between">
+        <span style="width: 64px; height: 64px; border-radius: 20px; background: {{a.tile}}; display: grid; place-items: center">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{a.icon}}"/></svg>
+        </span>
+        <span><span style="display: block; font-size: 28px; font-weight: 900">{{a.t}}</span><span style="display: block; font-size: 17px; margin-top: 2px">{{a.d}}</span></span>
+      </a>
+    </sc-for>
+  </div>
+
+  <div style="display: flex; align-items: baseline; gap: 14px">
+    <h2 style="margin: 0; font-size: 28px; font-weight: 900">새로 올라온 사진</h2>
+    <span style="font-size: 18px; color: #374151">아빠가 어제 14장 올렸어요</span>
+    <div style="flex: 1"></div>
+    <a href="#" style="font-size: 20px; font-weight: 700">전부 보기</a>
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px">
+    <sc-for list="{{photos}}" as="p" hint-placeholder-count="4">
+      <div style="height: 200px; border-radius: 22px; background: {{p.sky}}; position: relative; overflow: hidden">
+        <div style="position: absolute; left: 0; right: 0; bottom: 0; height: {{p.gh}}; background: {{p.ground}}"></div>
+        <div style="position: absolute; top: 26px; left: {{p.sx}}; width: 34px; height: 34px; border-radius: 99px; background: {{p.sun}}"></div>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":820}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const S = [
+      ['linear-gradient(#6FA8DC,#BFE0F5)', '#2F6F8F', '40%', '#FFF1C1', '200px'],
+      ['linear-gradient(#F6B48A,#FCE3C4)', '#6B4A3A', '35%', '#FFF6D8', '40px'],
+      ['linear-gradient(#89C2D9,#D8EEF5)', '#4E8A5B', '45%', '#FFFFFF', '150px'],
+      ['linear-gradient(#2C3E6B,#7A6FA8)', '#1B2440', '30%', '#F5E6A8', '220px']
+    ];
+    return {
+      acts: [
+        { t: '사진 보기', d: '가족 사진 전부', bg: '#1D4ED8', fg: '#FFFFFF', tile: 'rgba(255,255,255,0.18)', icon: 'M3 5h18v14H3zM3 15l5-5 5 5 3-3 5 5' },
+        { t: '올리기', d: '폰 사진 보내기', bg: '#FDE68A', fg: '#111827', tile: 'rgba(0,0,0,0.08)', icon: 'M12 19V5M5 12l7-7 7 7' },
+        { t: '보내기', d: '링크로 나눠 주기', bg: '#DCFCE7', fg: '#14532D', tile: 'rgba(0,0,0,0.06)', icon: 'M4 12v7h16v-7M12 3v12M7 8l5-5 5 5' },
+        { t: '찾기', d: '이름이나 날짜로', bg: '#F3F4F6', fg: '#111827', tile: 'rgba(0,0,0,0.06)', icon: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4' }
+      ],
+      photos: S.map((s) => ({ sky: s[0], ground: s[1], gh: s[2], sun: s[3], sx: s[4] }))
+    };
+  }
+}
+</script>
+</body>
+</html>

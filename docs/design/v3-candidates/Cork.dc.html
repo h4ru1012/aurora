@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>코르크보드</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2B211A}a:hover{color:#000000}
+.cork{background-color:#C69A6B;background-image:radial-gradient(rgba(90,55,25,0.25) 1.2px, transparent 1.6px),radial-gradient(rgba(255,240,210,0.18) 1px, transparent 1.4px);background-size:14px 14px, 22px 22px;background-position:0 0, 7px 9px}
+</style>
+</helmet>
+<div style="width: 1280px; height: 820px; box-sizing: border-box; background: #6E4A2E; font-family: 'Noto Sans KR', sans-serif; color: #2B211A; padding: 16px; overflow: hidden; display: flex; flex-direction: column; gap: 12px">
+  <header style="display: flex; align-items: center; gap: 18px; color: #FFF4E2; padding: 0 8px">
+    <div style="font-weight: 900; font-size: 20px">Aurora</div>
+    <nav aria-label="주 메뉴" style="display: flex; gap: 16px; font-size: 14px">
+      <a href="#" style="text-decoration: none; color: #FFF4E2; font-weight: 700; border-bottom: 2px solid #FFF4E2">스토리지</a>
+      <a href="#" style="text-decoration: none; color: #E8D3B6">최근</a>
+      <a href="#" style="text-decoration: none; color: #E8D3B6">공유</a>
+      <a href="#" style="text-decoration: none; color: #E8D3B6">휴지통</a>
+      <a href="#" style="text-decoration: none; color: #E8D3B6">관리</a>
+    </nav>
+    <div style="flex: 1"></div>
+    <label style="height: 38px; width: 240px; border-radius: 8px; background: #FFF8EC; display: flex; align-items: center; gap: 8px; padding: 0 12px; box-sizing: border-box">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5C4532" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+      <input type="search" aria-label="검색" placeholder="검색" style="flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-family: inherit; font-size: 14px">
+    </label>
+    <button type="button" style="height: 38px; padding: 0 16px; border-radius: 8px; border: 0; background: #E2483D; color: #FFFFFF; font-family: inherit; font-weight: 700">올리기</button>
+  </header>
+
+  <div class="cork" style="flex: 1; border-radius: 6px; position: relative; box-shadow: inset 0 0 30px rgba(60,30,10,0.45)">
+    <sc-for list="{{polas}}" as="p" hint-placeholder-count="6">
+      <a href="#" style="text-decoration: none; position: absolute; left: {{p.x}}; top: {{p.y}}; width: 196px; background: #FFFDF6; padding: 10px 10px 14px; box-shadow: 3px 6px 12px rgba(50,25,5,0.4); transform: rotate({{p.r}})">
+        <span style="position: absolute; left: 50%; top: -8px; width: 16px; height: 16px; margin-left: -8px; border-radius: 99px; background: {{p.pin}}; box-shadow: 1px 2px 3px rgba(0,0,0,0.4)"></span>
+        <span style="display: block; height: 140px; background: {{p.sky}}; position: relative; overflow: hidden">
+          <span style="position: absolute; left: 0; right: 0; bottom: 0; height: 38%; background: {{p.ground}}"></span>
+        </span>
+        <span style="display: block; font-weight: 900; font-size: 17px; margin-top: 10px; text-align: center">{{p.name}}</span>
+        <span style="display: block; font-size: 12px; text-align: center; color: #5C4532">{{p.meta}}</span>
+      </a>
+    </sc-for>
+
+    <div style="position: absolute; left: 930px; top: 40px; width: 200px; height: 170px; background: #FFE27A; padding: 18px; box-sizing: border-box; box-shadow: 3px 6px 12px rgba(50,25,5,0.35); transform: rotate(2deg)">
+      <div style="font-weight: 900; font-size: 15px">저장 공간</div>
+      <div style="font-weight: 900; font-size: 40px; margin-top: 8px">33%</div>
+      <div style="font-size: 13px">4 TB 중 1.3 TB 씀<br>2.7 TB 남았어요</div>
+    </div>
+    <div style="position: absolute; left: 1000px; top: 250px; width: 200px; height: 150px; background: #A7E3C9; padding: 18px; box-sizing: border-box; box-shadow: 3px 6px 12px rgba(50,25,5,0.35); transform: rotate(-3deg)">
+      <div style="font-weight: 900; font-size: 15px">공유 중인 링크 7개</div>
+      <div style="font-size: 13px; margin-top: 8px">견적서_12월.pdf<br>2일 뒤 끝나요</div>
+    </div>
+    <div style="position: absolute; left: 940px; top: 450px; width: 240px; background: #FFFFFF; padding: 14px 16px; box-sizing: border-box; box-shadow: 3px 6px 12px rgba(50,25,5,0.35); transform: rotate(1deg); background-image: repeating-linear-gradient(#FFFFFF 0 25px, #CFE0F5 25px 26px)">
+      <div style="font-weight: 900; font-size: 14px; color: #C2372E">방금 올라옴</div>
+      <div style="font-size: 13px; line-height: 26px">IMG_2041.jpg<br>여행 브이로그.mp4<br>logo-final.svg</div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":820}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      polas: [
+        { name: '사진', meta: '3,412장', x: '40px', y: '36px', r: '-3deg', pin: '#E2483D', sky: 'linear-gradient(#6FA8DC,#BFE0F5)', ground: '#2F6F8F' },
+        { name: '영상', meta: '218개', x: '290px', y: '60px', r: '2deg', pin: '#3D7BE0', sky: 'linear-gradient(#2C3E6B,#7A6FA8)', ground: '#1B2440' },
+        { name: '문서', meta: '1,052개', x: '540px', y: '30px', r: '-1deg', pin: '#F0B429', sky: 'linear-gradient(#DCE8FF,#F3F7FF)', ground: '#A9BEEA' },
+        { name: 'CDN', meta: '공개 96개', x: '80px', y: '330px', r: '2.5deg', pin: '#2BA889', sky: 'linear-gradient(#89D9CC,#E0F7F2)', ground: '#2F8F7F' },
+        { name: '음악', meta: '804곡', x: '340px', y: '350px', r: '-2deg', pin: '#E2483D', sky: 'linear-gradient(#B9A7F0,#ECE6FF)', ground: '#5B48C0' },
+        { name: '백업', meta: '12개', x: '600px', y: '320px', r: '1.5deg', pin: '#3D7BE0', sky: 'linear-gradient(#F5D28A,#FFF3D6)', ground: '#B07A2A' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

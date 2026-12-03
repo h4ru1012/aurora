@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>용량 지도</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800;900&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#FFFFFF}a:hover{color:#FFFFFF}
+</style>
+</helmet>
+<div style="width: 1280px; height: 820px; box-sizing: border-box; background: #F6F5F2; font-family: 'Noto Sans KR', sans-serif; color: #1C1B1F; padding: 22px 28px; display: flex; flex-direction: column; gap: 16px; overflow: hidden">
+  <header style="display: flex; align-items: center; gap: 18px">
+    <div style="font-weight: 900; font-size: 19px">Aurora</div>
+    <nav aria-label="주 메뉴" style="display: flex; gap: 2px; font-size: 14px">
+      <a href="#" style="text-decoration: none; color: #1C1B1F; font-weight: 800; padding: 7px 12px; border-radius: 8px; background: #E8E6E0">스토리지</a>
+      <a href="#" style="text-decoration: none; color: #55535C; padding: 7px 12px">최근</a>
+      <a href="#" style="text-decoration: none; color: #55535C; padding: 7px 12px">공유</a>
+      <a href="#" style="text-decoration: none; color: #55535C; padding: 7px 12px">휴지통</a>
+      <a href="#" style="text-decoration: none; color: #55535C; padding: 7px 12px">관리</a>
+    </nav>
+    <div style="flex: 1"></div>
+    <div role="group" aria-label="보기" style="display: flex; background: #E8E6E0; border-radius: 10px; padding: 3px; font-size: 13px">
+      <button type="button" style="height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; font-family: inherit; color: #55535C">목록</button>
+      <button type="button" style="height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: #FFFFFF; font-family: inherit; font-weight: 700">용량 지도</button>
+    </div>
+    <button type="button" style="height: 38px; padding: 0 16px; border-radius: 10px; border: 0; background: #1C1B1F; color: #FFFFFF; font-family: inherit; font-weight: 700; font-size: 14px">올리기</button>
+  </header>
+
+  <div style="display: flex; align-items: baseline; gap: 12px">
+    <h1 style="margin: 0; font-size: 28px; font-weight: 900; letter-spacing: -0.6px">어디에 공간을 쓰고 있나요</h1>
+    <span style="color: #55535C">큰 칸일수록 많이 차지해요 · 눌러서 안으로 들어가요</span>
+  </div>
+
+  <div style="flex: 1; min-height: 0; display: flex; gap: 16px">
+    <div style="flex: 1; min-width: 0; display: grid; grid-template-columns: 49fr 32fr 19fr; gap: 6px">
+      <a href="#" style="text-decoration: none; border-radius: 16px; background: #E8743B; padding: 20px; display: flex; flex-direction: column; color: #FFFFFF">
+        <span style="font-size: 30px; font-weight: 900">영상</span><span style="font-size: 15px; font-weight: 600">640 GB · 218개</span>
+        <span style="flex: 1"></span>
+        <span style="display: grid; grid-template-columns: 2fr 1fr; grid-template-rows: 1.4fr 1fr; gap: 4px; height: 55%">
+          <span style="grid-row: span 2; border-radius: 10px; background: rgba(255,255,255,0.18); padding: 10px; font-size: 13px; font-weight: 700">여행 · 380 GB</span>
+          <span style="border-radius: 10px; background: rgba(255,255,255,0.14); padding: 10px; font-size: 13px; font-weight: 700">가족 · 170 GB</span>
+          <span style="border-radius: 10px; background: rgba(255,255,255,0.1); padding: 10px; font-size: 13px; font-weight: 700">그 밖 · 90 GB</span>
+        </span>
+      </a>
+      <a href="#" style="text-decoration: none; border-radius: 16px; background: #D9467A; padding: 20px; display: flex; flex-direction: column; color: #FFFFFF; outline: 4px solid #1C1B1F; outline-offset: -4px">
+        <span style="font-size: 26px; font-weight: 900">사진</span><span style="font-size: 14px; font-weight: 600">412 GB · 3,412개</span>
+        <span style="flex: 1"></span>
+        <span style="display: grid; grid-template-rows: 1.6fr 1fr 0.8fr; gap: 4px; height: 62%">
+          <span style="border-radius: 10px; background: rgba(255,255,255,0.18); padding: 10px; font-size: 13px; font-weight: 700">가족 · 230 GB</span>
+          <span style="border-radius: 10px; background: rgba(255,255,255,0.14); padding: 10px; font-size: 13px; font-weight: 700">2025 가을 · 120 GB</span>
+          <span style="border-radius: 10px; background: rgba(255,255,255,0.1); padding: 10px; font-size: 13px; font-weight: 700">그 밖 · 62 GB</span>
+        </span>
+      </a>
+      <div style="display: grid; grid-template-rows: 70fr 9fr 7fr 6fr; gap: 6px">
+        <a href="#" style="text-decoration: none; border-radius: 16px; background: #C99A1E; padding: 16px; color: #FFFFFF; display: flex; flex-direction: column"><span style="font-size: 20px; font-weight: 900">백업</span><span style="font-size: 13px; font-weight: 600">190 GB</span></a>
+        <a href="#" style="text-decoration: none; border-radius: 10px; background: #7A5BD6; padding: 0 12px; color: #FFFFFF; display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 800"><span>음악</span><span>21 GB</span></a>
+        <a href="#" style="text-decoration: none; border-radius: 10px; background: #3D6FD8; padding: 0 12px; color: #FFFFFF; display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 800"><span>문서</span><span>8 GB</span></a>
+        <a href="#" style="text-decoration: none; border-radius: 10px; background: #178F7E; padding: 0 12px; color: #FFFFFF; display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 800"><span>CDN</span><span>1.2 GB</span></a>
+      </div>
+    </div>
+
+    <aside style="width: 300px; flex-shrink: 0; display: flex; flex-direction: column; gap: 12px">
+      <div style="background: #FFFFFF; border-radius: 16px; padding: 18px">
+        <div style="font-size: 13px; color: #55535C; font-weight: 700">전체</div>
+        <div style="font-size: 30px; font-weight: 900; margin-top: 2px">1.3 TB <span style="font-size: 15px; color: #55535C; font-weight: 500">/ 4 TB</span></div>
+        <div style="display: flex; height: 12px; border-radius: 99px; overflow: hidden; margin-top: 12px; background: #E8E6E0"><span style="width: 16%; background: #E8743B"></span><span style="width: 10%; background: #D9467A"></span><span style="width: 5%; background: #C99A1E"></span><span style="width: 2%; background: #7A5BD6"></span></div>
+        <div style="font-size: 12.5px; color: #55535C; margin-top: 8px">남은 공간 2.7 TB · 지금 속도면 약 3년</div>
+      </div>
+      <div style="flex: 1; background: #FFFFFF; border-radius: 16px; padding: 16px 18px">
+        <h2 style="margin: 0 0 10px; font-size: 15px; font-weight: 800">가장 큰 파일</h2>
+        <sc-for list="{{big}}" as="b" hint-placeholder-count="6">
+          <div style="display: flex; align-items: center; gap: 10px; height: 42px; border-bottom: 1px solid #F0EEE9">
+            <span style="width: 8px; height: 26px; border-radius: 3px; background: {{b.c}}"></span>
+            <span style="flex: 1; min-width: 0; font-size: 13.5px; font-weight: 600">{{b.n}}</span>
+            <span style="font-size: 13px; color: #55535C; font-weight: 700">{{b.s}}</span>
+          </div>
+        </sc-for>
+        <button type="button" style="margin-top: 12px; width: 100%; height: 40px; border-radius: 10px; border: 1px solid #D8D5CC; background: #FFFFFF; font-family: inherit; font-weight: 700">정리할 파일 고르기</button>
+      </div>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":820}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      big: [
+        { n: '휴대폰 백업 2.zip', s: '21 GB', c: '#C99A1E' },
+        { n: '휴대폰 백업 1.zip', s: '18 GB', c: '#C99A1E' },
+        { n: '결혼식 원본.mov', s: '14 GB', c: '#E8743B' },
+        { n: '가족 2024.zip', s: '11 GB', c: '#D9467A' },
+        { n: '캠핑 4K.mp4', s: '8.2 GB', c: '#E8743B' },
+        { n: '졸업식.mp4', s: '6.9 GB', c: '#E8743B' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
