@@ -32,6 +32,8 @@ interface StorageInfo {
     loose: number;
     slices: Slice[];
     largest: { name: string; path: string; size: number; mtime: number; kind: Entry['kind'] }[];
+    /** The files sitting directly in this folder, biggest first (up to 20). */
+    looseFiles?: { name: string; path: string; size: number; kind: Entry['kind'] }[];
   } | null;
 }
 
@@ -84,6 +86,8 @@ interface Part {
   open?: string;
   files?: number;
   kids: { name: string; size: number }[];
+  /** The line under the name, when it isn't the sub-folders or the file count. */
+  note?: string;
 }
 
 /** "컨테이너/haru" for the member who owns it reads as "내 컨테이너". */
@@ -191,7 +195,23 @@ export function StoragePage() {
     );
     const rest = full.slice(SLOTS);
     if (rest.length) parts.push({ key: '#rest', name: `그 밖의 폴더 ${rest.length}개`, size: rest.reduce((n, s) => n + s.size, 0), color: 'var(--rest)', kids: [] });
-    if (f.loose > 0) parts.push({ key: '#loose', name: '이 폴더에 바로 있는 파일', size: f.loose, color: 'var(--loose)', kids: [] });
+    const own = f.looseFiles ?? [];
+    if (!full.length && own.length) {
+      // Only files in here: each file is a slice, so it says which files they are.
+      own.slice(0, SLOTS).forEach((x, i) => parts.push({ key: x.path, name: x.name, size: x.size, color: slotColor(i), kids: [] }));
+      const shown = own.slice(0, SLOTS).reduce((n, x) => n + x.size, 0);
+      const more = f.files - Math.min(own.length, SLOTS);
+      if (more > 0 && f.loose > shown) parts.push({ key: '#morefiles', name: `그 밖의 파일 ${more.toLocaleString()}개`, size: f.loose - shown, color: 'var(--rest)', kids: [] });
+    } else if (f.loose > 0) {
+      parts.push({
+        key: '#loose',
+        name: '이 폴더에 바로 있는 파일',
+        size: f.loose,
+        color: 'var(--loose)',
+        kids: [],
+        note: own.length ? own.slice(0, 3).map((x) => `${x.name} ${formatBytes(x.size)}`).join(' · ') : undefined,
+      });
+    }
   }
 
   return (
@@ -359,7 +379,9 @@ function Breakdown({ parts, total, files, onOpen }: { parts: Part[]; total: numb
       </div>
       <ul className="min-w-0 divide-y divide-border/60">
         {parts.map((p) => {
-          const sub = p.kids.length
+          const sub = p.note
+            ? p.note
+            : p.kids.length
             ? p.kids
                 .slice(0, 3)
                 .map((k) => `${k.name} ${formatBytes(k.size)}`)

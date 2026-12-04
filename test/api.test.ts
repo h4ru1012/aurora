@@ -1286,6 +1286,8 @@ test('저장 공간: disk, folder sizes and biggest files, members only see thei
   assert.equal(f.size, 386_000);
   assert.equal(f.files, 5);
   assert.equal(f.folders, 4);
+  // The files sitting right in the folder, by name.
+  assert.deepEqual(f.looseFiles.map((x: { name: string; size: number }) => [x.name, x.size]), [['c.txt', 1_000]]);
   assert.equal(f.largest[0].name, 'a.bin');
 
   const m = new Client();
@@ -1323,6 +1325,9 @@ test('저장 공간: disk, folder sizes and biggest files, members only see thei
   assert.deepEqual(inner.slices.map((s: { name: string }) => s.name), ['보임']);
   assert.equal(inner.size, 305_000);
   assert.equal(inner.files, 2);
+  const only = (await m.req('GET', '/api/storage?path=' + encodeURIComponent('용량시험/큰폴더/보임'))).json.folder;
+  assert.deepEqual(only.looseFiles.map((x: { name: string }) => x.name), ['v.bin']);
+  assert.deepEqual(r.json.folder.looseFiles, []); // a member's top level is a list, not a folder
   assert.equal((await m.req('GET', '/api/storage?path=' + encodeURIComponent('용량시험/큰폴더/숨김'))).status, 404);
   assert.equal((await m.req('GET', '/api/storage?path=' + encodeURIComponent('용량비밀'))).status, 404);
   assert.equal((await m.req('GET', '/api/storage?path=' + encodeURIComponent('용량시험/작은폴더'))).status, 404);

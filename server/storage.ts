@@ -7,7 +7,7 @@ import type { FastifyInstance } from 'fastify';
 import { currentUser, requireUser } from './auth.ts';
 import { config } from './config.ts';
 import type { User } from './db.ts';
-import { allowedRoots, canAccess, cleanRel, internalPath, isHiddenName, kindOf, PathError } from './files.ts';
+import { absPath, allowedRoots, canAccess, cleanRel, internalPath, isHiddenName, kindOf, PathError } from './files.ts';
 import { effectiveGrants } from './groups.ts';
 import { filesVersionNow } from './limits.ts';
 import { fail } from './util.ts';
@@ -325,6 +325,27 @@ export function folderView(s: Scan, user: User, rel: string) {
   return { path: rel, size, files, folders, loose, slices, largest };
 }
 
+/**
+ * The files sitting directly in a folder, biggest first (read from the disk when asked: one folder is quick).
+ * Shown as the slices of a folder with no folders inside, and as the line under "이 폴더에 바로 있는 파일".
+ */
+async function looseFiles(rel: string, keep = 20) {
+  let entries: fs.Dirent[];
+  try {
+    entries = await fs.promises.readdir(absPath(rel), { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const out: { name: string; path: string; size: number; kind: ReturnType<typeof kindOf> }[] = [];
+  for (const e of entries.slice(0, 5000)) {
+    if (!e.isFile() || isHiddenName(e.name)) continue;
+    const p = rel ? `${rel}/${e.name}` : e.name;
+    const size = await fs.promises.stat(absPath(p)).then((st) => st.size, () => -1);
+    if (size >= 0) out.push({ name: e.name, path: p, size, kind: kindOf(e.name, false) });
+  }
+  return out.sort((a, b) => b.size - a.size).slice(0, keep);
+}
+
 function countLoose(s: Scan, rel: string): number {
   const d = s.dirs.get(rel);
   if (!d) return 0;
@@ -349,8 +370,10 @@ export async function storageRoutes(app: FastifyInstance): Promise<void> {
     const disk = user.role === 'admin' ? d0 : { ...d0, device: null, fsType: null, mount: null };
     const { scan: s, scanning } = await currentScan();
     if (!s) return { disk, scanning: true, at: null, partial: false, byKind: null, totalFiles: null, app: null, folder: null };
-    const folder = folderView(s, user, rel);
-    if (!folder) return fail(reply, 404, '파일이나 폴더를 찾을 수 없어요.');
+    const view = folderView(s, user, rel);
+    if (!view) return fail(reply, 404, '파일이나 폴더를 찾을 수 없어요.');
+    // A member's top level is the list of their folders, not a real folder with files in it.
+    const folder = { ...view, looseFiles: view.loose > 0 && (rel !== '' || user.role === 'admin') ? await looseFiles(rel) : [] };
     return {
       disk,
       scanning,
