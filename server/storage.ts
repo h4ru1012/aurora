@@ -8,6 +8,7 @@ import { currentUser, requireUser } from './auth.ts';
 import { config } from './config.ts';
 import type { User } from './db.ts';
 import { allowedRoots, canAccess, cleanRel, internalPath, isHiddenName, kindOf, PathError } from './files.ts';
+import { effectiveGrants } from './groups.ts';
 import { filesVersionNow } from './limits.ts';
 import { fail } from './util.ts';
 
@@ -150,8 +151,9 @@ let appUse: AppSpace | null = null;
 let running: Promise<void> | null = null;
 const MAX_AGE = 10 * 60_000;
 const MIN_GAP = 30_000;
-/** "다시 세기" can't start walks back to back. */
+/** "다시 세기" can't start walks back to back (members wait longer: a walk is real disk work). */
 const RESCAN_GAP = 10_000;
+const RESCAN_GAP_MEMBER = 60_000;
 
 function refresh(): Promise<void> {
   if (!running) {
@@ -247,22 +249,45 @@ interface Slice {
   kids: { name: string; size: number }[];
 }
 
+/** Folders shown in the chart (the rest fold into "그 밖의 폴더"), so only these need their sub-folders. */
+const SLOTS = 8;
+
 /** What one person may see of a folder: its sub-folders as slices, and the files sitting in it. */
 export function folderView(s: Scan, user: User, rel: string) {
   const admin = user.role === 'admin';
   const roots = allowedRoots(user);
-  const slice = (p: string): Slice | null => {
+  const see = (p: string) => admin || canAccess(user, p);
+  // A member's folder can hold a sub-folder they may not see (a narrower grant without 'list').
+  // Its bytes, files and folders come off every folder above it, so totals never hint at it.
+  const hidden = admin
+    ? []
+    : effectiveGrants(user.id)
+        .filter((g) => !g.perms.includes('list'))
+        .map((g) => g.path)
+        .filter((p, _, all) => !all.some((q) => q !== p && p.startsWith(`${q}/`)));
+  const seen = (p: string) => {
     const d = s.dirs.get(p);
     if (!d) return null;
-    const kids = d.subdirs
-      .map((n) => ({ name: n, size: s.dirs.get(`${p}/${n}`)?.size ?? 0 }))
-      .filter((k) => k.size > 0)
-      .sort((a, b) => b.size - a.size)
-      .slice(0, 4);
-    return { name: p.split('/').pop()!, path: p, size: d.size, files: d.files, deeper: d.subdirs.length > 0, kids };
+    let { size, files, folders } = d;
+    for (const h of hidden) {
+      if (!h.startsWith(`${p}/`)) continue;
+      const x = s.dirs.get(h);
+      if (x) {
+        size -= x.size;
+        files -= x.files;
+        folders -= x.folders + 1;
+      }
+    }
+    return { d, size, files, folders };
+  };
+  const slice = (p: string): Slice | null => {
+    const v = seen(p);
+    if (!v) return null;
+    return { name: p.split('/').pop()!, path: p, size: v.size, files: v.files, deeper: v.d.subdirs.length > 0, kids: [] };
   };
   let slices: Slice[];
   let loose = 0;
+  let files = 0;
   if (rel === '' && roots !== null) {
     slices = roots.map(slice).filter((x): x is Slice => x !== null);
   } else {
@@ -270,21 +295,33 @@ export function folderView(s: Scan, user: User, rel: string) {
     if (!d) return null;
     slices = d.subdirs
       .map((n) => (rel ? `${rel}/${n}` : n))
-      .filter((p) => admin || canAccess(user, p))
+      .filter(see)
       .map(slice)
       .filter((x): x is Slice => x !== null);
     loose = d.loose;
+    files = countLoose(s, rel);
   }
   slices.sort((a, b) => b.size - a.size);
+  // The biggest folders inside each folder on the chart (the outer ring).
+  for (const x of slices.slice(0, SLOTS)) {
+    x.kids = s.dirs
+      .get(x.path)!
+      .subdirs.map((n) => `${x.path}/${n}`)
+      .filter(see)
+      .map((p) => ({ name: p.split('/').pop()!, size: seen(p)?.size ?? 0 }))
+      .filter((k) => k.size > 0)
+      .sort((a, b) => b.size - a.size)
+      .slice(0, 4);
+  }
   const inside = (p: string) => (rel === '' ? true : p.startsWith(`${rel}/`));
   const largest = s.largest
     .filter((f) => inside(f.path))
-    .filter((f) => admin || canAccess(user, f.path.split('/').slice(0, -1).join('/')))
+    .filter((f) => see(f.path.split('/').slice(0, -1).join('/')))
     .slice(0, 20)
     .map((f) => ({ name: f.path.split('/').pop()!, path: f.path, size: f.size, mtime: f.mtime, kind: kindOf(f.path, false) }));
   const size = slices.reduce((n, x) => n + x.size, 0) + loose;
-  const files = slices.reduce((n, x) => n + x.files, 0) + (rel === '' && roots !== null ? 0 : countLoose(s, rel));
-  const folders = slices.reduce((n, x) => n + 1 + (s.dirs.get(x.path)?.folders ?? 0), 0);
+  files += slices.reduce((n, x) => n + x.files, 0);
+  const folders = slices.reduce((n, x) => n + 1 + (seen(x.path)?.folders ?? 0), 0);
   return { path: rel, size, files, folders, loose, slices, largest };
 }
 
@@ -307,7 +344,9 @@ export async function storageRoutes(app: FastifyInstance): Promise<void> {
     }
     // Not "403": a member shouldn't learn that a folder they can't see exists.
     if (rel !== '' && user.role !== 'admin' && !canAccess(user, rel)) return fail(reply, 404, '파일이나 폴더를 찾을 수 없어요.');
-    const disk = diskInfo();
+    const d0 = diskInfo();
+    // Which device and where it is mounted on the server is the admin's to know; members get the numbers.
+    const disk = user.role === 'admin' ? d0 : { ...d0, device: null, fsType: null, mount: null };
     const { scan: s, scanning } = await currentScan();
     if (!s) return { disk, scanning: true, at: null, partial: false, byKind: null, totalFiles: null, app: null, folder: null };
     const folder = folderView(s, user, rel);
@@ -326,8 +365,9 @@ export async function storageRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // "다시 세기": walk again now instead of waiting for the next refresh.
-  app.post('/api/storage/rescan', { preHandler: requireUser }, async () => {
-    if (!running && (!scan || Date.now() - scan.at > RESCAN_GAP)) void refresh();
+  app.post('/api/storage/rescan', { preHandler: requireUser }, async (req) => {
+    const gap = currentUser(req)!.role === 'admin' ? RESCAN_GAP : RESCAN_GAP_MEMBER;
+    if (!running && (!scan || Date.now() - scan.at > gap)) void refresh();
     return { scanning: running !== null };
   });
 }

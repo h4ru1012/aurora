@@ -199,6 +199,8 @@
   }
   html {
     -webkit-tap-highlight-color: transparent;
+    /* The sky strip stays at the top: whatever is scrolled into view (focus, find) lands below it. */
+    scroll-padding-top: calc(84px + env(safe-area-inset-top));
   }
   body {
     @apply font-sans text-foreground antialiased;

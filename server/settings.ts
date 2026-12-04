@@ -268,7 +268,7 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
         break;
       }
       case 'skyCity':
-        if (typeof v !== 'string' || (v !== 'custom' && !(v in SKY_CITIES))) throw new Error('하늘 배너 위치가 올바르지 않아요.');
+        if (typeof v !== 'string' || (v !== 'custom' && !Object.hasOwn(SKY_CITIES, v))) throw new Error('하늘 배너 위치가 올바르지 않아요.');
         next.skyCity = v;
         break;
       case 'skyName':
