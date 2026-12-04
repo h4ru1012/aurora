@@ -8,6 +8,8 @@
 
 **운영 상태**: 운영(ftp.h4ru.xyz)은 **0.3.3**. 사용자가 NAS 빌드까지 했고, 관리 → 설정 → 디스코드에서 세 값 모두 '받음', 메일 테스트도 됨, 디스코드 앱 Redirects(`https://ftp.h4ru.xyz/api/auth/discord/callback`) 등록, 약관을 기본 문구로 초기화하고 '다시 동의 받기' 적용까지 사용자가 함.
 
+**버전 태그 규칙 (2026-12-04)**: main 에 새 버전을 올릴 때 **`git tag vX.Y.Z && git push origin vX.Y.Z` 도 꼭 같이**. main 만 올리면 이미지에 latest·sha 만 붙고 x.y.z 가 안 붙어서, 앱의 '새 버전 알림'(ghcr 의 x.y.z 태그만 봄)이 못 봄. 2.1.0~3.3.2 를 태그 없이 올려서 NAS(2.1.0)에 알림이 안 떴음 → v3.3.2 태그로 고침.
+
 **3.3.2 = push 전 검사 3번 (2026-12-04 밤)** — **push 함(3.0.0~3.3.2), GitHub 이미지 빌드 성공 2026-12-04 23:28. NAS 재빌드는 사용자 몫.** — 사용자가 "코드 전부 3번 넘게 검사하고 괜찮으면 푸시". origin/main 이후 전체(3.0.0~3.3.1: sky.ts·skycities·settings·storage.ts·SkyBanner·astro·shader·AppShell·Storage.tsx·Manage) 검사.
 - 1차(정확성): 하늘 위치 값 검사가 `v in SKY_CITIES` 라 'constructor' 같은 값이 통과해 /api/sky 가 500 이 될 수 있던 것 → Object.hasOwn(설정·sky.ts 둘 다). 저장 공간 하위 폴더(kids)를 모든 조각에 계산하던 것 → 차트에 나오는 8개만. 날씨 응답 content-length 먼저 확인. 줄어든 하늘 띠 아래로 포커스·찾기가 가려지지 않게 html scroll-padding-top.
 - 2차(보안·권한): 회원 폴더 안에 'list' 없는 좁은 권한(숨긴 하위 폴더)이 있으면 그 폴더 크기·파일 수·폴더 수가 위 폴더 합계와 하위 폴더 목록(kids)에 섞여 보였음 → 숨긴 폴더 몫을 빼고, kids 도 canAccess 로 거름(테스트 추가). 회원에게 디스크 장치·파일 시스템·연결 위치(/volume1, E:\ 같은 서버 경로) 안 보냄(관리자만). '다시 세기'는 회원이면 60초에 한 번까지(관리자 10초).
