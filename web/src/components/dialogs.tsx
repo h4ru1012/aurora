@@ -6,7 +6,7 @@ import { api, ApiError, type Entry, type Share } from '@/lib/api';
 import { useMe, useUser } from '@/lib/query';
 import { capsAt } from '@/lib/perms';
 import { BOX, cn, formatDate, inBox, whereLabel } from '@/lib/utils';
-import { FileIcon } from './FileIcon';
+import { FileIcon, FOLDER_ICON_CHOICES } from './FileIcon';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog';
 import { Input, Label } from './ui/input';
@@ -98,6 +98,98 @@ export function NameDialog({
             </Button>
           </DialogFooter>
         </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * A folder's icon: 자동 (guessed from the name, as before) or 직접 고르기 (one of FOLDER_ICON_CHOICES).
+ * Everyone who sees the folder sees the same icon.
+ */
+export function FolderIconDialog({
+  open,
+  onOpenChange,
+  entry,
+  onSaved,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  entry: Entry | null;
+  onSaved: () => void;
+}) {
+  const [manual, setManual] = useState(false);
+  const [pick, setPick] = useState('folder');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (open && entry) {
+      setManual(!!entry.icon);
+      setPick(entry.icon ?? 'folder');
+    }
+  }, [open, entry]);
+  if (!entry) return null;
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api.post('/api/fs/icon', { path: entry.path, icon: manual ? pick : null });
+      onSaved();
+      onOpenChange(false);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>폴더 아이콘</DialogTitle>
+          <DialogDescription>
+            '{entry.name}' 폴더의 아이콘이에요. 이 폴더를 보는 모든 사람에게 같은 아이콘으로 보여요.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4">
+          <div className="flex items-center gap-3 rounded-xl border border-border px-4 py-3">
+            <FileIcon kind="folder" name={entry.name} icon={manual ? pick : undefined} />
+            <div className="min-w-0 flex-1">
+              <Label htmlFor="icon-manual" className="text-[14px] font-semibold">
+                직접 고르기
+              </Label>
+              <p className="text-[12.5px] text-muted-foreground">{manual ? '아래에서 고른 아이콘을 써요.' : '자동: 폴더 이름을 보고 아이콘을 정해요.'}</p>
+            </div>
+            <Switch id="icon-manual" checked={manual} onCheckedChange={setManual} />
+          </div>
+          {manual && (
+            <div role="radiogroup" aria-label="아이콘" className="grid grid-cols-4 gap-2 sm:grid-cols-8">
+              {FOLDER_ICON_CHOICES.map((c) => (
+                <button
+                  key={c.key}
+                  type="button"
+                  role="radio"
+                  aria-checked={pick === c.key}
+                  title={c.label}
+                  onClick={() => setPick(c.key)}
+                  className={cn(
+                    'grid place-items-center gap-1 rounded-xl border px-1 py-2 text-[11px] text-muted-foreground outline-none transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring',
+                    pick === c.key ? 'border-primary bg-primary/[0.06] font-semibold text-foreground' : 'border-transparent',
+                  )}
+                >
+                  <FileIcon kind="folder" name="" icon={c.key} />
+                  <span className="w-full truncate text-center">{c.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+            취소
+          </Button>
+          <Button type="button" variant="primary" disabled={busy} onClick={() => void save()}>
+            저장
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

@@ -12,6 +12,39 @@ import {
   FileType2,
   Globe,
   HardDriveDownload,
+  Gamepad2,
+  Palette,
+  Code,
+  BookOpen,
+  Heart,
+  Star,
+  Briefcase,
+  GraduationCap,
+  Lock,
+  Camera,
+  Plane,
+  Car,
+  House,
+  Users,
+  Baby,
+  PawPrint,
+  Utensils,
+  Dumbbell,
+  Mic,
+  Tv,
+  Gift,
+  Wallet,
+  ShoppingBag,
+  CalendarDays,
+  Leaf,
+  Smartphone,
+  Laptop,
+  Server,
+  Cloud,
+  KeyRound,
+  Package,
+  Receipt,
+  Sparkles,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useState, useId } from 'react';
@@ -48,6 +81,54 @@ const FOLDER_KINDS: { ko: RegExp; en: RegExp; icon: LucideIcon; tone: string }[]
   { ko: /공개|공유/, en: /^cdn$|(?<![a-z])(?:public|share)s?(?![a-z])/i, icon: Globe, tone: 'bg-[#14b8a6]/13 text-[#0d9488] dark:text-[#5eead4]' },
   { ko: /백업|압축|다운로드|받은/, en: en('backup|archive|download'), icon: HardDriveDownload, tone: 'bg-[#f59e0b]/14 text-[#d97706] dark:text-[#fcd34d]' },
 ];
+/**
+ * Icons a folder can be given by hand (폴더 메뉴 → 아이콘). 'folder' is the plain indigo folder.
+ * The server keeps the same keys (FOLDER_ICONS in server/routes/fs.ts).
+ */
+export const FOLDER_ICON_CHOICES: { key: string; label: string; icon: LucideIcon; tone: string }[] = [
+  { key: 'folder', label: '기본', icon: Folder, tone: '' },
+  { key: 'image', label: '사진', icon: ImageIcon, tone: FOLDER_KINDS[0].tone },
+  { key: 'video', label: '영상', icon: Film, tone: FOLDER_KINDS[1].tone },
+  { key: 'music', label: '음악', icon: Music, tone: FOLDER_KINDS[2].tone },
+  { key: 'doc', label: '문서', icon: FileText, tone: FOLDER_KINDS[3].tone },
+  { key: 'globe', label: '공개', icon: Globe, tone: FOLDER_KINDS[4].tone },
+  { key: 'download', label: '백업', icon: HardDriveDownload, tone: FOLDER_KINDS[5].tone },
+  { key: 'game', label: '게임', icon: Gamepad2, tone: 'bg-[#22c55e]/13 text-[#16a34a] dark:text-[#86efac]' },
+  { key: 'palette', label: '디자인', icon: Palette, tone: 'bg-[#ec4899]/12 text-[#be185d] dark:text-[#f9a8d4]' },
+  { key: 'code', label: '코드', icon: Code, tone: 'bg-[#64748b]/14 text-[#475569] dark:text-[#cbd5e1]' },
+  { key: 'book', label: '공부', icon: BookOpen, tone: 'bg-[#0ea5e9]/13 text-[#0284c7] dark:text-[#7dd3fc]' },
+  { key: 'heart', label: '하트', icon: Heart, tone: 'bg-[#ef4444]/12 text-[#dc2626] dark:text-[#fca5a5]' },
+  { key: 'star', label: '중요', icon: Star, tone: 'bg-[#eab308]/15 text-[#ca8a04] dark:text-[#fde047]' },
+  { key: 'work', label: '일', icon: Briefcase, tone: 'bg-[#8b5cf6]/12 text-[#7c3aed] dark:text-[#c4b5fd]' },
+  { key: 'school', label: '학교', icon: GraduationCap, tone: 'bg-[#6366f1]/12 text-[#4f46e5] dark:text-[#a5b4fc]' },
+  { key: 'lock', label: '잠금', icon: Lock, tone: 'bg-[#78716c]/14 text-[#57534e] dark:text-[#d6d3d1]' },
+  { key: 'camera', label: '카메라', icon: Camera, tone: 'bg-[#f43f5e]/12 text-[#e11d48] dark:text-[#fda4af]' },
+  { key: 'travel', label: '여행', icon: Plane, tone: 'bg-[#0ea5e9]/13 text-[#0284c7] dark:text-[#7dd3fc]' },
+  { key: 'car', label: '자동차', icon: Car, tone: 'bg-[#64748b]/14 text-[#475569] dark:text-[#cbd5e1]' },
+  { key: 'home', label: '집', icon: House, tone: 'bg-[#f97316]/13 text-[#ea580c] dark:text-[#fdba74]' },
+  { key: 'family', label: '가족', icon: Users, tone: 'bg-[#ec4899]/12 text-[#db2777] dark:text-[#f9a8d4]' },
+  { key: 'baby', label: '아기', icon: Baby, tone: 'bg-[#f472b6]/14 text-[#db2777] dark:text-[#fbcfe8]' },
+  { key: 'pet', label: '동물', icon: PawPrint, tone: 'bg-[#a16207]/13 text-[#a16207] dark:text-[#fcd34d]' },
+  { key: 'food', label: '음식', icon: Utensils, tone: 'bg-[#ef4444]/12 text-[#dc2626] dark:text-[#fca5a5]' },
+  { key: 'sport', label: '운동', icon: Dumbbell, tone: 'bg-[#22c55e]/13 text-[#16a34a] dark:text-[#86efac]' },
+  { key: 'mic', label: '녹음', icon: Mic, tone: 'bg-[#a855f7]/12 text-[#9333ea] dark:text-[#d8b4fe]' },
+  { key: 'tv', label: '방송', icon: Tv, tone: 'bg-[#6366f1]/12 text-[#4f46e5] dark:text-[#a5b4fc]' },
+  { key: 'gift', label: '선물', icon: Gift, tone: 'bg-[#e11d48]/12 text-[#be123c] dark:text-[#fda4af]' },
+  { key: 'money', label: '돈', icon: Wallet, tone: 'bg-[#10b981]/13 text-[#059669] dark:text-[#6ee7b7]' },
+  { key: 'shopping', label: '쇼핑', icon: ShoppingBag, tone: 'bg-[#f59e0b]/14 text-[#d97706] dark:text-[#fcd34d]' },
+  { key: 'calendar', label: '일정', icon: CalendarDays, tone: 'bg-[#3b82f6]/12 text-[#2563eb] dark:text-[#93c5fd]' },
+  { key: 'nature', label: '자연', icon: Leaf, tone: 'bg-[#84cc16]/14 text-[#65a30d] dark:text-[#bef264]' },
+  { key: 'phone', label: '휴대폰', icon: Smartphone, tone: 'bg-[#64748b]/14 text-[#475569] dark:text-[#cbd5e1]' },
+  { key: 'computer', label: '컴퓨터', icon: Laptop, tone: 'bg-[#0f766e]/13 text-[#0f766e] dark:text-[#5eead4]' },
+  { key: 'server', label: '서버', icon: Server, tone: 'bg-[#475569]/14 text-[#334155] dark:text-[#cbd5e1]' },
+  { key: 'cloud', label: '클라우드', icon: Cloud, tone: 'bg-[#38bdf8]/14 text-[#0284c7] dark:text-[#bae6fd]' },
+  { key: 'key', label: '열쇠', icon: KeyRound, tone: 'bg-[#eab308]/15 text-[#ca8a04] dark:text-[#fde047]' },
+  { key: 'box', label: '상자', icon: Package, tone: 'bg-[#a16207]/13 text-[#92400e] dark:text-[#fcd34d]' },
+  { key: 'receipt', label: '영수증', icon: Receipt, tone: 'bg-[#78716c]/14 text-[#57534e] dark:text-[#d6d3d1]' },
+  { key: 'sparkles', label: '반짝', icon: Sparkles, tone: 'bg-[#8b5cf6]/12 text-[#7c3aed] dark:text-[#c4b5fd]' },
+];
+const PICKED = new Map(FOLDER_ICON_CHOICES.map((c) => [c.key, c]));
+
 export const folderKind = (name: string) => {
   // "MyPhotos" reads as "My Photos": a small letter followed by a capital starts a new word.
   const words = name.replace(/([a-z])([A-Z])/g, '$1 $2');
@@ -86,6 +167,7 @@ export function FileIcon({
   className,
   size = 'md',
   member,
+  icon,
 }: {
   kind: Kind;
   name: string;
@@ -94,10 +176,14 @@ export function FileIcon({
   size?: 'sm' | 'md' | 'lg';
   /** A member's own 컨테이너: a folder with a person on it (and no guessing from the name, which is the member's). */
   member?: boolean;
+  /** A folder's hand-picked icon (FOLDER_ICON_CHOICES key); none = guessed from the name. */
+  icon?: string;
 }) {
   const [failed, setFailed] = useState(false);
-  const fk = kind === 'folder' && !member ? folderKind(name) : null;
-  const Icon = kind === 'folder' && member ? FolderUser : (fk?.icon ?? iconFor(kind, name));
+  const picked = kind === 'folder' && !member && icon ? (PICKED.get(icon) ?? null) : null;
+  // The plain folder picked by hand is drawn as the plain folder (no tile).
+  const fk = kind === 'folder' && !member ? (picked ? (picked.tone ? picked : null) : folderKind(name)) : null;
+  const Icon = kind === 'folder' && member ? FolderUser : picked ? picked.icon : (fk?.icon ?? iconFor(kind, name));
   const folder = kind === 'folder' && !fk;
   // Whole class names (Tailwind only finds classes written out in full).
   const dims =

@@ -1329,3 +1329,38 @@ test('저장 공간: disk, folder sizes and biggest files, members only see thei
   assert.equal((await admin.req('GET', '/api/storage?path=' + encodeURIComponent('../x'))).status, 400);
   assert.notEqual((await new Client().req('GET', '/api/storage')).status, 200);
 });
+
+test('folder icons: pick by hand, back to automatic, follows rename and move', async () => {
+  assert.equal((await admin.req('POST', '/api/fs/mkdir', { path: '', name: '아이콘시험' })).status, 201);
+  assert.equal((await admin.req('POST', '/api/fs/mkdir', { path: '아이콘시험', name: 'DoctorMoon' })).status, 201);
+  const iconOf = async (dir: string, name: string) =>
+    (await admin.req('GET', '/api/fs/list?path=' + encodeURIComponent(dir))).json.entries.find((e: { name: string }) => e.name === name)?.icon;
+  assert.equal(await iconOf('아이콘시험', 'DoctorMoon'), undefined); // automatic: no icon sent
+
+  assert.equal((await admin.req('POST', '/api/fs/icon', { path: '아이콘시험/DoctorMoon', icon: 'game' })).status, 200);
+  assert.equal(await iconOf('아이콘시험', 'DoctorMoon'), 'game');
+  assert.equal((await admin.req('POST', '/api/fs/icon', { path: '아이콘시험/DoctorMoon', icon: 'nope' })).status, 400);
+  assert.equal((await admin.req('POST', '/api/fs/icon', { path: '아이콘시험/없음', icon: 'game' })).status, 404);
+  assert.equal((await admin.req('POST', '/api/fs/icon', { path: '컨테이너', icon: 'game' })).status, 400);
+
+  // Renamed and moved: the icon goes along.
+  assert.equal((await admin.req('POST', '/api/fs/rename', { path: '아이콘시험/DoctorMoon', name: '달' })).status, 200);
+  assert.equal(await iconOf('아이콘시험', '달'), 'game');
+  assert.equal((await admin.req('POST', '/api/fs/mkdir', { path: '', name: '아이콘옮김' })).status, 201);
+  assert.equal((await admin.req('POST', '/api/fs/move', { paths: ['아이콘시험/달'], to: '아이콘옮김' })).status, 200);
+  assert.equal(await iconOf('아이콘옮김', '달'), 'game');
+
+  // Back to automatic.
+  assert.equal((await admin.req('POST', '/api/fs/icon', { path: '아이콘옮김/달', icon: null })).status, 200);
+  assert.equal(await iconOf('아이콘옮김', '달'), undefined);
+
+  // Without the right to rename it, a member can't change it.
+  assert.notEqual((await new Client().req('POST', '/api/fs/icon', { path: '아이콘옮김/달', icon: 'star' })).status, 200);
+});
+
+test('folder icons: the server accepts exactly the icons the screen can draw', () => {
+  const root = path.join(import.meta.dirname, '..');
+  const server = fs.readFileSync(path.join(root, 'server/routes/fs.ts'), 'utf8').match(/FOLDER_ICONS = new Set\(\[([\s\S]*?)\]\)/)![1];
+  const web = fs.readFileSync(path.join(root, 'web/src/components/FileIcon.tsx'), 'utf8');
+  assert.deepEqual([...server.matchAll(/'(\w+)'/g)].map((m) => m[1]), [...web.matchAll(/\{ key: '(\w+)'/g)].map((m) => m[1]));
+});
