@@ -177,6 +177,12 @@ db.exec(`
     PRIMARY KEY (user_id, path)
   );
 
+  -- A folder's icon picked by hand (no row = guessed from its name). Follows renames and moves.
+  CREATE TABLE IF NOT EXISTS folder_icons (
+    path TEXT PRIMARY KEY,
+    icon TEXT NOT NULL
+  );
+
   -- Who signed up with which invite code (kept even if that account is later rejected).
   CREATE TABLE IF NOT EXISTS invite_uses (
     code     TEXT NOT NULL,

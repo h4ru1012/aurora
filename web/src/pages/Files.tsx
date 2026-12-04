@@ -15,6 +15,7 @@ import {
   List,
   MoreVertical,
   Pencil,
+  Shapes,
   Plus,
   Star,
   StarOff,
@@ -33,7 +34,7 @@ import { useShell } from '@/components/AppShell';
 import { FileIcon } from '@/components/FileIcon';
 import { HomeSummary } from '@/components/HomeSummary';
 import { imgLoaded } from '@/lib/motion';
-import { ConfirmDialog, copyText, errorMessage, MoveDialog, NameDialog, ShareDialog, SharePanel } from '@/components/dialogs';
+import { ConfirmDialog, copyText, errorMessage, FolderIconDialog, MoveDialog, NameDialog, ShareDialog, SharePanel } from '@/components/dialogs';
 import { Preview, type PreviewSource } from '@/components/Preview';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -156,6 +157,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
     | { type: 'mkdir' }
     | { type: 'newfile' }
     | { type: 'rename'; entry: Entry }
+    | { type: 'icon'; entry: Entry }
     | { type: 'move'; paths: string[] }
     | { type: 'delete'; paths: string[] }
     | { type: 'share'; entry: Entry }
@@ -270,6 +272,11 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
         {canChange(user, e, 'rename') && (
           <DropdownMenuItem onSelect={() => setDialog({ type: 'rename', entry: e })}>
             <Pencil /> 이름 바꾸기
+          </DropdownMenuItem>
+        )}
+        {e.kind === 'folder' && !isBoxRoot(e.path) && canChange(user, e, 'rename') && (
+          <DropdownMenuItem onSelect={() => setDialog({ type: 'icon', entry: e })}>
+            <Shapes /> 아이콘 바꾸기
           </DropdownMenuItem>
         )}
         {canChange(user, e, 'move') && (
@@ -485,7 +492,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
                     <Checkbox checked={isSel} onCheckedChange={(c) => toggle(e.path, c === true)} aria-label={`${e.name} 선택`} />
                   </span>
                   <span className="flex min-w-0 items-center gap-3 py-1.5 pl-1">
-                    <FileIcon kind={e.kind} name={e.name} member={isBoxRoot(e.path)} thumb={hasThumb(e) && capsOf(e).open ? urls.thumb(e.path, 240) : null} />
+                    <FileIcon kind={e.kind} name={e.name} member={isBoxRoot(e.path)} icon={e.icon} thumb={hasThumb(e) && capsOf(e).open ? urls.thumb(e.path, 240) : null} />
                     <span className="min-w-0">
                       <span className="block truncate text-[13.5px] font-medium">{e.name}</span>
                       <span className="block truncate text-xs text-muted-foreground sm:hidden">
@@ -535,7 +542,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
                     />
                   ) : (
                     <div className="grid size-full place-items-center">
-                      <FileIcon kind={e.kind} name={e.name} size="lg" member={isBoxRoot(e.path)} />
+                      <FileIcon kind={e.kind} name={e.name} size="lg" member={isBoxRoot(e.path)} icon={e.icon} />
                     </div>
                   )}
                   <span
@@ -659,6 +666,12 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
           refreshFiles();
           void queryClient.invalidateQueries({ queryKey: ['favorites'] });
         }}
+      />
+      <FolderIconDialog
+        open={dialog?.type === 'icon'}
+        onOpenChange={(o) => !o && setDialog(null)}
+        entry={dialog?.type === 'icon' ? dialog.entry : null}
+        onSaved={() => refreshFiles()}
       />
       <MoveDialog
         open={dialog?.type === 'move'}

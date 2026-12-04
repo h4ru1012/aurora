@@ -38,7 +38,7 @@ import { audit, auditBrowse } from '../audit.ts';
 import { assertContainerRoom, assertDownloadAllowed, assertFolderRoom, assertUploadAllowed, folderQuotaFor, filesChanged, filesVersionNow, forgetFolderSizes } from '../limits.ts';
 import { effectiveGrants } from '../groups.ts';
 import { getSettings, updateSettings } from '../settings.ts';
-import { CONTAINER_DIR, containerNameOf, ensureContainer, retireContainer } from '../containers.ts';
+import { CONTAINER_DIR, containerNameOf, ensureContainer, isContainerRoot, retireContainer } from '../containers.ts';
 import { bumpGrants } from '../groups.ts';
 import { limitViewing, memberThrottle, through } from '../throttle.ts';
 
@@ -214,8 +214,10 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const list = listDir(u, rel);
       // "Own files only": tell the UI which entries are theirs, so it only offers what will work.
       const mine = here.ownOnly ? ownedSet(u.id, list.map((e) => e.path)) : null;
+      const icons = folderIcons(list.filter((e) => e.kind === 'folder').map((e) => e.path));
       const entries = list.map((e) => ({
         ...e,
+        ...(icons.has(e.path) ? { icon: icons.get(e.path) } : {}),
         cdn: e.kind === 'folder' ? null : cdnLink(e.path),
         ...(config.cdnFolder && e.path === config.cdnFolder ? { locked: true } : {}),
         ...(mine ? { mine: mine.has(e.path) } : {}),
@@ -361,6 +363,8 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const rel = parent ? `${parent}/${name}` : name;
       assertCan(user(req), parent, 'mkdir');
       fs.mkdirSync(absPath(rel));
+      // A new folder starts with the guessed icon, not one an old folder of that name had.
+      db.prepare('DELETE FROM folder_icons WHERE path = ?').run(rel);
       setOwner(rel, user(req).id);
       audit(req, 'mkdir', { path: rel });
       return reply.code(201).send({ entry: statEntry(rel, name) });
@@ -380,6 +384,25 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       setOwner(rel, user(req).id, 0);
       audit(req, 'upload', { path: rel, bytes: 0, detail: '새 파일' });
       return reply.code(201).send({ entry: statEntry(rel, name) });
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
+  // A folder's icon: one of FOLDER_ICONS picked by hand, or null to go back to guessing from the name.
+  // Whoever may rename the folder may change its icon; everyone who sees the folder sees the same icon.
+  app.post<{ Body: { path?: unknown; icon?: unknown } }>('/api/fs/icon', { preHandler: requireUser }, async (req, reply) => {
+    try {
+      const rel = cleanRel(req.body?.path);
+      if (!rel) throw new PathError(400, '최상위에는 아이콘을 정할 수 없어요.');
+      if (isContainerRoot(rel)) throw new PathError(400, '컨테이너 아이콘은 바꿀 수 없어요.');
+      assertChange(user(req), rel, 'rename');
+      if (!fs.statSync(absPath(rel), { throwIfNoEntry: false })?.isDirectory()) throw new PathError(404, '폴더를 찾을 수 없어요.');
+      const icon = req.body?.icon;
+      if (icon === null) db.prepare('DELETE FROM folder_icons WHERE path = ?').run(rel);
+      else if (typeof icon === 'string' && FOLDER_ICONS.has(icon)) db.prepare('INSERT OR REPLACE INTO folder_icons (path, icon) VALUES (?, ?)').run(rel, icon);
+      else throw new PathError(400, '고를 수 없는 아이콘이에요.');
+      return { icon };
     } catch (err) {
       return handleFsError(reply, err);
     }
@@ -564,10 +587,22 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
   });
 }
 
-/** Keeps member permissions, favorites and share links pointing at a renamed/moved item. */
+/** Icons a folder can be given by hand (web/src/components/FileIcon.tsx draws them: keep the two lists the same). */
+export const FOLDER_ICONS = new Set(['folder', 'image', 'video', 'music', 'doc', 'globe', 'download', 'game', 'palette', 'code', 'book', 'heart', 'star', 'work', 'school', 'lock',
+  'camera', 'travel', 'car', 'home', 'family', 'baby', 'pet', 'food', 'sport', 'mic', 'tv', 'gift', 'money', 'shopping', 'calendar', 'nature', 'phone', 'computer', 'server', 'cloud', 'key', 'box', 'receipt', 'sparkles',
+]);
+
+/** Hand-picked icons of these folders. */
+function folderIcons(paths: string[]): Map<string, string> {
+  if (!paths.length) return new Map();
+  const rows = db.prepare('SELECT path, icon FROM folder_icons WHERE path IN (SELECT value FROM json_each(?))').all(JSON.stringify(paths)) as { path: string; icon: string }[];
+  return new Map(rows.map((r) => [r.path, r.icon]));
+}
+
+/** Keeps member permissions, favorites, share links and folder icons pointing at a renamed/moved item. */
 export function rewriteRefs(from: string, to: string): void {
   const like = `${from.replace(/[\\%_]/g, '\\$&')}/%`;
-  for (const table of ['user_folders', 'group_folders', 'favorites', 'shares', 'file_owners']) {
+  for (const table of ['user_folders', 'group_folders', 'favorites', 'shares', 'file_owners', 'folder_icons']) {
     db.prepare(`UPDATE OR IGNORE ${table} SET path = ? || substr(path, ?) WHERE path = ? OR path LIKE ? ESCAPE '\\'`).run(
       to, from.length + 1, from, like,
     );
@@ -628,7 +663,7 @@ export function retireAccountFiles(username: string): void {
   if (!r) return;
   dropRefs(r.from); // their links stop working; nobody else had permissions here anyway
   if (r.kept) rewriteRefs(r.from, r.to);
-  for (const table of ['user_folders', 'group_folders', 'favorites', 'shares', 'file_owners']) {
+  for (const table of ['user_folders', 'group_folders', 'favorites', 'shares', 'file_owners', 'folder_icons']) {
     db.prepare(`DELETE FROM ${table} WHERE path = ? OR path LIKE ? ESCAPE '\\'`).run(...under(r.from));
   }
   // Things of theirs still in the trash go back to the put-away folder, not to the live name.

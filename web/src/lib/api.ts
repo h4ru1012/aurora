@@ -71,6 +71,8 @@ export interface Entry {
   /** A member's top level: each granted folder's permissions. */
   perms?: Perm[];
   ownOnly?: boolean;
+  /** A folder's hand-picked icon (none = guessed from its name). */
+  icon?: string;
 }
 
 export interface MediaInfo {
