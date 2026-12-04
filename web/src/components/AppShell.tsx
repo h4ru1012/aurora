@@ -22,6 +22,7 @@ import { useMoveDrop } from '@/lib/dragmove';
 import { filesFromInput, uploads } from '@/lib/upload';
 import { cn, formatBytes, hrefOf, roleLabel, versionLabel } from '@/lib/utils';
 import { Logo } from './FileIcon';
+import { StorageHero } from '@/pages/Storage';
 import { kstNow, SkyBanner, useSky } from './SkyBanner';
 import { UploadPanel } from './UploadPanel';
 import { UpdateBanner } from './UpdateNotice';
@@ -352,7 +353,7 @@ function greeting(hour: number, name: string): string {
 const SHADOW = '[text-shadow:0_1px_10px_rgba(8,12,32,0.6)]';
 
 /**
- * The sky across the top: tall with a greeting on the 스토리지 home, a low strip everywhere else.
+ * The sky across the top: tall with a greeting on the 스토리지 home (and the disk on 저장 공간), a low strip everywhere else.
  * The search bar under it overlaps its bottom edge.
  */
 function SkyHeader({ onMenu }: { onMenu: () => void }) {
@@ -365,7 +366,8 @@ function SkyHeader({ onMenu }: { onMenu: () => void }) {
     const t = window.setInterval(() => setNow(Date.now()), 60_000);
     return () => window.clearInterval(t);
   }, []);
-  const tall = /^\/files\/?$/.test(location.pathname);
+  const storage = /^\/storage\/?$/.test(location.pathname);
+  const tall = storage || /^\/files\/?$/.test(location.pathname);
   const k = kstNow(now);
   const hh = k.hour === 0 ? '밤 12시' : k.hour < 12 ? `오전 ${k.hour}시` : k.hour === 12 ? '낮 12시' : `오후 ${k.hour - 12}시`;
   const w = sky?.weather;
@@ -385,7 +387,8 @@ function SkyHeader({ onMenu }: { onMenu: () => void }) {
             <UserMenu />
           </div>
         </div>
-        {tall && (
+        {storage && <StorageHero when={when} />}
+        {tall && !storage && (
           <div className="anim-rise mt-auto min-w-0">
             <div className={cn('truncate text-[12.5px] font-semibold sm:text-[14px]', SHADOW)}>{when}</div>
             <p className={cn('mt-1 break-keep text-[26px] font-black leading-tight tracking-[-0.02em] sm:text-[34px] lg:text-[40px]', SHADOW)}>{greeting(k.hour, user.name)}</p>
