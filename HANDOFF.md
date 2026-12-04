@@ -8,6 +8,8 @@
 
 **운영 상태**: 운영(ftp.h4ru.xyz)은 **0.3.3**. 사용자가 NAS 빌드까지 했고, 관리 → 설정 → 디스코드에서 세 값 모두 '받음', 메일 테스트도 됨, 디스코드 앱 Redirects(`https://ftp.h4ru.xyz/api/auth/discord/callback`) 등록, 약관을 기본 문구로 초기화하고 '다시 동의 받기' 적용까지 사용자가 함.
 
+**3.3.3 (2026-12-05, 로컬 커밋, push 안 함)**: 폴더 아이콘 이름 추측 고침 — 운영 컨테이너의 'DoctorMoon' 이 doc 에 걸려 문서 아이콘이 됐음. 영어 단어는 한 단어로 있을 때만(앞뒤가 영문자가 아님, 복수 s 허용, MyDocs 처럼 소문자→대문자는 단어 경계), 한국어는 그대로 어디든. 회원 컨테이너 자체(컨테이너/<이름>)는 늘 기본 폴더(FileIcon plain, Files.tsx isBoxRoot).
+
 **버전 태그 규칙 (2026-12-04)**: main 에 새 버전을 올릴 때 **`git tag vX.Y.Z && git push origin vX.Y.Z` 도 꼭 같이**. main 만 올리면 이미지에 latest·sha 만 붙고 x.y.z 가 안 붙어서, 앱의 '새 버전 알림'(ghcr 의 x.y.z 태그만 봄)이 못 봄. 2.1.0~3.3.2 를 태그 없이 올려서 NAS(2.1.0)에 알림이 안 떴음 → v3.3.2 태그로 고침.
 
 **3.3.2 = push 전 검사 3번 (2026-12-04 밤)** — **push 함(3.0.0~3.3.2), GitHub 이미지 빌드 성공 2026-12-04 23:28. NAS 재빌드는 사용자 몫.** — 사용자가 "코드 전부 3번 넘게 검사하고 괜찮으면 푸시". origin/main 이후 전체(3.0.0~3.3.1: sky.ts·skycities·settings·storage.ts·SkyBanner·astro·shader·AppShell·Storage.tsx·Manage) 검사.
