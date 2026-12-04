@@ -8,7 +8,7 @@
 
 **운영 상태**: 운영(ftp.h4ru.xyz)은 **0.3.3**. 사용자가 NAS 빌드까지 했고, 관리 → 설정 → 디스코드에서 세 값 모두 '받음', 메일 테스트도 됨, 디스코드 앱 Redirects(`https://ftp.h4ru.xyz/api/auth/discord/callback`) 등록, 약관을 기본 문구로 초기화하고 '다시 동의 받기' 적용까지 사용자가 함.
 
-**3.3.2 = push 전 검사 3번 (2026-12-04 밤)** — 사용자가 "코드 전부 3번 넘게 검사하고 괜찮으면 푸시". origin/main 이후 전체(3.0.0~3.3.1: sky.ts·skycities·settings·storage.ts·SkyBanner·astro·shader·AppShell·Storage.tsx·Manage) 검사.
+**3.3.2 = push 전 검사 3번 (2026-12-04 밤)** — **push 함(3.0.0~3.3.2), GitHub 이미지 빌드 성공 2026-12-04 23:28. NAS 재빌드는 사용자 몫.** — 사용자가 "코드 전부 3번 넘게 검사하고 괜찮으면 푸시". origin/main 이후 전체(3.0.0~3.3.1: sky.ts·skycities·settings·storage.ts·SkyBanner·astro·shader·AppShell·Storage.tsx·Manage) 검사.
 - 1차(정확성): 하늘 위치 값 검사가 `v in SKY_CITIES` 라 'constructor' 같은 값이 통과해 /api/sky 가 500 이 될 수 있던 것 → Object.hasOwn(설정·sky.ts 둘 다). 저장 공간 하위 폴더(kids)를 모든 조각에 계산하던 것 → 차트에 나오는 8개만. 날씨 응답 content-length 먼저 확인. 줄어든 하늘 띠 아래로 포커스·찾기가 가려지지 않게 html scroll-padding-top.
 - 2차(보안·권한): 회원 폴더 안에 'list' 없는 좁은 권한(숨긴 하위 폴더)이 있으면 그 폴더 크기·파일 수·폴더 수가 위 폴더 합계와 하위 폴더 목록(kids)에 섞여 보였음 → 숨긴 폴더 몫을 빼고, kids 도 canAccess 로 거름(테스트 추가). 회원에게 디스크 장치·파일 시스템·연결 위치(/volume1, E:\ 같은 서버 경로) 안 보냄(관리자만). '다시 세기'는 회원이면 60초에 한 번까지(관리자 10초).
 - 3차(화면·성능·접근성): 스크롤 처리는 passive + rAF 한 번, 하늘 다시 그리기 없음, 생성된 CSS(data-sky-stuck·sky-shift) 확인, 3102 에서 저장 공간 위/아래·띠 화면 다시 확인, 현재 페이지 요청 모두 200. 그대로 둔 것: 스토리지 목록은 창에 다시 포커스가 갈 때마다 새로 물음(staleTime 0, 예전부터 그렇게 만든 것 — 활동 기록 때문).
