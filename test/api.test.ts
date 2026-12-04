@@ -1268,6 +1268,11 @@ test('저장 공간: disk, folder sizes and biggest files, members only see thei
   assert.ok(r.json.byKind);
   const names = r.json.folder.slices.map((s: { name: string }) => s.name);
   assert.ok(names.includes('용량시험') && names.includes('용량비밀'));
+  // The admin also sees what Aurora keeps for itself, and each folder's biggest sub-folders.
+  assert.ok(r.json.app && r.json.app.db > 0 && r.json.app.trash >= 0);
+  const top = r.json.folder.slices.find((s: { name: string }) => s.name === '용량시험');
+  assert.deepEqual(top.kids, [{ name: '큰폴더', size: 300_000 }, { name: '작은폴더', size: 10_000 }]);
+  assert.ok(r.json.folder.folders >= 3);
 
   r = await admin.req('GET', '/api/storage?path=' + encodeURIComponent('용량시험'));
   assert.equal(r.status, 200);
@@ -1276,6 +1281,7 @@ test('저장 공간: disk, folder sizes and biggest files, members only see thei
   assert.equal(f.loose, 1_000);
   assert.equal(f.size, 311_000);
   assert.equal(f.files, 3);
+  assert.equal(f.folders, 2);
   assert.equal(f.largest[0].name, 'a.bin');
 
   const m = new Client();
@@ -1293,6 +1299,8 @@ test('저장 공간: disk, folder sizes and biggest files, members only see thei
   assert.equal(r.status, 200);
   assert.equal(r.json.byKind, null);
   assert.equal(r.json.totalFiles, null);
+  assert.equal(r.json.app, null);
+  assert.equal((await m.req('POST', '/api/storage/rescan', {})).status, 200);
   const paths = r.json.folder.slices.map((s: { path: string }) => s.path);
   assert.ok(paths.includes('용량시험/큰폴더'));
   assert.ok(!paths.some((p: string) => p.startsWith('용량비밀') || p === '용량시험'));

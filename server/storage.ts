@@ -7,7 +7,7 @@ import type { FastifyInstance } from 'fastify';
 import { currentUser, requireUser } from './auth.ts';
 import { config } from './config.ts';
 import type { User } from './db.ts';
-import { allowedRoots, canAccess, cleanRel, isHiddenName, kindOf, PathError } from './files.ts';
+import { allowedRoots, canAccess, cleanRel, internalPath, isHiddenName, kindOf, PathError } from './files.ts';
 import { filesVersionNow } from './limits.ts';
 import { fail } from './util.ts';
 
@@ -18,6 +18,8 @@ interface DirInfo {
   files: number;
   /** Bytes of the files sitting directly in this folder. */
   loose: number;
+  /** Folders under this one, at any depth. */
+  folders: number;
   subdirs: string[];
 }
 
@@ -69,7 +71,7 @@ export async function scanTree(root = config.filesRoot): Promise<Scan> {
   };
 
   const walk = async (rel: string, depth: number): Promise<DirInfo> => {
-    const info: DirInfo = { size: 0, files: 0, loose: 0, subdirs: [] };
+    const info: DirInfo = { size: 0, files: 0, loose: 0, folders: 0, subdirs: [] };
     dirs.set(rel, info);
     if (depth > 40) return info;
     let entries: fs.Dirent[];
@@ -87,6 +89,7 @@ export async function scanTree(root = config.filesRoot): Promise<Scan> {
         info.subdirs.push(e.name);
         info.size += sub.size;
         info.files += sub.files;
+        info.folders += 1 + sub.folders;
       } else if (e.isFile()) {
         try {
           const st = await fs.promises.stat(path.join(root, childRel));
@@ -110,15 +113,53 @@ export async function scanTree(root = config.filesRoot): Promise<Scan> {
   return { dirs, largest: largest.slice(0, KEEP_LARGEST), byKind, files, partial: budget <= 0, at: Date.now(), ms: Date.now() - started, version };
 }
 
+/** Bytes under a folder (0 if it isn't there). */
+async function dirBytes(dir: string): Promise<number> {
+  let n = 0;
+  let entries: fs.Dirent[];
+  try {
+    entries = await fs.promises.readdir(dir, { withFileTypes: true });
+  } catch {
+    return 0;
+  }
+  for (const e of entries) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) n += await dirBytes(p);
+    else if (e.isFile()) n += await fs.promises.stat(p).then((st) => st.size, () => 0);
+  }
+  return n;
+}
+
+/** Room Aurora takes for itself, outside the files people see. */
+export interface AppSpace {
+  db: number;
+  thumbs: number;
+  trash: number;
+  uploads: number;
+}
+
+async function appSpace(): Promise<AppSpace> {
+  const dbFile = path.join(config.dataDir, 'aurora.db');
+  let db = 0;
+  for (const ext of ['', '-wal', '-shm']) db += await fs.promises.stat(dbFile + ext).then((st) => st.size, () => 0);
+  return { db, thumbs: await dirBytes(path.join(config.dataDir, 'thumbs')), trash: await dirBytes(internalPath('trash')), uploads: await dirBytes(internalPath('uploads')) };
+}
+
 let scan: Scan | null = null;
+let appUse: AppSpace | null = null;
 let running: Promise<void> | null = null;
 const MAX_AGE = 10 * 60_000;
 const MIN_GAP = 30_000;
+/** "다시 세기" can't start walks back to back. */
+const RESCAN_GAP = 10_000;
 
 function refresh(): Promise<void> {
   if (!running) {
-    running = scanTree()
-      .then((s) => void (scan = s))
+    running = Promise.all([scanTree(), appSpace().catch(() => null)])
+      .then(([s, a]) => {
+        scan = s;
+        appUse = a;
+      })
       .catch(() => {})
       .finally(() => (running = null));
   }
@@ -139,6 +180,7 @@ async function currentScan(): Promise<{ scan: Scan | null; scanning: boolean }> 
 
 export function resetStorageScan(): void {
   scan = null;
+  appUse = null;
 }
 
 // ------------------------------------------------------------------ the disk itself
@@ -201,6 +243,8 @@ interface Slice {
   files: number;
   /** Has folders inside to open. */
   deeper: boolean;
+  /** Its biggest folders (for the outer ring and the line under it in the list). */
+  kids: { name: string; size: number }[];
 }
 
 /** What one person may see of a folder: its sub-folders as slices, and the files sitting in it. */
@@ -210,7 +254,12 @@ export function folderView(s: Scan, user: User, rel: string) {
   const slice = (p: string): Slice | null => {
     const d = s.dirs.get(p);
     if (!d) return null;
-    return { name: p.split('/').pop()!, path: p, size: d.size, files: d.files, deeper: d.subdirs.length > 0 };
+    const kids = d.subdirs
+      .map((n) => ({ name: n, size: s.dirs.get(`${p}/${n}`)?.size ?? 0 }))
+      .filter((k) => k.size > 0)
+      .sort((a, b) => b.size - a.size)
+      .slice(0, 4);
+    return { name: p.split('/').pop()!, path: p, size: d.size, files: d.files, deeper: d.subdirs.length > 0, kids };
   };
   let slices: Slice[];
   let loose = 0;
@@ -235,7 +284,8 @@ export function folderView(s: Scan, user: User, rel: string) {
     .map((f) => ({ name: f.path.split('/').pop()!, path: f.path, size: f.size, mtime: f.mtime, kind: kindOf(f.path, false) }));
   const size = slices.reduce((n, x) => n + x.size, 0) + loose;
   const files = slices.reduce((n, x) => n + x.files, 0) + (rel === '' && roots !== null ? 0 : countLoose(s, rel));
-  return { path: rel, size, files, loose, slices, largest };
+  const folders = slices.reduce((n, x) => n + 1 + (s.dirs.get(x.path)?.folders ?? 0), 0);
+  return { path: rel, size, files, folders, loose, slices, largest };
 }
 
 function countLoose(s: Scan, rel: string): number {
@@ -259,7 +309,7 @@ export async function storageRoutes(app: FastifyInstance): Promise<void> {
     if (rel !== '' && user.role !== 'admin' && !canAccess(user, rel)) return fail(reply, 404, '파일이나 폴더를 찾을 수 없어요.');
     const disk = diskInfo();
     const { scan: s, scanning } = await currentScan();
-    if (!s) return { disk, scanning: true, at: null, partial: false, byKind: null, totalFiles: null, folder: null };
+    if (!s) return { disk, scanning: true, at: null, partial: false, byKind: null, totalFiles: null, app: null, folder: null };
     const folder = folderView(s, user, rel);
     if (!folder) return fail(reply, 404, '파일이나 폴더를 찾을 수 없어요.');
     return {
@@ -270,7 +320,14 @@ export async function storageRoutes(app: FastifyInstance): Promise<void> {
       // The whole disk by kind is only the admin's to see; members see their own folders.
       byKind: user.role === 'admin' ? s.byKind : null,
       totalFiles: user.role === 'admin' ? s.files : null,
+      app: user.role === 'admin' ? appUse : null,
       folder,
     };
+  });
+
+  // "다시 세기": walk again now instead of waiting for the next refresh.
+  app.post('/api/storage/rescan', { preHandler: requireUser }, async () => {
+    if (!running && (!scan || Date.now() - scan.at > RESCAN_GAP)) void refresh();
+    return { scanning: running !== null };
   });
 }
