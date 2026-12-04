@@ -8,6 +8,7 @@ import { queryClient } from '@/lib/query';
 import { App } from './App';
 import './index.css';
 import { startRipple } from '@/lib/motion';
+import { startSmoothScroll } from '@/lib/smoothScroll';
 
 // Renamed from "alpha": keep this browser's saved view, sort and unfinished uploads.
 try {
@@ -21,6 +22,7 @@ try {
 }
 
 startRipple();
+startSmoothScroll();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
