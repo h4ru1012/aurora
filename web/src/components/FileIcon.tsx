@@ -4,6 +4,7 @@ import {
   FileText,
   Film,
   Folder,
+  FolderUser,
   Image as ImageIcon,
   Music,
   FileSpreadsheet,
@@ -84,19 +85,19 @@ export function FileIcon({
   thumb,
   className,
   size = 'md',
-  plain,
+  member,
 }: {
   kind: Kind;
   name: string;
   thumb?: string | null;
   className?: string;
   size?: 'sm' | 'md' | 'lg';
-  /** Always the plain folder (a member's 컨테이너 is named after the member, not what it holds). */
-  plain?: boolean;
+  /** A member's own 컨테이너: a folder with a person on it (and no guessing from the name, which is the member's). */
+  member?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
-  const fk = kind === 'folder' && !plain ? folderKind(name) : null;
-  const Icon = fk?.icon ?? iconFor(kind, name);
+  const fk = kind === 'folder' && !member ? folderKind(name) : null;
+  const Icon = kind === 'folder' && member ? FolderUser : (fk?.icon ?? iconFor(kind, name));
   const folder = kind === 'folder' && !fk;
   // Whole class names (Tailwind only finds classes written out in full).
   const dims =

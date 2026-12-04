@@ -485,7 +485,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
                     <Checkbox checked={isSel} onCheckedChange={(c) => toggle(e.path, c === true)} aria-label={`${e.name} 선택`} />
                   </span>
                   <span className="flex min-w-0 items-center gap-3 py-1.5 pl-1">
-                    <FileIcon kind={e.kind} name={e.name} plain={isBoxRoot(e.path)} thumb={hasThumb(e) && capsOf(e).open ? urls.thumb(e.path, 240) : null} />
+                    <FileIcon kind={e.kind} name={e.name} member={isBoxRoot(e.path)} thumb={hasThumb(e) && capsOf(e).open ? urls.thumb(e.path, 240) : null} />
                     <span className="min-w-0">
                       <span className="block truncate text-[13.5px] font-medium">{e.name}</span>
                       <span className="block truncate text-xs text-muted-foreground sm:hidden">
@@ -535,7 +535,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
                     />
                   ) : (
                     <div className="grid size-full place-items-center">
-                      <FileIcon kind={e.kind} name={e.name} size="lg" plain={isBoxRoot(e.path)} />
+                      <FileIcon kind={e.kind} name={e.name} size="lg" member={isBoxRoot(e.path)} />
                     </div>
                   )}
                   <span
