@@ -31,7 +31,7 @@ export interface SkyWeather {
 export function skyPlace(): SkyPlace {
   const s = getSettings();
   if (s.skyCity === 'custom') return { name: s.skyName || '여기', lat: s.skyLat, lon: s.skyLon };
-  return SKY_CITIES[s.skyCity] ?? SKY_CITIES.seoul;
+  return Object.hasOwn(SKY_CITIES, s.skyCity) ? SKY_CITIES[s.skyCity] : SKY_CITIES.seoul;
 }
 
 
@@ -52,6 +52,7 @@ async function fetchWeather(p: SkyPlace, key: string): Promise<void> {
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(6000), headers: { 'user-agent': 'aurora-nas' } });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (Number(res.headers.get('content-length') ?? 0) > 64_000) throw new Error('reply too big');
     const text = await res.text();
     if (text.length > 64_000) throw new Error('reply too big'); // a few hundred bytes is normal
     const j = JSON.parse(text) as { current?: { temperature_2m?: unknown; weather_code?: unknown; cloud_cover?: unknown } };
