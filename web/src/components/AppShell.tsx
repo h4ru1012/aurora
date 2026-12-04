@@ -10,6 +10,7 @@ import {
   UserRound,
 
   Menu,
+  PieChart,
   Settings,
   X,
 } from 'lucide-react';
@@ -131,7 +132,9 @@ function StorageCard() {
   return (
     <div className="rounded-xl border border-border bg-glass-strong p-3">
       <div className="flex items-baseline justify-between">
-        <span className="text-[13px] font-semibold">저장 공간</span>
+        <Link to="/storage" className="text-[13px] font-semibold hover:text-link hover:underline">
+          저장 공간
+        </Link>
         <span className="tabular text-xs text-muted-foreground">{pct.toFixed(0)}%</span>
       </div>
       <div className="tabular mt-1 text-xs text-muted-foreground">
@@ -219,6 +222,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           </div>
         )}
         <NavItem to="/recent" icon={<Clock />} label="최근 파일" />
+        <NavItem to="/storage" icon={<PieChart />} label="저장 공간" />
         {hasAnywhere(user, 'share') && <NavItem to="/shares" icon={<Link2 />} label="공유 링크" />}
         {(isAdmin || hasAnywhere(user, 'delete')) && <NavItem to="/trash" icon={<Trash2 />} label="휴지통" />}
         {isAdmin && <NavItem to="/admin" icon={<Settings />} label="관리" badge={stats?.pending} />}
