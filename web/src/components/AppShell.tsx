@@ -265,7 +265,7 @@ function UserMenu() {
     <div className="flex shrink-0 items-center">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button aria-label={`${user.name} 계정 메뉴`} className="flex h-10 items-center gap-2.5 rounded-full bg-black/20 p-1 text-white outline-none ring-white/50 transition-colors hover:bg-black/35 focus-visible:ring-2 lg:pr-3">
+          <button aria-label={`${user.name} 계정 메뉴`} className="flex h-10 items-center gap-2.5 rounded-full border border-white/20 bg-white/10 p-1 text-white shadow-[0_6px_24px_rgba(8,12,32,0.28)] outline-none ring-white/50 backdrop-blur-md backdrop-saturate-150 transition-colors hover:bg-white/20 focus-visible:ring-2 lg:pr-3">
             <Avatar name={user.name} className="size-8 text-[13px] ring-2 ring-white/40" />
             <span className="hidden max-w-[180px] text-left lg:block">
               <span className="block truncate text-[13px] font-semibold leading-tight">{user.name}</span>
@@ -377,7 +377,11 @@ function SkyHeader({ onMenu }: { onMenu: () => void }) {
     // Every tab starts with the tall sky and shrinks it into a strip that stays at the top as the page scrolls.
     <SkyBanner tall collapse>
       <div className="mx-auto flex h-full w-full max-w-[1280px] flex-col px-3 pb-12 pt-[max(0.75rem,env(safe-area-inset-top))] text-white sm:px-6 lg:px-8 lg:pb-14 lg:pt-5">
-        <div className="flex items-center gap-2">
+        {/* The account sits at the far right of the sky (not the content column), so the row leaves it room. */}
+        <div className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 sm:right-6 lg:right-8 lg:top-5">
+          <UserMenu />
+        </div>
+        <div className="flex items-center gap-2 pr-12 lg:pr-[230px]">
           <Button variant="ghost" size="icon" className="text-white hover:bg-black/25 hover:text-white lg:hidden" onClick={onMenu}>
             <Menu />
             <span className="sr-only">메뉴</span>
@@ -390,9 +394,6 @@ function SkyHeader({ onMenu }: { onMenu: () => void }) {
           >
             {when}
           </span>
-          <div className="ml-auto">
-            <UserMenu />
-          </div>
         </div>
         {storage && (
           <div className="mt-auto flex min-w-0" style={{ opacity: 'clamp(0, calc(1 - var(--sky-p) * 1.8), 1)' }}>
