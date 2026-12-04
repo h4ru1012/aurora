@@ -61,7 +61,7 @@ const UNIFORMS = ['uRes', 'uTime', 'uPhase', 'uMoonSide', 'uSunDir', 'uMoonDir',
  * The sky picture. Drawn once, then again every few minutes, when the size changes and when the tab comes back,
  * never in a loop (it is heavy to draw and nothing in it needs to move).
  */
-function SkyCanvas({ place, weather, onFail }: { place: SkyPlace | null; weather: SkyWeather | null; onFail: () => void }) {
+function SkyCanvas({ place, weather, onFail, height }: { place: SkyPlace | null; weather: SkyWeather | null; onFail: () => void; height?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const latest = useRef({ place, weather });
   latest.current = { place, weather };
@@ -181,25 +181,94 @@ function SkyCanvas({ place, weather, onFail }: { place: SkyPlace | null; weather
   const key = `${place?.lat},${place?.lon},${weather?.cloud},${weather?.rain},${weather?.snow},${weather?.fog}`;
   useEffect(() => redraw.current(), [key]);
 
+  // A banner that shrinks while scrolling keeps its full-size picture and slides it up (--sky-shift), so the strip
+  // shows the sky just above the ridge; scrolling never makes the sky redraw or stretch.
+  if (height) return <canvas ref={ref} aria-hidden="true" className="absolute inset-x-0 top-[var(--sky-shift,0px)] block w-full" style={{ height }} />;
   return <canvas ref={ref} aria-hidden="true" className="absolute inset-0 block size-full" />;
 }
 
-/** The sky across the top of the app, with whatever sits on it (menu button, greeting, account). */
-export function SkyBanner({ tall, children }: { tall: boolean; children: ReactNode }) {
+/** Full and shrunk banner heights for a shrinking banner, by screen width (the same steps as the tall banner). */
+function collapseSizes(safeTop: number) {
+  const w = window.innerWidth;
+  const full = w >= 1024 ? 440 : w >= 640 ? 360 : 300;
+  const min = (w >= 640 ? 72 : 60) + safeTop;
+  return { full, min };
+}
+
+/**
+ * Shrinks the banner as the page scrolls, down to a strip that stays at the top.
+ * The space it gives up becomes margin under it, so the page below never jumps.
+ * Sets --sky-p on the banner (0 = full, 1 = strip) for what sits on it, and data-sky-stuck on <html> once it is a strip.
+ */
+function useCollapse(on: boolean) {
+  const ref = useRef<HTMLElement>(null);
+  const probe = useRef<HTMLDivElement>(null);
+  const [full, setFull] = useState(() => (typeof window === 'undefined' ? 300 : collapseSizes(0).full));
+  useEffect(() => {
+    const el = ref.current;
+    const root = document.documentElement;
+    if (!on || !el) {
+      root.removeAttribute('data-sky-stuck');
+      return;
+    }
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const { full: f, min } = collapseSizes(probe.current?.offsetHeight ?? 0);
+      setFull(f);
+      const h = Math.max(min, f - Math.max(0, window.scrollY));
+      const p = f > min ? (f - h) / (f - min) : 1;
+      el.style.height = `${h}px`;
+      el.style.marginBottom = `${f - h}px`;
+      el.style.setProperty('--sky-p', p.toFixed(3));
+      el.style.setProperty('--sky-shift', `${Math.round(-(f - h) * 0.62)}px`);
+      root.toggleAttribute('data-sky-stuck', p >= 1);
+    };
+    const soon = () => void (frame ||= requestAnimationFrame(update));
+    update();
+    window.addEventListener('scroll', soon, { passive: true });
+    window.addEventListener('resize', soon);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', soon);
+      window.removeEventListener('resize', soon);
+      root.removeAttribute('data-sky-stuck');
+      el.style.height = '';
+      el.style.marginBottom = '';
+      el.style.removeProperty('--sky-p');
+      el.style.removeProperty('--sky-shift');
+    };
+  }, [on]);
+  return { ref, probe, full };
+}
+
+/**
+ * The sky across the top of the app, with whatever sits on it (menu button, greeting, account).
+ * `collapse`: starts tall and shrinks to a strip that stays at the top as the page scrolls.
+ */
+export function SkyBanner({ tall, collapse = false, children }: { tall: boolean; collapse?: boolean; children: ReactNode }) {
   const { data, isError } = useSky();
   const [failed, setFailed] = useState(false);
   const place = data?.place ?? (isError ? SEOUL : null);
   const hour = kstNow().hour;
+  const c = useCollapse(collapse);
   return (
     <section
+      ref={c.ref}
       aria-label="하늘"
       className={cn(
-        'relative isolate overflow-hidden bg-[#0B1020] transition-[height] duration-500 ease-[var(--ease-out)] motion-reduce:transition-none',
-        tall ? 'h-[300px] sm:h-[360px] lg:h-[440px]' : 'h-[136px] lg:h-[160px]',
+        'isolate overflow-hidden bg-[#0B1020]',
+        collapse
+          ? 'sticky top-0 z-[5] h-[300px] [--sky-p:0] sm:h-[360px] lg:h-[440px]'
+          : cn(
+              'relative transition-[height] duration-500 ease-[var(--ease-out)] motion-reduce:transition-none',
+              tall ? 'h-[300px] sm:h-[360px] lg:h-[440px]' : 'h-[136px] lg:h-[160px]',
+            ),
       )}
       style={failed ? { background: fallbackBackground(hour) } : undefined}
     >
-      {!failed && <SkyCanvas place={place} weather={data?.weather ?? null} onFail={() => setFailed(true)} />}
+      {collapse && <div ref={c.probe} aria-hidden="true" className="pointer-events-none absolute h-[env(safe-area-inset-top)] w-0" />}
+      {!failed && <SkyCanvas place={place} weather={data?.weather ?? null} onFail={() => setFailed(true)} height={collapse ? c.full : undefined} />}
       {/* Keeps white text readable on a bright or cloudy sky. */}
       <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(100deg,rgba(8,12,32,0.42),rgba(8,12,32,0.12)_45%,transparent_70%)]" />
       <div className="relative h-full">{children}</div>
