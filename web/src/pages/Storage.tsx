@@ -334,7 +334,7 @@ function Breakdown({ parts, total, files, onOpen }: { parts: Part[]; total: numb
   });
 
   return (
-    <div className="mt-3 grid items-center gap-6 md:grid-cols-[240px_1fr]">
+    <div className="mt-3 grid items-center gap-6 md:grid-cols-[240px_minmax(0,1fr)]">
       <div className="relative mx-auto size-[232px]">
         <svg viewBox="0 0 220 220" className="size-full -rotate-90" role="img" aria-label="폴더와 그 안 폴더의 용량 원형 차트 (옆 목록과 같은 내용)">
           <circle cx="110" cy="110" r={R} fill="none" stroke="currentColor" strokeWidth={W} className="text-tint/[0.06]" />
@@ -357,7 +357,7 @@ function Breakdown({ parts, total, files, onOpen }: { parts: Part[]; total: numb
           )}
         </div>
       </div>
-      <ul className="divide-y divide-border/60">
+      <ul className="min-w-0 divide-y divide-border/60">
         {parts.map((p) => {
           const sub = p.kids.length
             ? p.kids
