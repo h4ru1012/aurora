@@ -4,6 +4,7 @@ import { AppShell } from '@/components/AppShell';
 import { Spinner } from '@/components/ui/misc';
 import { useMe } from '@/lib/query';
 import { FilesPage, RecentPage, SearchPage } from '@/pages/Files';
+import { StoragePage } from '@/pages/Storage';
 import { LoginPage } from '@/pages/Login';
 import { MePage, SharesPage, TrashPage } from '@/pages/Other';
 import { ShareViewPage } from '@/pages/ShareView';
@@ -66,6 +67,7 @@ export function App() {
       <Route path="/container/*" element={<RequireUser><FilesPage box /></RequireUser>} />
       <Route path="/search" element={<RequireUser><SearchPage /></RequireUser>} />
       <Route path="/recent" element={<RequireUser><RecentPage /></RequireUser>} />
+      <Route path="/storage" element={<RequireUser><StoragePage /></RequireUser>} />
       <Route path="/me" element={<RequireUser><MePage /></RequireUser>} />
       <Route path="/shares" element={<RequireUser><SharesPage /></RequireUser>} />
       <Route path="/trash" element={<RequireUser><TrashPage /></RequireUser>} />

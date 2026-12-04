@@ -15,6 +15,7 @@ import { fsRoutes } from './routes/fs.ts';
 import { shareRoutes } from './routes/share.ts';
 import { systemRoutes } from './routes/system.ts';
 import { skyRoutes } from './sky.ts';
+import { storageRoutes } from './storage.ts';
 import { localOnlyUntilSetup, needsSetup, setupRoutes } from './routes/setup.ts';
 import './settings.ts';
 import { purgeStaleUploads, uploadRoutes } from './routes/upload.ts';
@@ -106,6 +107,7 @@ export async function buildApp() {
   await app.register(cdnRoutes);
   await app.register(systemRoutes);
   await app.register(skyRoutes);
+  await app.register(storageRoutes);
   await app.register(setupRoutes);
 
   app.get('/healthz', async () => ({ ok: true }));

@@ -1252,3 +1252,54 @@ test('하늘 배너: place from the settings, no weather call when it is off, ch
   assert.ok(r.json.skyCities.some((c: { key: string; name: string }) => c.key === 'gwangju' && c.name === '광주'));
   assert.notEqual((await new Client().req('GET', '/api/sky')).status, 200);
 });
+
+test('저장 공간: disk, folder sizes and biggest files, members only see their own folders', async () => {
+  fs.mkdirSync(path.join(files, '용량시험', '큰폴더'), { recursive: true });
+  fs.mkdirSync(path.join(files, '용량시험', '작은폴더'), { recursive: true });
+  fs.mkdirSync(path.join(files, '용량비밀'), { recursive: true });
+  fs.writeFileSync(path.join(files, '용량시험', '큰폴더', 'a.bin'), Buffer.alloc(300_000));
+  fs.writeFileSync(path.join(files, '용량시험', '작은폴더', 'b.bin'), Buffer.alloc(10_000));
+  fs.writeFileSync(path.join(files, '용량시험', 'c.txt'), Buffer.alloc(1_000));
+  fs.writeFileSync(path.join(files, '용량비밀', 'secret.bin'), Buffer.alloc(500_000));
+
+  let r = await admin.req('GET', '/api/storage');
+  assert.equal(r.status, 200);
+  assert.ok(r.json.disk.total > 0 && r.json.disk.free >= 0);
+  assert.ok(r.json.byKind);
+  const names = r.json.folder.slices.map((s: { name: string }) => s.name);
+  assert.ok(names.includes('용량시험') && names.includes('용량비밀'));
+
+  r = await admin.req('GET', '/api/storage?path=' + encodeURIComponent('용량시험'));
+  assert.equal(r.status, 200);
+  const f = r.json.folder;
+  assert.deepEqual(f.slices.map((s: { name: string; size: number }) => [s.name, s.size]), [['큰폴더', 300_000], ['작은폴더', 10_000]]);
+  assert.equal(f.loose, 1_000);
+  assert.equal(f.size, 311_000);
+  assert.equal(f.files, 3);
+  assert.equal(f.largest[0].name, 'a.bin');
+
+  const m = new Client();
+  const signup = await fetch(base + '/api/auth/signup', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: base, 'x-forwarded-for': '192.0.2.171' },
+    body: JSON.stringify({ agree: true, username: 'store1', name: '용량회원', password: 'store1-pass' }),
+  });
+  assert.equal(signup.status, 201);
+  const u = (await admin.req('GET', '/api/admin/users')).json.users.find((x: { username: string }) => x.username === 'store1');
+  await admin.req('PATCH', `/api/admin/users/${u.id}`, { status: 'active', folders: [{ path: '용량시험/큰폴더', perms: ['list', 'open'] }] });
+  await m.req('POST', '/api/auth/login', { username: 'store1', password: 'store1-pass' });
+
+  r = await m.req('GET', '/api/storage');
+  assert.equal(r.status, 200);
+  assert.equal(r.json.byKind, null);
+  assert.equal(r.json.totalFiles, null);
+  const paths = r.json.folder.slices.map((s: { path: string }) => s.path);
+  assert.ok(paths.includes('용량시험/큰폴더'));
+  assert.ok(!paths.some((p: string) => p.startsWith('용량비밀') || p === '용량시험'));
+  assert.ok(r.json.folder.largest.every((x: { path: string }) => !x.path.startsWith('용량비밀') && !x.path.startsWith('용량시험/작은폴더')));
+  assert.ok(r.json.folder.largest.some((x: { name: string }) => x.name === 'a.bin'));
+  assert.equal((await m.req('GET', '/api/storage?path=' + encodeURIComponent('용량비밀'))).status, 404);
+  assert.equal((await m.req('GET', '/api/storage?path=' + encodeURIComponent('용량시험/작은폴더'))).status, 404);
+  assert.equal((await admin.req('GET', '/api/storage?path=' + encodeURIComponent('../x'))).status, 400);
+  assert.notEqual((await new Client().req('GET', '/api/storage')).status, 200);
+});
