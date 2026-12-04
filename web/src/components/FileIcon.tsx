@@ -36,15 +36,22 @@ const SHEET = 'bg-[#16a34a]/12 text-[#16a34a] dark:text-[#86efac]';
  * A folder whose name says what it holds gets that kind's colour tile and icon (사진 → pink photo,
  * 영상 → orange film, …). Folders don't carry a type, so this is a guess from the name; others stay the indigo folder.
  */
-const FOLDER_KINDS: { re: RegExp; icon: LucideIcon; tone: string }[] = [
-  { re: /사진|이미지|그림|카메라|앨범|photo|picture|image|camera|album|dcim/i, icon: ImageIcon, tone: 'bg-[#ec4899]/12 text-[#db2777] dark:text-[#f9a8d4]' },
-  { re: /영상|동영상|비디오|영화|드라마|애니|video|movie|film|clip/i, icon: Film, tone: 'bg-[#f97316]/13 text-[#ea580c] dark:text-[#fdba74]' },
-  { re: /음악|노래|음원|music|audio|song/i, icon: Music, tone: 'bg-[#a855f7]/12 text-[#9333ea] dark:text-[#d8b4fe]' },
-  { re: /문서|서류|자료|과제|보고서|doc|document|paper|office/i, icon: FileText, tone: 'bg-[#3b82f6]/12 text-[#2563eb] dark:text-[#93c5fd]' },
-  { re: /^cdn$|공개|public|share|공유/i, icon: Globe, tone: 'bg-[#14b8a6]/13 text-[#0d9488] dark:text-[#5eead4]' },
-  { re: /백업|backup|압축|archive|download|다운로드|받은/i, icon: HardDriveDownload, tone: 'bg-[#f59e0b]/14 text-[#d97706] dark:text-[#fcd34d]' },
+// Korean words match anywhere in the name; English ones only as a whole word ("My Docs", "photos_2025"),
+// so names like "DoctorMoon" or "Clipper" stay plain folders.
+const en = (words: string) => new RegExp(`(?<![a-z])(?:${words})s?(?![a-z])`, 'i');
+const FOLDER_KINDS: { ko: RegExp; en: RegExp; icon: LucideIcon; tone: string }[] = [
+  { ko: /사진|이미지|그림|카메라|앨범/, en: en('photo|picture|image|camera|album|dcim'), icon: ImageIcon, tone: 'bg-[#ec4899]/12 text-[#db2777] dark:text-[#f9a8d4]' },
+  { ko: /영상|동영상|비디오|영화|드라마|애니/, en: en('video|movie|film|clip'), icon: Film, tone: 'bg-[#f97316]/13 text-[#ea580c] dark:text-[#fdba74]' },
+  { ko: /음악|노래|음원/, en: en('music|audio|song'), icon: Music, tone: 'bg-[#a855f7]/12 text-[#9333ea] dark:text-[#d8b4fe]' },
+  { ko: /문서|서류|자료|과제|보고서/, en: en('doc|document|paper|office'), icon: FileText, tone: 'bg-[#3b82f6]/12 text-[#2563eb] dark:text-[#93c5fd]' },
+  { ko: /공개|공유/, en: /^cdn$|(?<![a-z])(?:public|share)s?(?![a-z])/i, icon: Globe, tone: 'bg-[#14b8a6]/13 text-[#0d9488] dark:text-[#5eead4]' },
+  { ko: /백업|압축|다운로드|받은/, en: en('backup|archive|download'), icon: HardDriveDownload, tone: 'bg-[#f59e0b]/14 text-[#d97706] dark:text-[#fcd34d]' },
 ];
-export const folderKind = (name: string) => FOLDER_KINDS.find((k) => k.re.test(name)) ?? null;
+export const folderKind = (name: string) => {
+  // "MyPhotos" reads as "My Photos": a small letter followed by a capital starts a new word.
+  const words = name.replace(/([a-z])([A-Z])/g, '$1 $2');
+  return FOLDER_KINDS.find((k) => k.ko.test(name) || k.en.test(words)) ?? null;
+};
 
 function iconFor(kind: Kind, name: string) {
   const ext = extOf(name);
@@ -77,15 +84,18 @@ export function FileIcon({
   thumb,
   className,
   size = 'md',
+  plain,
 }: {
   kind: Kind;
   name: string;
   thumb?: string | null;
   className?: string;
   size?: 'sm' | 'md' | 'lg';
+  /** Always the plain folder (a member's 컨테이너 is named after the member, not what it holds). */
+  plain?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
-  const fk = kind === 'folder' ? folderKind(name) : null;
+  const fk = kind === 'folder' && !plain ? folderKind(name) : null;
   const Icon = fk?.icon ?? iconFor(kind, name);
   const folder = kind === 'folder' && !fk;
   // Whole class names (Tailwind only finds classes written out in full).
