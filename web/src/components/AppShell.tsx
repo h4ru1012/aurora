@@ -353,7 +353,7 @@ function greeting(hour: number, name: string): string {
 const SHADOW = '[text-shadow:0_1px_10px_rgba(8,12,32,0.6)]';
 
 /**
- * The sky across the top: tall with a greeting on the 스토리지 home (and the disk on 저장 공간), a low strip everywhere else.
+ * The sky across the top: tall with a greeting (the disk on 저장 공간), shrinking into a strip that stays as the page scrolls.
  * The search bar under it overlaps its bottom edge.
  */
 function SkyHeader({ onMenu }: { onMenu: () => void }) {
@@ -367,9 +367,6 @@ function SkyHeader({ onMenu }: { onMenu: () => void }) {
     return () => window.clearInterval(t);
   }, []);
   const storage = /^\/storage\/?$/.test(location.pathname);
-  // 스토리지 and 저장 공간 keep their own banner for now; every other tab starts tall and shrinks into a strip that stays.
-  const collapse = !storage && !/^\/files(\/|$)/.test(location.pathname);
-  const tall = storage || collapse || /^\/files\/?$/.test(location.pathname);
   const k = kstNow(now);
   const hh = k.hour === 0 ? '밤 12시' : k.hour < 12 ? `오전 ${k.hour}시` : k.hour === 12 ? '낮 12시' : `오후 ${k.hour - 12}시`;
   const w = sky?.weather;
@@ -377,29 +374,33 @@ function SkyHeader({ onMenu }: { onMenu: () => void }) {
   const when = `${k.month}월 ${k.day}일 ${DAYS[k.weekday]}요일 · ${hh}${k.minute ? ` ${k.minute}분` : ''}${where}`;
   const notes = [w?.rain ? '비가 와요. 우산 챙기세요' : '', w?.snow ? '눈이 와요' : '', usage ? `${formatBytes(usage.free)} 비어 있어요` : ''].filter(Boolean);
   return (
-    <SkyBanner tall={tall} collapse={collapse}>
+    // Every tab starts with the tall sky and shrinks it into a strip that stays at the top as the page scrolls.
+    <SkyBanner tall collapse>
       <div className="mx-auto flex h-full w-full max-w-[1280px] flex-col px-3 pb-12 pt-[max(0.75rem,env(safe-area-inset-top))] text-white sm:px-6 lg:px-8 lg:pb-14 lg:pt-5">
         <div className="flex items-center gap-2">
           <Button variant="ghost" size="icon" className="text-white hover:bg-black/25 hover:text-white lg:hidden" onClick={onMenu}>
             <Menu />
             <span className="sr-only">메뉴</span>
           </Button>
-          {(!tall || collapse) && (
-            <span
-              className={cn('min-w-0 flex-1 truncate text-[12.5px] font-semibold sm:text-[13.5px]', SHADOW)}
-              style={collapse ? { opacity: 'clamp(0, calc(var(--sky-p) * 2 - 1), 1)' } : undefined}
-              aria-hidden={collapse || undefined}
-            >
-              {when}
-            </span>
-          )}
+          {/* Shows once the banner has shrunk into a strip (the tall banner says it in big letters). */}
+          <span
+            className={cn('min-w-0 flex-1 truncate text-[12.5px] font-semibold sm:text-[13.5px]', SHADOW)}
+            style={{ opacity: 'clamp(0, calc(var(--sky-p) * 2 - 1), 1)' }}
+            aria-hidden="true"
+          >
+            {when}
+          </span>
           <div className="ml-auto">
             <UserMenu />
           </div>
         </div>
-        {storage && <StorageHero when={when} />}
-        {tall && !storage && (
-          <div className="anim-rise mt-auto min-w-0" style={collapse ? { opacity: 'clamp(0, calc(1 - var(--sky-p) * 1.8), 1)' } : undefined}>
+        {storage && (
+          <div className="mt-auto flex min-w-0" style={{ opacity: 'clamp(0, calc(1 - var(--sky-p) * 1.8), 1)' }}>
+            <StorageHero when={when} />
+          </div>
+        )}
+        {!storage && (
+          <div className="anim-rise mt-auto min-w-0" style={{ opacity: 'clamp(0, calc(1 - var(--sky-p) * 1.8), 1)' }}>
             <div className={cn('truncate text-[12.5px] font-semibold sm:text-[14px]', SHADOW)}>{when}</div>
             <p className={cn('mt-1 break-keep text-[26px] font-black leading-tight tracking-[-0.02em] sm:text-[34px] lg:text-[40px]', SHADOW)}>{greeting(k.hour, user.name)}</p>
             {!!notes.length && <div className={cn('mt-1.5 text-[13.5px] font-semibold sm:text-[15px]', SHADOW)}>{notes.join(' · ')}</div>}

@@ -108,7 +108,7 @@ export function StorageHero({ when }: { when: string }) {
     data?.app ? (data.app.trash > 0 ? `휴지통 ${formatBytes(data.app.trash)}` : '휴지통 비어 있음') : null,
   ].filter(Boolean) as string[];
   return (
-    <div className="anim-rise mt-auto flex min-w-0 items-end gap-6">
+    <div className="anim-rise flex min-w-0 flex-1 items-end gap-6">
       <div className="min-w-0 flex-1">
         <div className={cn('truncate text-[12.5px] font-semibold sm:text-[14px]', SHADOW)}>{when}</div>
         <p className={cn('tabular mt-1 break-keep text-[26px] font-black leading-tight tracking-[-0.02em] sm:text-[34px] lg:text-[40px]', SHADOW)}>
