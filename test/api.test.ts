@@ -1440,6 +1440,14 @@ test('link previews: pages carry Open Graph tags, preview bots are not logged as
   assert.match(html, /<meta name="twitter:card" content="summary" \/>/);
   const shared = await (await fetch(base + '/s/AbCdEfGhIj', { headers: { 'user-agent': bot } })).text();
   assert.match(shared, /og:title" content="테스트 NAS · 공유 링크"/);
+  // An open link is titled with what it shares; one behind a password says so and gives nothing else away.
+  fs.writeFileSync(path.join(files, '사진', '여행', '카드 & 미리보기.txt'), 'x');
+  const open = (await admin.req('POST', '/api/shares', { path: '사진/여행/카드 & 미리보기.txt' })).json.share.id;
+  const shut = (await admin.req('POST', '/api/shares', { path: '사진/여행', password: 'pw12' })).json.share.id;
+  assert.match(await (await fetch(`${base}/s/${open}`, { headers: { 'user-agent': bot } })).text(), /og:title" content="카드 &#38; 미리보기\.txt"/);
+  const hidden = await (await fetch(`${base}/s/${shut}`, { headers: { 'user-agent': bot } })).text();
+  assert.match(hidden, /og:title" content="비밀번호가 걸린 공유 링크"/);
+  assert.doesNotMatch(hidden, /여행/);
   assert.equal((await fetch(base + '/.well-known/discord', { headers: { 'user-agent': bot } })).status, 404);
   assert.equal((await fetch(base + '/icon-512.png')).status, 200);
   const log = (await admin.req('GET', '/api/admin/activity?limit=100')).json.activity as { action: string; ua: string | null }[];
@@ -1450,7 +1458,10 @@ test('link previews: pages carry Open Graph tags, preview bots are not logged as
   assert.equal((await admin.req('PATCH', '/api/admin/settings', { previewText: '우리 집 <NAS>\n"사진" 보관함 $\' $&', previewShareText: '' })).status, 200);
   const mine = await (await fetch(base + '/', { headers: { 'user-agent': bot } })).text();
   assert.match(mine, /og:description" content="우리 집 &#60;NAS&#62; &#34;사진&#34; 보관함 \$' \$&#38;"/);
-  assert.match(await (await fetch(base + '/s/AbCdEfGhIj')).text(), /og:description" content="공유받은 파일이에요/);
+  // Left empty: no line under the title at all (the title and icon still show).
+  const bare = await (await fetch(base + '/s/AbCdEfGhIj')).text();
+  assert.match(bare, /og:title/);
+  assert.doesNotMatch(bare, /og:description|twitter:description|name="description"/);
   assert.equal((await admin.req('PATCH', '/api/admin/settings', { previewText: '' })).status, 200);
 });
 

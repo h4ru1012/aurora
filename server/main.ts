@@ -167,30 +167,44 @@ export async function buildApp() {
   return app;
 }
 
-export const PREVIEW_TEXT = '파일을 보고 올리고 나눌 수 있는 개인 클라우드예요.';
-export const PREVIEW_SHARE_TEXT = '공유받은 파일이에요. 열어서 보거나 받을 수 있어요.';
-
 const esc = (v: string) => v.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /**
+ * A share link's card is titled with the shared file's or folder's name, but only when the link is open to anyone
+ * who has it. Behind a password the card only says that a password is needed (nothing about what is shared shows,
+ * same rule as /api/s/:id), and a link that is gone or expired keeps the plain title.
+ */
+function sharedTitle(pathOnly: string): string | null {
+  const id = /^\/s\/([A-Za-z0-9]{10})(?:\/|$)/.exec(pathOnly)?.[1];
+  if (!id) return null;
+  const s = db.prepare('SELECT path, expires_at, password_hash FROM shares WHERE id = ?').get(id) as
+    | { path: string; expires_at: number | null; password_hash: string | null }
+    | undefined;
+  if (!s || (s.expires_at && s.expires_at <= Date.now())) return null;
+  if (s.password_hash) return '비밀번호가 걸린 공유 링크';
+  const leaf = s.path.split('/').filter(Boolean).pop();
+  return leaf ? esc(leaf) : null;
+}
+
+/**
  * The page with the site's name and what a messenger needs to draw a link card (Open Graph and Twitter tags:
- * Discord, KakaoTalk, Slack, Telegram, X, Facebook...). The card shows the site name, a line about it and the icon.
+ * Discord, KakaoTalk, Slack, Telegram, X, Facebook...). The card shows the site name, the admin's line about it (if any) and the icon.
  */
 export function withPreview(html: string, url: string): string {
   const name = esc(config.siteName);
   const base = config.publicUrl;
   const pathOnly = url.split('?')[0].split('#')[0];
   const shared = pathOnly.startsWith('/s/');
-  const title = shared ? `${name} · 공유 링크` : name;
-  // The lines are set by the admin (관리 → 설정), with a built-in line when left empty.
+  const title = shared ? sharedTitle(pathOnly) ?? `${name} · 공유 링크` : name;
+  // The lines are set by the admin (관리 → 설정). Left empty, the card has no line under the title at all.
   const s = getSettings();
-  const about = esc(shared ? s.previewShareText || PREVIEW_SHARE_TEXT : s.previewText || PREVIEW_TEXT);
+  const about = esc(shared ? s.previewShareText : s.previewText);
   const tags = [
-    `<meta name="description" content="${about}" />`,
+    about && `<meta name="description" content="${about}" />`,
     `<meta property="og:type" content="website" />`,
     `<meta property="og:site_name" content="${name}" />`,
     `<meta property="og:title" content="${title}" />`,
-    `<meta property="og:description" content="${about}" />`,
+    about && `<meta property="og:description" content="${about}" />`,
     `<meta property="og:url" content="${esc(base + encodeURI(decodeURIComponentSafe(pathOnly)))}" />`,
     `<meta property="og:image" content="${esc(base)}/icon-512.png" />`,
     `<meta property="og:image:width" content="512" />`,
@@ -199,9 +213,11 @@ export function withPreview(html: string, url: string): string {
     `<meta property="og:locale" content="ko_KR" />`,
     `<meta name="twitter:card" content="summary" />`,
     `<meta name="twitter:title" content="${title}" />`,
-    `<meta name="twitter:description" content="${about}" />`,
+    about && `<meta name="twitter:description" content="${about}" />`,
     `<meta name="twitter:image" content="${esc(base)}/icon-512.png" />`,
-  ].join('\n    ');
+  ]
+    .filter(Boolean)
+    .join('\n    ');
   // A function, so "$&" or "$'" in the admin's text stays as written (a string would read them as codes).
   return html.replace('<title>Aurora</title>', () => `<title>${title}</title>\n    ${tags}`);
 }

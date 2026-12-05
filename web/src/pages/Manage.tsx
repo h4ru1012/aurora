@@ -776,10 +776,10 @@ function SettingsForm() {
             className="w-full max-w-lg resize-none rounded-xl border border-border bg-input px-4 py-3 text-sm outline-none focus-visible:border-primary/70 focus-visible:ring-4 focus-visible:ring-primary/15"
           />
         </Field>
-        <Field label="링크 미리보기 설명" hint="디스코드·카카오톡 같은 곳에 이 사이트 링크를 올리면 나오는 카드에서 사이트 이름 아래 글이에요. 비우면 기본 문구가 나와요. 메신저가 카드를 한동안 기억해서, 바꾼 글은 새로 올린 링크부터 보일 수 있어요.">
+        <Field label="링크 미리보기 설명" hint="디스코드·카카오톡 같은 곳에 이 사이트 링크를 올리면 나오는 카드에서 사이트 이름 아래 글이에요. 비우면 설명 없이 제목과 아이콘만 나와요. 메신저가 카드를 한동안 기억해서, 바꾼 글은 새로 올린 링크부터 보일 수 있어요.">
           <div className="grid w-full max-w-lg gap-2">
-            <Input value={f.previewText} onChange={(e) => set('previewText', e.target.value)} maxLength={200} placeholder="파일을 보고 올리고 나눌 수 있는 개인 클라우드예요." className="h-11" aria-label="사이트 링크 설명" />
-            <Input value={f.previewShareText} onChange={(e) => set('previewShareText', e.target.value)} maxLength={200} placeholder="공유받은 파일이에요. 열어서 보거나 받을 수 있어요." className="h-11" aria-label="공유 링크 설명" />
+            <Input value={f.previewText} onChange={(e) => set('previewText', e.target.value)} maxLength={200} placeholder="비우면 설명 없음" className="h-11" aria-label="사이트 링크 설명" />
+            <Input value={f.previewShareText} onChange={(e) => set('previewShareText', e.target.value)} maxLength={200} placeholder="비우면 설명 없음" className="h-11" aria-label="공유 링크 설명" />
             <p className="text-xs text-muted-foreground">위: 사이트 링크, 아래: 공유 링크(/s/...)</p>
           </div>
         </Field>
