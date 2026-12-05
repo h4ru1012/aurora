@@ -469,6 +469,25 @@
 @utility anim-pop {
   animation: aurora-pop 380ms var(--ease-spring) backwards;
 }
+/*
+ * The sky banner shrinking into its strip (SkyBanner useCollapse sets --sky-p 0..1 and --sky-dx/--sky-dy, the way
+ * from the big date line to the strip's one). The big block glides up into the strip: its date line becomes the
+ * strip's date line, and the rest (greeting, notes, gauge) fades on the way.
+ */
+[data-sky-big] {
+  transform: translate3d(calc(var(--sky-dx, 0px) * var(--sky-p, 0)), calc(var(--sky-dy, 0px) * var(--sky-p, 0)), 0);
+  will-change: transform;
+}
+[data-sky-fade] {
+  opacity: clamp(0, calc(1 - var(--sky-p, 0) * 2.2), 1);
+}
+[data-sky-when-big] {
+  opacity: clamp(0, calc((1 - var(--sky-p, 0)) * 12), 1);
+}
+[data-sky-when-small] {
+  opacity: clamp(0, calc((var(--sky-p, 0) - 0.92) * 12.5), 1);
+}
+
 @utility anim-rise {
   animation: aurora-rise 480ms var(--ease-spring) backwards;
 }

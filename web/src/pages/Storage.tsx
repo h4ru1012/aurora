@@ -114,7 +114,10 @@ export function StorageHero({ when }: { when: string }) {
   return (
     <div className="anim-rise flex min-w-0 flex-1 items-end gap-6">
       <div className="min-w-0 flex-1">
-        <div className={cn('truncate text-[12.5px] font-semibold sm:text-[14px]', SHADOW)}>{when}</div>
+        <div data-sky-when-big className={cn('truncate text-[12.5px] font-semibold sm:text-[14px]', SHADOW)}>
+          {when}
+        </div>
+        <div data-sky-fade>
         <p className={cn('tabular mt-1 break-keep text-[26px] font-black leading-tight tracking-[-0.02em] sm:text-[34px] lg:text-[40px]', SHADOW)}>
           {d ? `${formatBytes(d.free)} 비어 있어요` : '용량을 보는 중이에요'}
         </p>
@@ -137,8 +140,13 @@ export function StorageHero({ when }: { when: string }) {
             ))}
           </div>
         )}
+        </div>
       </div>
-      {d && <Gauge used={used} total={d.total} />}
+      {d && (
+        <div data-sky-fade>
+          <Gauge used={used} total={d.total} />
+        </div>
+      )}
     </div>
   );
 }

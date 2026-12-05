@@ -340,6 +340,18 @@ function useCollapse(on: boolean) {
       setFull(size.full);
       el.style.top = `${size.min - size.full}px`;
       start = top.current ? top.current.getBoundingClientRect().top + window.scrollY : 0;
+      // The way from the big date line to the strip's one (both measured as they sit when the banner is full).
+      const big = el.querySelector('[data-sky-when-big]');
+      const small = el.querySelector('[data-sky-when-small]');
+      if (big && small) {
+        const was = el.style.getPropertyValue('--sky-p');
+        el.style.setProperty('--sky-p', '0');
+        const a = big.getBoundingClientRect();
+        const b = small.getBoundingClientRect();
+        el.style.setProperty('--sky-p', was || '0');
+        el.style.setProperty('--sky-dx', `${Math.round(b.left - a.left)}px`);
+        el.style.setProperty('--sky-dy', `${Math.round(b.top - a.top)}px`);
+      }
     };
     const update = () => {
       frame = 0;
@@ -365,15 +377,23 @@ function useCollapse(on: boolean) {
     // A notice above the banner (new version) appearing or going away moves where it starts.
     const ro = new ResizeObserver(resized);
     if (el.parentElement) ro.observe(el.parentElement);
+    // What sits on the banner changes with the page (저장 공간 has its own): measure the glide again.
+    let again = 0;
+    const mo = new MutationObserver(() => void (again ||= requestAnimationFrame(() => ((again = 0), resized()))));
+    mo.observe(el, { childList: true, subtree: true });
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener('scroll', soon);
       window.removeEventListener('resize', resized);
       ro.disconnect();
+      mo.disconnect();
+      cancelAnimationFrame(again);
       root.removeAttribute('data-sky-stuck');
       el.style.top = '';
       el.style.removeProperty('--sky-s');
       el.style.removeProperty('--sky-p');
+      el.style.removeProperty('--sky-dx');
+      el.style.removeProperty('--sky-dy');
       el.style.removeProperty('--sky-shift');
     };
   }, [on]);

@@ -386,25 +386,27 @@ function SkyHeader({ onMenu }: { onMenu: () => void }) {
             <Menu />
             <span className="sr-only">메뉴</span>
           </Button>
-          {/* Shows once the banner has shrunk into a strip (the tall banner says it in big letters). */}
-          <span
-            className={cn('min-w-0 flex-1 truncate text-[12.5px] font-semibold sm:text-[13.5px]', SHADOW)}
-            style={{ opacity: 'clamp(0, calc(var(--sky-p) * 2 - 1), 1)' }}
-            aria-hidden="true"
-          >
+          {/* The strip's date line: the big one glides up into this spot and they swap at the very end. */}
+          <span data-sky-when-small className={cn('min-w-0 flex-1 truncate text-[12.5px] font-semibold sm:text-[14px]', SHADOW)} aria-hidden="true">
             {when}
           </span>
         </div>
         {storage && (
-          <div className="mt-auto flex min-w-0" style={{ opacity: 'clamp(0, calc(1 - var(--sky-p) * 1.8), 1)' }}>
+          <div data-sky-big className="mt-auto flex min-w-0">
             <StorageHero when={when} />
           </div>
         )}
         {!storage && (
-          <div className="anim-rise mt-auto min-w-0" style={{ opacity: 'clamp(0, calc(1 - var(--sky-p) * 1.8), 1)' }}>
-            <div className={cn('truncate text-[12.5px] font-semibold sm:text-[14px]', SHADOW)}>{when}</div>
-            <p className={cn('mt-1 break-keep text-[26px] font-black leading-tight tracking-[-0.02em] sm:text-[34px] lg:text-[40px]', SHADOW)}>{greeting(k.hour, user.name)}</p>
-            {!!notes.length && <div className={cn('mt-1.5 text-[13.5px] font-semibold sm:text-[15px]', SHADOW)}>{notes.join(' · ')}</div>}
+          <div data-sky-big className="mt-auto min-w-0">
+            <div className="anim-rise min-w-0">
+              <div data-sky-when-big className={cn('truncate text-[12.5px] font-semibold sm:text-[14px]', SHADOW)}>
+                {when}
+              </div>
+              <div data-sky-fade>
+                <p className={cn('mt-1 break-keep text-[26px] font-black leading-tight tracking-[-0.02em] sm:text-[34px] lg:text-[40px]', SHADOW)}>{greeting(k.hour, user.name)}</p>
+                {!!notes.length && <div className={cn('mt-1.5 text-[13.5px] font-semibold sm:text-[15px]', SHADOW)}>{notes.join(' · ')}</div>}
+              </div>
+            </div>
           </div>
         )}
       </div>
