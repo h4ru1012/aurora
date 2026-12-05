@@ -472,11 +472,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         )}
         <div className="flex min-w-0 flex-1 flex-col">
+          {/* A new version: told above everything, the sky included. */}
+          <UpdateBanner />
           <SkyHeader onMenu={() => setDrawer(true)} />
           <div className="relative z-10 mx-auto -mt-7 w-full max-w-[1280px] px-3 sm:px-6 lg:px-8 [[data-sky-stuck]_&]:z-[2]">
             <SearchBox />
           </div>
-          <UpdateBanner />
           <main className="relative min-w-0 flex-1 pb-24 lg:pb-10">
             <div key={location.pathname} className="anim-page relative z-[1]">
               {children}

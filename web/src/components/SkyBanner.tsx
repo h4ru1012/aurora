@@ -311,6 +311,8 @@ function collapseSizes(safeTop: number) {
 function useCollapse(on: boolean) {
   const ref = useRef<HTMLElement>(null);
   const probe = useRef<HTMLDivElement>(null);
+  /** Sits right above the banner: how far down the page the banner starts (an update notice may be above it). */
+  const top = useRef<HTMLDivElement>(null);
   const [full, setFull] = useState(() => (typeof window === 'undefined' ? 300 : collapseSizes(0).full));
   useEffect(() => {
     const el = ref.current;
@@ -324,7 +326,9 @@ function useCollapse(on: boolean) {
       frame = 0;
       const { full: f, min } = collapseSizes(probe.current?.offsetHeight ?? 0);
       setFull(f);
-      const h = Math.max(min, f - Math.max(0, window.scrollY));
+      // Shrinking starts once the banner reaches the top of the window, not before.
+      const start = top.current ? top.current.getBoundingClientRect().top + window.scrollY : 0;
+      const h = Math.max(min, f - Math.max(0, window.scrollY - start));
       const p = f > min ? (f - h) / (f - min) : 1;
       el.style.height = `${h}px`;
       el.style.marginBottom = `${f - h}px`;
@@ -347,7 +351,7 @@ function useCollapse(on: boolean) {
       el.style.removeProperty('--sky-shift');
     };
   }, [on]);
-  return { ref, probe, full };
+  return { ref, probe, top, full };
 }
 
 /**
@@ -361,25 +365,28 @@ export function SkyBanner({ tall, collapse = false, children }: { tall: boolean;
   const hour = placeNow(Date.now(), place?.tz ?? null).hour;
   const c = useCollapse(collapse);
   return (
-    <section
-      ref={c.ref}
-      aria-label="하늘"
-      className={cn(
-        'isolate overflow-hidden bg-[#0B1020]',
-        collapse
-          ? 'sticky top-0 z-[5] h-[300px] [--sky-p:0] sm:h-[360px] lg:h-[440px]'
-          : cn(
-              'relative transition-[height] duration-500 ease-[var(--ease-out)] motion-reduce:transition-none',
-              tall ? 'h-[300px] sm:h-[360px] lg:h-[440px]' : 'h-[136px] lg:h-[160px]',
-            ),
-      )}
-      style={failed ? { background: fallbackBackground(hour) } : undefined}
-    >
-      {collapse && <div ref={c.probe} aria-hidden="true" className="pointer-events-none absolute h-[env(safe-area-inset-top)] w-0" />}
-      {!failed && <SkyCanvas place={place} weather={data?.weather ?? null} onFail={() => setFailed(true)} height={collapse ? c.full : undefined} />}
-      {/* Keeps white text readable on a bright or cloudy sky. */}
-      <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(100deg,rgba(8,12,32,0.42),rgba(8,12,32,0.12)_45%,transparent_70%)]" />
-      <div className="relative h-full">{children}</div>
-    </section>
+    <>
+      {collapse && <div ref={c.top} aria-hidden="true" className="h-0" />}
+      <section
+        ref={c.ref}
+        aria-label="하늘"
+        className={cn(
+          'isolate overflow-hidden bg-[#0B1020]',
+          collapse
+            ? 'sticky top-0 z-[5] h-[300px] [--sky-p:0] sm:h-[360px] lg:h-[440px]'
+            : cn(
+                'relative transition-[height] duration-500 ease-[var(--ease-out)] motion-reduce:transition-none',
+                tall ? 'h-[300px] sm:h-[360px] lg:h-[440px]' : 'h-[136px] lg:h-[160px]',
+              ),
+        )}
+        style={failed ? { background: fallbackBackground(hour) } : undefined}
+      >
+        {collapse && <div ref={c.probe} aria-hidden="true" className="pointer-events-none absolute h-[env(safe-area-inset-top)] w-0" />}
+        {!failed && <SkyCanvas place={place} weather={data?.weather ?? null} onFail={() => setFailed(true)} height={collapse ? c.full : undefined} />}
+        {/* Keeps white text readable on a bright or cloudy sky. */}
+        <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(100deg,rgba(8,12,32,0.42),rgba(8,12,32,0.12)_45%,transparent_70%)]" />
+        <div className="relative h-full">{children}</div>
+      </section>
+    </>
   );
 }
