@@ -179,15 +179,14 @@ async function placeOfIp(ip: string): Promise<SkyPlace | null> {
   try {
     const j = (await getJson(`${svc.ip}${encodeURIComponent(ip)}?lang=ko`)) as Record<string, unknown>;
     const tz = (j?.timezone as Record<string, unknown> | undefined)?.id;
-    const place =
-      j?.success === true && typeof j.latitude === 'number' && typeof j.longitude === 'number'
-        ? {
-            name: String(j.city || j.region || j.country || '여기').slice(0, 40),
-            lat: Math.round(j.latitude * 100) / 100,
-            lon: Math.round(j.longitude * 100) / 100,
-            tz: validTz(tz) ? tz : null,
-          }
-        : null;
+    let place: SkyPlace | null = null;
+    if (j?.success === true && typeof j.latitude === 'number' && typeof j.longitude === 'number') {
+      const lat = Math.round(j.latitude * 100) / 100;
+      const lon = Math.round(j.longitude * 100) / 100;
+      // The lookup names places in English ("Seoul"); the map gives the Korean name where it has one.
+      const name = (await nameAt(lat, lon)) ?? String(j.city || j.region || j.country || '여기').slice(0, 40);
+      place = { name, lat, lon, tz: validTz(tz) ? tz : null };
+    }
     ips.set(ip, place);
     return place;
   } catch {

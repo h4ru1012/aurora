@@ -8,6 +8,11 @@
 
 **운영 상태**: 운영(ftp.h4ru.xyz)은 **0.3.3**. 사용자가 NAS 빌드까지 했고, 관리 → 설정 → 디스코드에서 세 값 모두 '받음', 메일 테스트도 됨, 디스코드 앱 Redirects(`https://ftp.h4ru.xyz/api/auth/discord/callback`) 등록, 약관을 기본 문구로 초기화하고 '다시 동의 받기' 적용까지 사용자가 함.
 
+**3.7.1 (2026-12-05, 로컬 커밋)**: 하늘 위치 실제 시험 환경 + 고침.
+- 시험 환경: `npm run e2e:sky -- data/v3test/계정.txt [1,4,...]` (tools/sky-e2e.mjs, playwright-core 를 devDependency 로, 설치된 Edge 를 씀, 결과·사진은 data/sky-e2e/). 서버는 E:/claude/.claude/launch.json 의 'aurora-skytest'(포트 3103, TRUST_PROXY=127.0.0.1 → x-forwarded-for 로 IP 흉내). 실제 바깥 서비스를 씀.
+- 11가지 확인(2026-12-05 낮): 기기 위치 시드니(오후 2시 35분, 맑음 27°C)·파리(오전 4시 35분, 좋은 밤이에요)·담양군 / 위치 거절 + 공인 IP: 8.8.8.8 → 산호세(America/Los_Angeles, 12월 4일 오후 7시)·KT DNS → 서울특별시·일본 IP → 신주쿠구 / 사설 IP → 서버 위치 광주 / 따라가기 끔 → 광주 / 시드니 정오(여름 해가 하늘 높이 가운데)·밤(별·오로라)·서울 정오(비) 그림.
+- 고친 것: IP 조회 이름이 영어(Seoul, Tokyo)로 나오던 것 → 그 좌표로 지도 이름(한국어)을 먼저 씀. npm audit 의 minimatch 낮음 1건 fix.
+
 **3.7.0 (2026-12-05, 로컬 커밋)**: 하늘 배너 위치 — 전 세계 검색 + 보는 사람 위치.
 - 관리 → 설정 → 하늘 배너: '보는 사람 위치 따라가기'(skyViewer, 기본 켬) + '서버 위치' 검색(Open-Meteo geocoding, language=ko, 작은 마을도; 서버가 대신 물음 `GET /api/admin/sky/search?q=`, 관리자만) → 고르면 skyCity=custom, skyName·skyLat·skyLon·skyTz(IANA). 위도·경도 직접 넣기는 접어 둠. 옛 16개 도시 키는 그대로 동작.
 - 순서: ① 브라우저 위치 권한(허락 → 소수 둘째 자리로 뭉갠 좌표, localStorage 6시간, `/api/sky?lat&lon` → 서버가 Nominatim 으로 도시 이름(0.1° 캐시, 1초에 1번, UA 'aurora-nas'), 시각은 기기 시계) ② 거절·실패 → `/api/sky?ip=1` → 서버가 clientInfo IP 를 ipwho.is 에(사설 IP 는 안 물음, IP당 24시간 메모리 캐시) ③ 그것도 안 되면 서버 위치. 응답 {place{name,lat,lon,tz}, source device|ip|server, viewer, weather, pending}. 위치는 저장 안 함(메모리 캐시만).

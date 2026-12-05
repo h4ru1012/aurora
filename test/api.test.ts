@@ -30,7 +30,8 @@ const registry = http.createServer((req, res) => {
       return void res.end(JSON.stringify({ current: { temperature_2m: 3.4, weather_code: 3, cloud_cover: 90 }, timezone: 'Asia/Seoul' }));
     if (u.pathname === '/sky/search')
       return void res.end(JSON.stringify({ results: [{ name: '담양군', admin1: '전라남도', country: '대한민국', latitude: 35.3211, longitude: 126.9881, timezone: 'Asia/Seoul' }] }));
-    if (u.pathname === '/sky/reverse') return void res.end(JSON.stringify({ address: { city: '파리', country: '프랑스' } }));
+    if (u.pathname === '/sky/reverse')
+      return void res.end(JSON.stringify({ address: { city: Number(u.searchParams.get('lat')) > 60 ? '레이캬비크' : '파리' } }));
     if (u.pathname.startsWith('/sky/ip/'))
       return void res.end(JSON.stringify({ success: true, city: '레이캬비크', latitude: 64.1466, longitude: -21.9426, timezone: { id: 'Atlantic/Reykjavik' } }));
     return void res.writeHead(404).end('{}');
