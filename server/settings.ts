@@ -100,7 +100,11 @@ const defaults = {
   skyName: '',
   skyLat: 37.5665,
   skyLon: 126.978,
+  /** The custom place's time zone (IANA, from the place search); '' = work it out from the weather service. */
+  skyTz: '',
   skyWeather: true,
+  /** Each viewer sees the sky over where they are (device location, else their IP's city); off = everyone sees skyCity. */
+  skyViewer: true,
 };
 
 export const WEBHOOK_RE = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
@@ -184,6 +188,7 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
       case 'cdnSitePath':
       case 'updateCheck':
       case 'skyWeather':
+      case 'skyViewer':
         if (typeof v !== 'boolean') throw new Error('설정 값이 올바르지 않아요.');
         next[k] = v;
         break;
@@ -272,8 +277,21 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
         next.skyCity = v;
         break;
       case 'skyName':
-        next.skyName = str(v, 20) ?? '';
+        next.skyName = str(v, 40) ?? '';
         break;
+      case 'skyTz': {
+        const tz = str(v, 64) ?? '';
+        if (tz) {
+          try {
+            if (!/^[A-Za-z0-9_+\-/]+$/.test(tz)) throw new Error();
+            new Intl.DateTimeFormat('en', { timeZone: tz });
+          } catch {
+            throw new Error('시간대가 올바르지 않아요.');
+          }
+        }
+        next.skyTz = tz;
+        break;
+      }
       case 'skyLat':
       case 'skyLon': {
         const lim = k === 'skyLat' ? 90 : 180;
