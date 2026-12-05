@@ -15,9 +15,10 @@ export function startSmoothScroll(): void {
   lenis = new Lenis({
     autoRaf: true,
     // How much of the way to the target each frame covers (at 60 fps): lower = longer glide, higher = snappier.
-    // 0.16 follows the wheel quickly and still eases out softly.
-    lerp: 0.16,
-    wheelMultiplier: 1,
+    // 0.2 starts moving at once and settles in about a quarter of a second, still easing out softly.
+    lerp: 0.2,
+    // A little more distance per wheel notch than the browser's own, so long pages don't feel slow.
+    wheelMultiplier: 1.15,
     // Touch stays native even on a laptop with a touch screen.
     syncTouch: false,
     // Something inside the page that scrolls by itself (a long menu, the icon list) scrolls natively.
