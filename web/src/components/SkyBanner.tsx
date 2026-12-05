@@ -334,8 +334,6 @@ function useCollapse(on: boolean) {
     let frame = 0;
     let size = collapseSizes(0);
     let start = 0;
-    /** How far the big date line is below the strip's one: it rises with the page that far, then stays. */
-    let rise = 0;
     // Sizes and where the banner starts change only on resize (or a notice above it coming and going).
     const measure = () => {
       size = collapseSizes(probe.current?.offsetHeight ?? 0);
@@ -350,7 +348,13 @@ function useCollapse(on: boolean) {
         el.style.setProperty('--sky-p', '0');
         const a = big.getBoundingClientRect();
         const b = small.getBoundingClientRect();
-        rise = Math.max(0, a.top - b.top);
+        // The block shrinks around its date line, so that point stays put while the block rises.
+        const block = big.closest('[data-sky-big]');
+        const c = block?.getBoundingClientRect();
+        if (c) {
+          el.style.setProperty('--sky-ox', `${Math.round(a.left - c.left)}px`);
+          el.style.setProperty('--sky-oy', `${Math.round(a.top - c.top)}px`);
+        }
         el.style.setProperty('--sky-p', was || '0');
         el.style.setProperty('--sky-dx', `${Math.round(b.left - a.left)}px`);
         el.style.setProperty('--sky-dy', `${Math.round(b.top - a.top)}px`);
@@ -364,8 +368,6 @@ function useCollapse(on: boolean) {
       const p = f > min ? s / (f - min) : 1;
       el.style.setProperty('--sky-s', `${s}px`);
       el.style.setProperty('--sky-p', p.toFixed(3));
-      // The text rides up with the banner (as the page scrolls) until its date line reaches the strip's.
-      el.style.setProperty('--sky-q', (rise > 0 ? Math.min(1, s / rise) : 1).toFixed(3));
       // The picture moves a little less than the banner, so the strip shows the sky just above the ridge.
       el.style.setProperty('--sky-shift', `${Math.round(s * 0.38)}px`);
       root.toggleAttribute('data-sky-stuck', p >= 1);
@@ -399,7 +401,8 @@ function useCollapse(on: boolean) {
       el.style.removeProperty('--sky-p');
       el.style.removeProperty('--sky-dx');
       el.style.removeProperty('--sky-dy');
-      el.style.removeProperty('--sky-q');
+      el.style.removeProperty('--sky-ox');
+      el.style.removeProperty('--sky-oy');
       el.style.removeProperty('--sky-shift');
     };
   }, [on]);
