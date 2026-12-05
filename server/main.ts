@@ -141,18 +141,68 @@ export async function buildApp() {
 
   app.setNotFoundHandler((req, reply) => {
     if (req.url.startsWith('/api/')) return reply.code(404).send({ error: '없는 주소예요.' });
-    const html = req.method === 'GET' && !req.url.startsWith('/c/') && !req.url.startsWith('/cdn/') && (req.url.startsWith('/files/') || req.url.startsWith('/container/') || !/\.[a-z0-9]{2,5}$/i.test(req.url.split('?')[0])) ? indexHtml() : null;
+    // /.well-known/... (Discord, Apple, ACME and others look there) are files that don't exist here, not app pages.
+    const html = req.method === 'GET' && !req.url.startsWith('/c/') && !req.url.startsWith('/cdn/') && !req.url.startsWith('/.well-known/') && (req.url.startsWith('/files/') || req.url.startsWith('/container/') || !/\.[a-z0-9]{2,5}$/i.test(req.url.split('?')[0])) ? indexHtml() : null;
     // The site name chosen by the admin, so the tab and link previews show it before the app loads.
-    const page = html?.replace('<title>Aurora</title>', `<title>${config.siteName.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)}</title>`);
+    const page = html && withPreview(html, req.url);
     if (page) {
-      // Client-side routes (/files/..., /admin, /s/<id>) all load the app.
-      auditVisit(req);
+      // Client-side routes (/files/..., /admin, /s/<id>) all load the app. Link-preview bots (Discord, KakaoTalk...)
+      // fetching the page to draw a card are not visitors.
+      if (!isPreviewBot(req.headers['user-agent'])) auditVisit(req);
       return reply.type('text/html; charset=utf-8').header('cache-control', 'no-cache').send(page);
     }
     return sendStatus(reply, 404);
   });
 
   return app;
+}
+
+const esc = (v: string) => v.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/**
+ * The page with the site's name and what a messenger needs to draw a link card (Open Graph and Twitter tags:
+ * Discord, KakaoTalk, Slack, Telegram, X, Facebook...). The card shows the site name, a line about it and the icon.
+ */
+export function withPreview(html: string, url: string): string {
+  const name = esc(config.siteName);
+  const base = config.publicUrl;
+  const pathOnly = url.split('?')[0].split('#')[0];
+  const shared = pathOnly.startsWith('/s/');
+  const title = shared ? `${name} · 공유 링크` : name;
+  const about = shared ? '공유받은 파일이에요. 열어서 보거나 받을 수 있어요.' : '파일을 보고 올리고 나눌 수 있는 개인 클라우드예요.';
+  const tags = [
+    `<meta name="description" content="${about}" />`,
+    `<meta property="og:type" content="website" />`,
+    `<meta property="og:site_name" content="${name}" />`,
+    `<meta property="og:title" content="${title}" />`,
+    `<meta property="og:description" content="${about}" />`,
+    `<meta property="og:url" content="${esc(base + encodeURI(decodeURIComponentSafe(pathOnly)))}" />`,
+    `<meta property="og:image" content="${esc(base)}/icon-512.png" />`,
+    `<meta property="og:image:width" content="512" />`,
+    `<meta property="og:image:height" content="512" />`,
+    `<meta property="og:image:alt" content="${name} 로고" />`,
+    `<meta property="og:locale" content="ko_KR" />`,
+    `<meta name="twitter:card" content="summary" />`,
+    `<meta name="twitter:title" content="${title}" />`,
+    `<meta name="twitter:description" content="${about}" />`,
+    `<meta name="twitter:image" content="${esc(base)}/icon-512.png" />`,
+  ].join('\n    ');
+  return html.replace('<title>Aurora</title>', `<title>${title}</title>\n    ${tags}`);
+}
+
+function decodeURIComponentSafe(v: string): string {
+  try {
+    return decodeURIComponent(v);
+  } catch {
+    return v;
+  }
+}
+
+/** Services that fetch a page only to draw a preview card (or index it), not people. */
+const PREVIEW_BOT = /discordbot|twitterbot|facebookexternalhit|facebot|slackbot|slack-imgproxy|telegrambot|whatsapp|kakaotalk-scrap|daumoa|linkedinbot|skypeuripreview|embedly|pinterest|redditbot|applebot|googlebot|bingbot|yeti|vkshare|mastodon|bluesky|cardyb|iframely/i;
+
+export function isPreviewBot(ua: string | string[] | undefined): boolean {
+  return typeof ua === 'string' && PREVIEW_BOT.test(ua);
 }
 
 let lastThumbPrune = 0;

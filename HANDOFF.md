@@ -8,6 +8,8 @@
 
 **운영 상태**: 운영(ftp.h4ru.xyz)은 **0.3.3**. 사용자가 NAS 빌드까지 했고, 관리 → 설정 → 디스코드에서 세 값 모두 '받음', 메일 테스트도 됨, 디스코드 앱 Redirects(`https://ftp.h4ru.xyz/api/auth/discord/callback`) 등록, 약관을 기본 문구로 초기화하고 '다시 동의 받기' 적용까지 사용자가 함.
 
+**3.9.0 (2026-12-06, 로컬 커밋)**: 링크 미리보기(디스코드·카톡·슬랙·텔레그램·X·페이스북 등). main.ts withPreview 가 index.html 에 description·og:*·twitter:card summary 를 넣음(제목=사이트 이름, /s/ 는 "· 공유 링크", 이미지 = PUBLIC_URL/icon-512.png, favicon.svg 를 Edge 로 512 PNG 로 뽑아 web/public 에 둠). 미리보기 봇(isPreviewBot: Discordbot·kakaotalk-scrap·Slackbot·TelegramBot·Twitterbot·facebookexternalhit 등, 사람 브라우저와 겹치는 daum·Line/·preview 는 뺌)은 "사이트 접속" 기록·알림 안 남김. /.well-known/* 는 앱 화면 대신 404(디스코드가 /.well-known/discord 를 찾던 것이 로그인 화면 접속으로 찍히던 것). 테스트 1개 추가(38개). 실제 디스코드 카드는 배포 뒤에만 확인 가능, 디스코드는 링크 카드를 캐시하므로 예전에 올린 링크는 그대로일 수 있음.
+
 **3.8.2 (2026-12-05, 로컬 커밋)**: 오로라는 맑은 밤에만(shader.ts: uCloud < 0.2~0.25 = 서버 weatherFromCode 의 "맑음", 비·눈·안개면 0, 아니면 aurora() 계산도 건너뜀). Edge 로 /api/sky 응답의 날씨를 바꿔 밤 23:30 맑음·구름 조금·비 비교(data/sky-e2e/aurora-compare.png).
 
 **3.8.1 (2026-12-05, 로컬 커밋)**: 띠 안의 날짜 줄·검색창·계정 칩 세로 가운데 맞춤. 하늘 위 첫 줄을 띠 높이(폰 60, sm+ 72)로 고정하고 items-center, 위 여백은 safe-area 만, 계정 칩은 top = safe + 30/36 에 -translate-y-1/2. Edge 로 잼: PC·태블릿 셋 다 36, 폰 셋 다 30.
