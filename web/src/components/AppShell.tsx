@@ -265,9 +265,9 @@ function UserMenu() {
     <div className="flex shrink-0 items-center">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button aria-label={`${user.name} 계정 메뉴`} className="flex h-10 items-center gap-2.5 rounded-full border border-white/20 bg-white/10 p-1 text-white shadow-[0_6px_24px_rgba(8,12,32,0.28)] outline-none ring-white/50 backdrop-blur-md backdrop-saturate-150 transition-colors hover:bg-white/20 focus-visible:ring-2 lg:pr-3">
+          <button aria-label={`${user.name} 계정 메뉴`} className="flex h-10 items-center gap-2.5 rounded-full border border-white/20 bg-white/10 p-1 text-white shadow-[0_6px_24px_rgba(8,12,32,0.28)] outline-none ring-white/50 backdrop-blur-md backdrop-saturate-150 transition-colors hover:bg-white/20 focus-visible:ring-2 sm:pr-3">
             <Avatar name={user.name} className="size-8 text-[13px] ring-2 ring-white/40" />
-            <span className="hidden max-w-[180px] text-left lg:block">
+            <span className="hidden max-w-[180px] text-left sm:block">
               <span className="block truncate text-[13px] font-semibold leading-tight">{user.name}</span>
               <span className="block truncate text-[11px] leading-tight text-white/75">
                 @{user.username} · {roleLabel(user)}
@@ -381,7 +381,7 @@ function SkyHeader({ onMenu }: { onMenu: () => void }) {
         <div className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 sm:right-6 lg:right-8 lg:top-5">
           <UserMenu />
         </div>
-        <div className="flex items-center gap-2 pr-12 lg:pr-[230px]">
+        <div className="flex items-center gap-2 pr-12 sm:pr-[230px]">
           <Button variant="ghost" size="icon" className="text-white hover:bg-black/25 hover:text-white lg:hidden" onClick={onMenu}>
             <Menu />
             <span className="sr-only">메뉴</span>
