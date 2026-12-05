@@ -1444,4 +1444,26 @@ test('link previews: pages carry Open Graph tags, preview bots are not logged as
   assert.equal((await fetch(base + '/icon-512.png')).status, 200);
   const log = (await admin.req('GET', '/api/admin/activity?limit=100')).json.activity as { action: string; ua: string | null }[];
   assert.ok(!log.some((x) => x.action === 'visit' && x.ua?.includes('Discordbot')));
+  // Logged apart (no alert), so pretending to be a bot still leaves a line with the address.
+  assert.ok(log.some((x) => x.action === 'preview' && x.ua?.includes('Discordbot')));
+  // The admin's own lines, kept to one line and escaped.
+  assert.equal((await admin.req('PATCH', '/api/admin/settings', { previewText: '우리 집 <NAS>\n"사진" 보관함 $\' $&', previewShareText: '' })).status, 200);
+  const mine = await (await fetch(base + '/', { headers: { 'user-agent': bot } })).text();
+  assert.match(mine, /og:description" content="우리 집 &#60;NAS&#62; &#34;사진&#34; 보관함 \$' \$&#38;"/);
+  assert.match(await (await fetch(base + '/s/AbCdEfGhIj')).text(), /og:description" content="공유받은 파일이에요/);
+  assert.equal((await admin.req('PATCH', '/api/admin/settings', { previewText: '' })).status, 200);
+});
+
+test('security headers on every answer; cross-site writes refused even without Origin', async () => {
+  const r = await fetch(base + '/files');
+  assert.equal(r.headers.get('x-frame-options'), 'DENY');
+  // Files open in the app's own preview frame.
+  const f = await fetch(`${base}/api/fs/file?path=${encodeURIComponent('사진/여행/메모 (1).txt')}`, { headers: { cookie: admin.cookie } });
+  assert.equal(f.status, 200);
+  assert.equal(f.headers.get('x-frame-options'), 'SAMEORIGIN');
+  assert.match(r.headers.get('permissions-policy') ?? '', /camera=\(\)/);
+  assert.equal(r.headers.get('cross-origin-opener-policy'), 'same-origin');
+  assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+  const w = await fetch(base + '/api/auth/logout', { method: 'POST', headers: { 'sec-fetch-site': 'cross-site', cookie: admin.cookie } });
+  assert.equal(w.status, 403);
 });

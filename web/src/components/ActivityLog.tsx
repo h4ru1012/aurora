@@ -44,6 +44,7 @@ type Tone = 'auth' | 'read' | 'write' | 'share' | 'admin' | 'fail';
 
 const ACTIONS: Record<string, { label: string; icon: ReactNode; tone: Tone }> = {
   visit: { label: '사이트 접속', icon: <Globe />, tone: 'auth' },
+  preview: { label: '링크 미리보기', icon: <Globe />, tone: 'read' },
   login: { label: '로그인', icon: <LogIn />, tone: 'auth' },
   'login-fail': { label: '로그인 실패', icon: <ShieldAlert />, tone: 'fail' },
   logout: { label: '로그아웃', icon: <LogOut />, tone: 'auth' },

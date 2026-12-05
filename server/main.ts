@@ -17,7 +17,7 @@ import { systemRoutes } from './routes/system.ts';
 import { skyRoutes } from './sky.ts';
 import { storageRoutes } from './storage.ts';
 import { localOnlyUntilSetup, needsSetup, setupRoutes } from './routes/setup.ts';
-import './settings.ts';
+import { getSettings } from './settings.ts';
 import { purgeStaleUploads, uploadRoutes } from './routes/upload.ts';
 import { fail, fsErrorMessage, sendStatus } from './util.ts';
 import { PathError } from './files.ts';
@@ -55,8 +55,18 @@ export async function buildApp() {
     reply.header('x-content-type-options', 'nosniff');
     reply.header('referrer-policy', 'strict-origin-when-cross-origin');
     reply.header('content-security-policy', CSP);
+    // Older browsers that don't know frame-ancestors: no framing either.
+    reply.header('x-frame-options', 'DENY');
+    // Only the sky asks for the location; nothing here uses the camera, microphone, payments or USB.
+    reply.header('permissions-policy', 'geolocation=(self), camera=(), microphone=(), payment=(), usb=(), interest-cohort=()');
+    // A page opened from here (or that opened this one) can't reach back into it.
+    reply.header('cross-origin-opener-policy', 'same-origin');
+    // Over HTTPS (through the reverse proxy): browsers keep using HTTPS for this site for half a year.
+    if (req.protocol === 'https') reply.header('strict-transport-security', 'max-age=15552000');
     // Cross-site writes (CSRF) are refused: browsers always send Origin on these.
     if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
+      // A browser that marks the request as coming from another site is refused even without Origin.
+      if (req.headers['sec-fetch-site'] === 'cross-site') return reply.code(403).send({ error: '다른 사이트에서 온 요청은 받지 않아요.' });
       const origin = req.headers.origin;
       if (origin !== undefined) {
         let host: string | null = null;
@@ -147,8 +157,8 @@ export async function buildApp() {
     const page = html && withPreview(html, req.url);
     if (page) {
       // Client-side routes (/files/..., /admin, /s/<id>) all load the app. Link-preview bots (Discord, KakaoTalk...)
-      // fetching the page to draw a card are not visitors.
-      if (!isPreviewBot(req.headers['user-agent'])) auditVisit(req);
+      // fetching the page to draw a card are logged apart from visitors.
+      auditVisit(req, isPreviewBot(req.headers['user-agent']));
       return reply.type('text/html; charset=utf-8').header('cache-control', 'no-cache').send(page);
     }
     return sendStatus(reply, 404);
@@ -156,6 +166,9 @@ export async function buildApp() {
 
   return app;
 }
+
+export const PREVIEW_TEXT = '파일을 보고 올리고 나눌 수 있는 개인 클라우드예요.';
+export const PREVIEW_SHARE_TEXT = '공유받은 파일이에요. 열어서 보거나 받을 수 있어요.';
 
 const esc = (v: string) => v.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -169,7 +182,9 @@ export function withPreview(html: string, url: string): string {
   const pathOnly = url.split('?')[0].split('#')[0];
   const shared = pathOnly.startsWith('/s/');
   const title = shared ? `${name} · 공유 링크` : name;
-  const about = shared ? '공유받은 파일이에요. 열어서 보거나 받을 수 있어요.' : '파일을 보고 올리고 나눌 수 있는 개인 클라우드예요.';
+  // The lines are set by the admin (관리 → 설정), with a built-in line when left empty.
+  const s = getSettings();
+  const about = esc(shared ? s.previewShareText || PREVIEW_SHARE_TEXT : s.previewText || PREVIEW_TEXT);
   const tags = [
     `<meta name="description" content="${about}" />`,
     `<meta property="og:type" content="website" />`,
@@ -187,7 +202,8 @@ export function withPreview(html: string, url: string): string {
     `<meta name="twitter:description" content="${about}" />`,
     `<meta name="twitter:image" content="${esc(base)}/icon-512.png" />`,
   ].join('\n    ');
-  return html.replace('<title>Aurora</title>', `<title>${title}</title>\n    ${tags}`);
+  // A function, so "$&" or "$'" in the admin's text stays as written (a string would read them as codes).
+  return html.replace('<title>Aurora</title>', () => `<title>${title}</title>\n    ${tags}`);
 }
 
 function decodeURIComponentSafe(v: string): string {

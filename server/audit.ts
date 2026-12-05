@@ -98,11 +98,24 @@ function opensFolder(page: string): ((path: string) => boolean) | null {
   return null;
 }
 
-export function auditVisit(req: FastifyRequest): void {
+/**
+ * `previewBot`: the request says it is a link-preview service (Discord, KakaoTalk...). Without a login that is
+ * logged as 'preview' (once per 30 minutes per address, no Discord alert), so a card being drawn isn't a
+ * "사이트 접속" ping, yet someone only pretending to be a bot still leaves a line with their address.
+ */
+export function auditVisit(req: FastifyRequest, previewBot = false): void {
   try {
     const u = currentUser(req);
-    const key = visitorKey(req);
     const now = Date.now();
+    if (previewBot && !u) {
+      const key = `p${clientInfo(req).ip}`;
+      if ((recentVisit.get(key) ?? 0) > now - 30 * 60_000) return;
+      if (recentVisit.size > 5000) recentVisit.clear();
+      recentVisit.set(key, now);
+      audit(req, 'preview', { detail: decodeURIComponent(req.url.split('?')[0]).slice(0, 200) });
+      return;
+    }
+    const key = visitorKey(req);
     if ((recentVisit.get(key) ?? 0) > now - 30 * 60_000) return;
     if (recentVisit.size > 5000) recentVisit.clear();
     recentVisit.set(key, now);

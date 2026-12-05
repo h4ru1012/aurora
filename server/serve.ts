@@ -87,6 +87,8 @@ export function sendFile(req: FastifyRequest, reply: FastifyReply, abs: string, 
       ? "frame-ancestors 'self'"
       : "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'",
   );
+  // The app shows files in a frame of its own (PDF, text): the site-wide DENY would stop that.
+  reply.header('x-frame-options', 'SAMEORIGIN');
   if (opts.cors) reply.header('access-control-allow-origin', '*');
 
   if (req.headers['if-none-match'] === etag) return reply.code(304).send();
