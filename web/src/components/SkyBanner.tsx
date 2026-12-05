@@ -47,9 +47,12 @@ function findSpot(): Promise<Spot> {
     } catch {
       // no Permissions API: just ask
     }
-    return new Promise<Spot>((resolve) =>
+    return new Promise<Spot>((resolve) => {
+      // Nobody answering the browser's question (it can sit there unanswered): use the IP's city meanwhile.
+      const wait = window.setTimeout(() => resolve({ kind: 'ip' }), 10_000);
       navigator.geolocation.getCurrentPosition(
         (p) => {
+          window.clearTimeout(wait);
           // About a kilometre: plenty for the sky, and not where exactly someone is.
           const spot = { kind: 'pos' as const, lat: round2(p.coords.latitude), lon: round2(p.coords.longitude) };
           try {
@@ -59,10 +62,13 @@ function findSpot(): Promise<Spot> {
           }
           resolve(spot);
         },
-        () => resolve({ kind: 'ip' }),
+        () => {
+          window.clearTimeout(wait);
+          resolve({ kind: 'ip' });
+        },
         { enableHighAccuracy: false, timeout: 15_000, maximumAge: 30 * 60_000 },
-      ),
-    );
+      );
+    });
   })();
   return spotPromise;
 }
@@ -79,7 +85,8 @@ function savedSpot(): Spot | null {
 }
 
 function useSpot(enabled: boolean | undefined): Spot | null {
-  const [spot, setSpot] = useState<Spot | null>(() => (enabled ? savedSpot() : null));
+  // The last device spot shows at once; the server ignores it if the admin has turned this off.
+  const [spot, setSpot] = useState<Spot | null>(savedSpot);
   useEffect(() => {
     if (enabled === undefined) return;
     if (!enabled) return void setSpot({ kind: 'none' });

@@ -66,6 +66,11 @@ const validTz = (tz: unknown): tz is string => {
   }
 };
 
+/** The answer if it comes within `ms`, else `fallback` (the work goes on and fills its cache for next time). */
+function within<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return Promise.race([p, new Promise<T>((r) => setTimeout(() => r(fallback), ms))]);
+}
+
 /** A small cache that forgets the oldest entries past `max`. */
 class Memo<T> {
   private m = new Map<string, { v: T; at: number }>();
@@ -84,9 +89,10 @@ class Memo<T> {
     }
     return e.v;
   }
-  set(k: string, v: T): void {
+  /** `ttl` shorter than the usual one: kept only that long (a failed lookup, say). */
+  set(k: string, v: T, ttl = this.ttl): void {
     this.m.delete(k);
-    this.m.set(k, { v, at: Date.now() });
+    this.m.set(k, { v, at: Date.now() - (this.ttl - ttl) });
     while (this.m.size > this.max) this.m.delete(this.m.keys().next().value!);
   }
   clear(): void {
@@ -190,7 +196,8 @@ async function placeOfIp(ip: string): Promise<SkyPlace | null> {
     ips.set(ip, place);
     return place;
   } catch {
-    return null; // not remembered: try again next time
+    ips.set(ip, null, 10 * 60_000); // the lookup is down or refused: try again in a while
+    return null;
   }
 }
 
@@ -207,6 +214,10 @@ interface Cached {
 // One entry per ~10 km square, so many viewers in one town share one ask.
 const weather = new Memo<Cached>(1000, 24 * 3600_000);
 const inflight = new Map<string, Promise<void>>();
+// Places the weather service hasn't been asked about yet: at most this many a minute, so nobody can make the
+// server ask about place after place (a known place is refreshed as usual).
+const NEW_PER_MIN = 30;
+let newAsks: number[] = [];
 
 async function fetchWeather(lat: number, lon: number, key: string): Promise<void> {
   const now = Date.now();
@@ -232,6 +243,12 @@ async function weatherAt(lat: number, lon: number): Promise<{ weather: SkyWeathe
   if (!getSettings().skyWeather) return { weather: null, tz: null, pending: false };
   const key = `${lat.toFixed(1)},${lon.toFixed(1)}`;
   const c = weather.get(key);
+  if (!c) {
+    const now = Date.now();
+    newAsks = newAsks.filter((t) => now - t < 60_000);
+    if (newAsks.length >= NEW_PER_MIN) return { weather: null, tz: null, pending: false };
+    newAsks.push(now);
+  }
   if (!c || Date.now() - c.tried > FRESH) {
     if (!inflight.has(key)) inflight.set(key, fetchWeather(lat, lon, key).finally(() => inflight.delete(key)));
     await Promise.race([inflight.get(key), new Promise((r) => setTimeout(r, 2500))]);
@@ -242,6 +259,7 @@ async function weatherAt(lat: number, lon: number): Promise<{ weather: SkyWeathe
 
 /** For tests. */
 export function resetSkyCache(): void {
+  newAsks = [];
   weather.clear();
   ips.clear();
   names.clear();
@@ -260,9 +278,10 @@ async function pickPlace(req: FastifyRequest<{ Querystring: { lat?: string; lon?
   if (getSettings().skyViewer) {
     const lat = num(req.query.lat, 90);
     const lon = num(req.query.lon, 180);
-    if (lat !== null && lon !== null) return { place: { name: (await nameAt(lat, lon)) ?? '현재 위치', lat, lon, tz: null }, source: 'device' };
+    // Slow outside services don't hold the banner up: what isn't known in 2.5 s is used next time.
+    if (lat !== null && lon !== null) return { place: { name: (await within(nameAt(lat, lon), 2500, null)) ?? '현재 위치', lat, lon, tz: null }, source: 'device' };
     if (req.query.ip === '1') {
-      const p = await placeOfIp(clientInfo(req).ip);
+      const p = await within(placeOfIp(clientInfo(req).ip), 2500, null);
       if (p) return { place: p, source: 'ip' };
     }
   }
