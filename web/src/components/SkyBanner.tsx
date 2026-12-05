@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '@/lib/api';
-import { moonIllumination, moonPos, placeOnScreen, sunPos } from '@/lib/sky/astro';
+import { moonIllumination, moonPos, placeOnScreen, sunPos, type SkyPos } from '@/lib/sky/astro';
 import { SKY_FRAG, SKY_VERT } from '@/lib/sky/shader';
 import { cn } from '@/lib/utils';
 
@@ -9,6 +9,8 @@ export interface SkyPlace {
   name: string;
   lat: number;
   lon: number;
+  /** IANA time zone of the place; null = this device's own clock (the sky is over the viewer). */
+  tz: string | null;
 }
 export interface SkyWeather {
   cloud: number;
@@ -20,32 +22,127 @@ export interface SkyWeather {
 }
 export interface SkyInfo {
   place: SkyPlace;
+  /** device = where this device is, ip = a guess from the internet address, server = the admin's place. */
+  source: 'device' | 'ip' | 'server';
+  /** The admin lets each viewer's own place be used. */
+  viewer: boolean;
   weather: SkyWeather | null;
   /** The server is still asking the weather service: look again soon. */
   pending?: boolean;
 }
 
-/** Where the NAS is and the weather there (asked by the server, refreshed every half hour). */
+/** Where this viewer is, to draw their own sky: device location, else a guess from their IP, else none. */
+type Spot = { kind: 'pos'; lat: number; lon: number } | { kind: 'ip' } | { kind: 'none' };
+const SPOT_KEY = 'aurora:skySpot';
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+let spotPromise: Promise<Spot> | null = null;
+/** Asked once per page load and shared: the browser asks for permission the first time only. */
+function findSpot(): Promise<Spot> {
+  spotPromise ??= (async (): Promise<Spot> => {
+    if (!('geolocation' in navigator) || !window.isSecureContext) return { kind: 'ip' };
+    try {
+      const st = await navigator.permissions?.query({ name: 'geolocation' as PermissionName });
+      if (st?.state === 'denied') return { kind: 'ip' };
+    } catch {
+      // no Permissions API: just ask
+    }
+    return new Promise<Spot>((resolve) =>
+      navigator.geolocation.getCurrentPosition(
+        (p) => {
+          // About a kilometre: plenty for the sky, and not where exactly someone is.
+          const spot = { kind: 'pos' as const, lat: round2(p.coords.latitude), lon: round2(p.coords.longitude) };
+          try {
+            localStorage.setItem(SPOT_KEY, JSON.stringify({ ...spot, at: Date.now() }));
+          } catch {
+            // storage blocked
+          }
+          resolve(spot);
+        },
+        () => resolve({ kind: 'ip' }),
+        { enableHighAccuracy: false, timeout: 15_000, maximumAge: 30 * 60_000 },
+      ),
+    );
+  })();
+  return spotPromise;
+}
+
+/** The last device spot (up to 6 hours old), so the right sky shows at once while the browser answers. */
+function savedSpot(): Spot | null {
+  try {
+    const j = JSON.parse(localStorage.getItem(SPOT_KEY) ?? 'null') as { lat: number; lon: number; at: number } | null;
+    if (j && Date.now() - j.at < 6 * 3600_000 && Number.isFinite(j.lat) && Number.isFinite(j.lon)) return { kind: 'pos', lat: j.lat, lon: j.lon };
+  } catch {
+    // nothing saved
+  }
+  return null;
+}
+
+function useSpot(enabled: boolean | undefined): Spot | null {
+  const [spot, setSpot] = useState<Spot | null>(() => (enabled ? savedSpot() : null));
+  useEffect(() => {
+    if (enabled === undefined) return;
+    if (!enabled) return void setSpot({ kind: 'none' });
+    let alive = true;
+    void findSpot().then((s) => alive && setSpot(s));
+    return () => {
+      alive = false;
+    };
+  }, [enabled]);
+  return spot;
+}
+
+/**
+ * The sky to draw: over this viewer (device location, else their IP's city) when the admin allows it,
+ * else over the admin's place. The weather comes from the server (refreshed every half hour).
+ */
 export function useSky() {
-  return useQuery({
-    queryKey: ['sky'],
-    queryFn: () => api.get<SkyInfo>('/api/sky'),
+  const opts = {
     staleTime: 10 * 60_000,
-    refetchInterval: (q) => (q.state.data?.pending ? 20_000 : 30 * 60_000),
+    refetchInterval: (q: { state: { data?: SkyInfo } }) => (q.state.data?.pending ? 20_000 : 30 * 60_000),
+  };
+  const base = useQuery({ queryKey: ['sky'], queryFn: () => api.get<SkyInfo>('/api/sky'), ...opts });
+  const spot = useSpot(base.data?.viewer);
+  const qs = spot?.kind === 'pos' ? `?lat=${spot.lat}&lon=${spot.lon}` : spot?.kind === 'ip' ? '?ip=1' : '';
+  const mine = useQuery({
+    queryKey: ['sky', qs],
+    queryFn: () => api.get<SkyInfo>(`/api/sky${qs}`),
+    enabled: !!qs,
+    ...opts,
   });
+  return qs && mine.data ? mine : base;
 }
 
 /** If the server can't say where it is, the sky still shows (over Seoul). */
-const SEOUL: SkyPlace = { name: '서울', lat: 37.5665, lon: 126.978 };
+const SEOUL: SkyPlace = { name: '서울', lat: 37.5665, lon: 126.978, tz: 'Asia/Seoul' };
 
 /** Without weather the sky is a pleasant, lightly clouded one. */
 const MILD: SkyWeather = { cloud: 0.35, rain: 0, snow: 0, fog: 0, name: '', temp: null };
 
-/** Korean time parts, whatever time zone the device is in. */
-export function kstNow(ms = Date.now()) {
-  const d = new Date(ms + 9 * 3600_000);
-  return { month: d.getUTCMonth() + 1, day: d.getUTCDate(), weekday: d.getUTCDay(), hour: d.getUTCHours(), minute: d.getUTCMinutes() };
+/** The date and time at the place (its time zone), or on this device when tz is null. */
+export function placeNow(ms = Date.now(), tz: string | null = null) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz ?? undefined,
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      hourCycle: 'h23',
+      weekday: 'short',
+    }).formatToParts(new Date(ms));
+    const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+    const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(get('weekday'));
+    return { month: Number(get('month')), day: Number(get('day')), weekday: Math.max(0, wd), hour: Number(get('hour')) % 24, minute: Number(get('minute')) };
+  } catch {
+    const d = new Date(ms);
+    return { month: d.getMonth() + 1, day: d.getDate(), weekday: d.getDay(), hour: d.getHours(), minute: d.getMinutes() };
+  }
 }
+
+/** Korean time parts, whatever time zone the device is in. */
+export const kstNow = (ms = Date.now()) => placeNow(ms, 'Asia/Seoul');
 
 /** A plain gradient for devices without WebGL (or if the shader can't start). */
 function fallbackBackground(hour: number): string {
@@ -123,8 +220,12 @@ function SkyCanvas({ place, weather, onFail, height }: { place: SkyPlace | null;
       }
       const now = Date.now();
       const aspect = W / H;
-      const sun = placeOnScreen((t) => sunPos(t, p.lat, p.lon), now, aspect);
-      const moon = placeOnScreen((t) => moonPos(t, p.lat, p.lon), now, aspect);
+      // South of the equator the sun and moon cross the northern sky: the banner looks north there
+      // (east on the right), and the moon's lit side is the other way round.
+      const south = p.lat < 0;
+      const face = (pos: SkyPos): SkyPos => (south ? { az: Math.atan2(Math.sin(pos.az + Math.PI), Math.cos(pos.az + Math.PI)), alt: pos.alt } : pos);
+      const sun = placeOnScreen((t) => face(sunPos(t, p.lat, p.lon)), now, aspect);
+      const moon = placeOnScreen((t) => face(moonPos(t, p.lat, p.lon)), now, aspect);
       const ill = moonIllumination(now);
       const w = w0 ?? MILD;
       g.viewport(0, 0, W, H);
@@ -133,7 +234,7 @@ function SkyCanvas({ place, weather, onFail, height }: { place: SkyPlace | null;
       g.uniform3f(u.uSunDir!, sun[0], sun[1], sun[2]);
       g.uniform3f(u.uMoonDir!, moon[0], moon[1], moon[2]);
       g.uniform1f(u.uPhase!, 1 - 2 * ill.fraction);
-      g.uniform1f(u.uMoonSide!, ill.waxing ? 1 : -1);
+      g.uniform1f(u.uMoonSide!, (ill.waxing ? 1 : -1) * (south ? -1 : 1));
       g.uniform1f(u.uCloud!, w.cloud);
       g.uniform1f(u.uRain!, w.rain);
       g.uniform1f(u.uSnow!, w.snow);
@@ -250,7 +351,7 @@ export function SkyBanner({ tall, collapse = false, children }: { tall: boolean;
   const { data, isError } = useSky();
   const [failed, setFailed] = useState(false);
   const place = data?.place ?? (isError ? SEOUL : null);
-  const hour = kstNow().hour;
+  const hour = placeNow(Date.now(), place?.tz ?? null).hour;
   const c = useCollapse(collapse);
   return (
     <section

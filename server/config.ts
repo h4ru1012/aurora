@@ -79,6 +79,8 @@ export const config = {
   discordApi: (env.DISCORD_API_URL || 'https://discord.com/api').replace(/\/+$/, ''),
   /** Where 새 버전 확인 looks for released versions (UPDATE_REGISTRY_URL is only for tests). */
   updateRegistry: (env.UPDATE_REGISTRY_URL || 'https://ghcr.io').replace(/\/+$/, ''),
+  /** Tests only: one local server standing in for the weather, place search, map and IP lookup services. */
+  skyServices: (env.SKY_SERVICES_URL || '').replace(/\/+$/, '') || null,
   updateImage: 'h4ru1012/aurora',
   /** Built web app (Vite output). */
   webDist: path.join(appRoot, 'web', 'dist'),

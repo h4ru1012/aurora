@@ -110,7 +110,9 @@ interface Settings {
   skyName: string;
   skyLat: number;
   skyLon: number;
+  skyTz: string;
   skyWeather: boolean;
+  skyViewer: boolean;
 }
 
 interface SessionRow {
@@ -565,6 +567,123 @@ function MailSettings() {
   );
 }
 
+interface PlaceHit {
+  name: string;
+  where: string;
+  lat: number;
+  lon: number;
+  tz: string | null;
+}
+
+/** 서버 위치: shows the place now, finds towns anywhere (Open-Meteo, through the server), or takes coordinates. */
+function SkyPlacePicker({
+  f,
+  cities,
+  onPick,
+  set,
+}: {
+  f: Settings;
+  cities: { key: string; name: string }[];
+  onPick: (p: PlaceHit) => void;
+  set: <K extends keyof Settings>(k: K, v: Settings[K]) => void;
+}) {
+  const [q, setQ] = useState('');
+  const [hits, setHits] = useState<PlaceHit[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [manual, setManual] = useState(false);
+  const now = f.skyCity === 'custom' ? f.skyName || '직접 정한 곳' : (cities.find((c) => c.key === f.skyCity)?.name ?? '서울');
+  const find = async () => {
+    if (!q.trim()) return;
+    setBusy(true);
+    try {
+      setHits((await api.get<{ results: PlaceHit[] }>(`/api/admin/sky/search?q=${encodeURIComponent(q.trim())}`)).results);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="grid max-w-md gap-2">
+      <div className="text-[13px] text-text-2">
+        지금: <b className="font-semibold text-foreground">{now}</b>
+        {f.skyCity === 'custom' && (
+          <span className="tabular text-muted-foreground">
+            {' '}
+            · {f.skyLat.toFixed(2)}, {f.skyLon.toFixed(2)}
+            {f.skyTz ? ` · ${f.skyTz}` : ''}
+          </span>
+        )}
+      </div>
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void find();
+        }}
+      >
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="도시·마을 이름 (예: 담양, 파리, Reykjavik)" aria-label="위치 찾기" className="h-11" />
+        <Button type="submit" variant="outline" disabled={busy || !q.trim()} className="h-11 shrink-0">
+          찾기
+        </Button>
+      </form>
+      {hits && (
+        <ul className="max-h-64 overflow-y-auto rounded-xl border border-border" data-lenis-prevent>
+          {!hits.length && <li className="px-3 py-3 text-[13px] text-muted-foreground">찾은 곳이 없어요. 다른 이름이나 영어로 찾아 보세요.</li>}
+          {hits.map((h, i) => (
+            <li key={`${h.lat},${h.lon},${i}`}>
+              <button
+                type="button"
+                onClick={() => {
+                  onPick(h);
+                  setHits(null);
+                  setQ('');
+                }}
+                className="flex w-full items-baseline gap-2 border-b border-border/60 px-3 py-2.5 text-left last:border-b-0 hover:bg-hover"
+              >
+                <span className="font-semibold">{h.name}</span>
+                <span className="min-w-0 flex-1 truncate text-[12.5px] text-muted-foreground">{h.where}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <button type="button" onClick={() => setManual(!manual)} className="justify-self-start text-[12.5px] text-link hover:underline">
+        {manual ? '위도·경도 닫기' : '위도·경도로 직접 넣기'}
+      </button>
+      {manual && (
+        <div className="grid grid-cols-3 gap-2">
+          <Input value={f.skyName} onChange={(e) => set('skyName', e.target.value)} placeholder="이름 (예: 우리 집)" maxLength={40} className="h-11" aria-label="위치 이름" />
+          <Input
+            type="number"
+            step="0.0001"
+            min={-90}
+            max={90}
+            value={f.skyLat}
+            onChange={(e) => {
+              set('skyLat', Number(e.target.value));
+            }}
+            onBlur={() => f.skyCity !== 'custom' && set('skyCity', 'custom')}
+            aria-label="위도"
+            className="h-11"
+          />
+          <Input
+            type="number"
+            step="0.0001"
+            min={-180}
+            max={180}
+            value={f.skyLon}
+            onChange={(e) => set('skyLon', Number(e.target.value))}
+            onBlur={() => f.skyCity !== 'custom' && set('skyCity', 'custom')}
+            aria-label="경도"
+            className="h-11"
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
 function SectionTitle({ icon, title }: { icon: ReactNode; title: string }) {
   return (
     <h3 className="flex items-center gap-2 pb-1 pt-6 text-sm font-semibold text-text-2 [&_svg]:size-4 [&_svg]:text-link">
@@ -720,49 +839,21 @@ function SettingsForm() {
         </Field>
 
         <SectionTitle icon={<CloudSun />} title="하늘 배너" />
-        <Field label="위치" hint="맨 위 하늘이 이 곳의 시간·해·달·날씨를 따라가요. 목록에 없으면 '직접 입력'에서 위도·경도를 넣어 주세요.">
-          <div className="grid max-w-md gap-2">
-            <select
-              value={f.skyCity}
-              onChange={(e) => set('skyCity', e.target.value)}
-              aria-label="하늘 배너 위치"
-              className="h-11 rounded-xl border border-border bg-input px-3 text-sm outline-none focus-visible:border-primary/70 focus-visible:ring-4 focus-visible:ring-primary/15"
-            >
-              {data.skyCities.map((c) => (
-                <option key={c.key} value={c.key}>
-                  {c.name}
-                </option>
-              ))}
-              <option value="custom">직접 입력</option>
-            </select>
-            {f.skyCity === 'custom' && (
-              <div className="grid grid-cols-3 gap-2">
-                <Input value={f.skyName} onChange={(e) => set('skyName', e.target.value)} placeholder="이름 (예: 우리 집)" maxLength={20} className="h-11" aria-label="위치 이름" />
-                <Input
-                  type="number"
-                  step="0.0001"
-                  min={-90}
-                  max={90}
-                  value={f.skyLat}
-                  onChange={(e) => set('skyLat', Number(e.target.value))}
-                  aria-label="위도"
-                  className="h-11"
-                />
-                <Input
-                  type="number"
-                  step="0.0001"
-                  min={-180}
-                  max={180}
-                  value={f.skyLon}
-                  onChange={(e) => set('skyLon', Number(e.target.value))}
-                  aria-label="경도"
-                  className="h-11"
-                />
-              </div>
-            )}
-          </div>
+        <Field
+          label="보는 사람 위치 따라가기"
+          hint="켜면 각자 있는 곳의 하늘·날씨·시각이 보여요. 먼저 브라우저가 위치를 물어보고(허락하면 약 1km 단위로만 씀), 거절하면 접속 IP 로 대략적인 도시를 찾고, 그것도 안 되면 아래 '서버 위치'를 써요. 위치는 저장하지 않아요."
+        >
+          <Switch checked={f.skyViewer} onCheckedChange={(v) => set('skyViewer', v)} />
         </Field>
-        <Field label="날씨 반영" hint="켜면 서버가 30분마다 Open-Meteo 에 이 위치의 날씨를 물어봐요(보내는 건 위치 좌표뿐, 회원 정보는 보내지 않아요). 구름·비·눈·안개가 하늘에 나타나요. 끄면 맑은 하늘로 보여요.">
+        <Field label="서버 위치" hint="위치를 모를 때(또는 위 스위치를 끄면 모두에게) 하늘이 따라가는 곳이에요. 외국 도시나 작은 마을도 찾을 수 있어요.">
+          <SkyPlacePicker
+            f={f}
+            cities={data.skyCities}
+            onPick={(p) => setF((cur) => (cur ? { ...cur, skyCity: 'custom', skyName: p.name, skyLat: p.lat, skyLon: p.lon, skyTz: p.tz ?? '' } : cur))}
+            set={set}
+          />
+        </Field>
+        <Field label="날씨 반영" hint="켜면 서버가 30분마다 Open-Meteo 에 그 위치의 날씨를 물어봐요(보내는 건 위치 좌표뿐, 회원 정보는 보내지 않아요). 구름·비·눈·안개가 하늘에 나타나요. 끄면 맑은 하늘로 보여요.">
           <Switch checked={f.skyWeather} onCheckedChange={(v) => set('skyWeather', v)} />
         </Field>
 

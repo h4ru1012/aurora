@@ -19,8 +19,22 @@ const REG_PORT = PORT + 100;
 let registryTags: string[] = [];
 let registryDown = false;
 let registryHits = 0;
+let skyAsks: string[] = [];
 const registry = http.createServer((req, res) => {
   res.setHeader('content-type', 'application/json');
+  // Stand-ins for the sky banner's outside services (weather, place search, map names, IP lookup).
+  if (req.url?.startsWith('/sky/')) {
+    const u = new URL(req.url, 'http://x');
+    skyAsks.push(u.pathname);
+    if (u.pathname === '/sky/forecast')
+      return void res.end(JSON.stringify({ current: { temperature_2m: 3.4, weather_code: 3, cloud_cover: 90 }, timezone: 'Asia/Seoul' }));
+    if (u.pathname === '/sky/search')
+      return void res.end(JSON.stringify({ results: [{ name: '담양군', admin1: '전라남도', country: '대한민국', latitude: 35.3211, longitude: 126.9881, timezone: 'Asia/Seoul' }] }));
+    if (u.pathname === '/sky/reverse') return void res.end(JSON.stringify({ address: { city: '파리', country: '프랑스' } }));
+    if (u.pathname.startsWith('/sky/ip/'))
+      return void res.end(JSON.stringify({ success: true, city: '레이캬비크', latitude: 64.1466, longitude: -21.9426, timezone: { id: 'Atlantic/Reykjavik' } }));
+    return void res.writeHead(404).end('{}');
+  }
   if (registryDown) return void res.writeHead(500).end('{}');
   if (req.url === '/token?scope=repository:h4ru1012/aurora:pull') return void res.end(JSON.stringify({ token: 'anon' }));
   if (req.url === '/v2/h4ru1012/aurora/tags/list?n=1000' && req.headers.authorization === 'Bearer anon') {
@@ -68,7 +82,7 @@ before(async () => {
   fs.writeFileSync(path.join(files, 'CDN', 'a.css'), 'body{}');
   server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/main.ts'], {
     cwd: root,
-    env: { ...process.env, PORT: String(PORT), DATA_DIR: path.join(tmp, 'db'), FILES_ROOT: files, TRUST_PROXY: '127.0.0.1', MAIL_CAPTURE_DIR: path.join(tmp, 'mail'), UPLOAD_CHUNK_SIZE: '1M', LOG_LEVEL: 'warn', UPDATE_REGISTRY_URL: `http://127.0.0.1:${REG_PORT}` },
+    env: { ...process.env, PORT: String(PORT), DATA_DIR: path.join(tmp, 'db'), FILES_ROOT: files, TRUST_PROXY: '127.0.0.1', MAIL_CAPTURE_DIR: path.join(tmp, 'mail'), UPLOAD_CHUNK_SIZE: '1M', LOG_LEVEL: 'warn', UPDATE_REGISTRY_URL: `http://127.0.0.1:${REG_PORT}`, SKY_SERVICES_URL: `http://127.0.0.1:${REG_PORT}/sky` },
     stdio: ['ignore', 'ignore', 'inherit'],
   });
   for (let i = 0; i < 50; i++) {
@@ -1247,10 +1261,55 @@ test('하늘 배너: place from the settings, no weather call when it is off, ch
   r = await admin.req('PATCH', '/api/admin/settings', { skyCity: 'custom', skyName: '우리 집', skyLat: 35.123456, skyLon: 126.9 });
   assert.equal(r.status, 200);
   r = await admin.req('GET', '/api/sky');
-  assert.deepEqual(r.json.place, { name: '우리 집', lat: 35.1235, lon: 126.9 });
+  assert.deepEqual(r.json.place, { name: '우리 집', lat: 35.1235, lon: 126.9, tz: null });
   r = await admin.req('GET', '/api/admin/settings');
   assert.ok(r.json.skyCities.some((c: { key: string; name: string }) => c.key === 'gwangju' && c.name === '광주'));
   assert.notEqual((await new Client().req('GET', '/api/sky')).status, 200);
+});
+
+test('하늘 배너: each viewer own place (device, then IP, then the server), place search, weather', async () => {
+  await admin.req('PATCH', '/api/admin/settings', { skyWeather: false, skyCity: 'gwangju', skyViewer: true });
+  // The server's place.
+  let r = await admin.req('GET', '/api/sky');
+  assert.equal(r.json.source, 'server');
+  assert.equal(r.json.viewer, true);
+  assert.deepEqual(r.json.place, { name: '광주', lat: 35.1595, lon: 126.8526, tz: 'Asia/Seoul' });
+  // The device's place: rounded to about a kilometre, named from the map, on the device's own clock.
+  r = await admin.req('GET', '/api/sky?lat=48.856613&lon=2.352222');
+  assert.equal(r.json.source, 'device');
+  assert.deepEqual(r.json.place, { name: '파리', lat: 48.86, lon: 2.35, tz: null });
+  // No device place: a guess from the internet address.
+  r = await admin.req('GET', '/api/sky?ip=1');
+  assert.equal(r.json.source, 'ip');
+  assert.deepEqual(r.json.place, { name: '레이캬비크', lat: 64.15, lon: -21.94, tz: 'Atlantic/Reykjavik' });
+  // Nonsense coordinates are ignored.
+  assert.equal((await admin.req('GET', '/api/sky?lat=500&lon=2')).json.source, 'server');
+  // Turned off: everyone gets the server's place.
+  await admin.req('PATCH', '/api/admin/settings', { skyViewer: false });
+  r = await admin.req('GET', '/api/sky?lat=48.85&lon=2.35');
+  assert.equal(r.json.source, 'server');
+  assert.equal(r.json.viewer, false);
+  await admin.req('PATCH', '/api/admin/settings', { skyViewer: true });
+
+  // Finding a town anywhere (the admin only).
+  r = await admin.req('GET', '/api/admin/sky/search?q=' + encodeURIComponent('담양'));
+  assert.deepEqual(r.json.results, [{ name: '담양군', where: '전라남도 · 대한민국', lat: 35.3211, lon: 126.9881, tz: 'Asia/Seoul' }]);
+  const m = new Client();
+  assert.notEqual((await m.req('GET', '/api/admin/sky/search?q=x')).status, 200);
+  // Picking it keeps its time zone; a made-up zone is refused.
+  assert.equal((await admin.req('PATCH', '/api/admin/settings', { skyCity: 'custom', skyName: '담양군', skyLat: 35.3211, skyLon: 126.9881, skyTz: 'Asia/Seoul' })).status, 200);
+  assert.equal((await admin.req('PATCH', '/api/admin/settings', { skyTz: 'Mars/Olympus' })).status, 400);
+  assert.equal((await admin.req('GET', '/api/sky')).json.place.tz, 'Asia/Seoul');
+
+  // Weather on: asked once for the place, then served from memory.
+  await admin.req('PATCH', '/api/admin/settings', { skyWeather: true });
+  skyAsks = [];
+  r = await admin.req('GET', '/api/sky');
+  assert.equal(r.json.weather.temp, 3);
+  assert.equal(r.json.weather.name, '흐림');
+  await admin.req('GET', '/api/sky');
+  assert.equal(skyAsks.filter((x) => x === '/sky/forecast').length, 1);
+  await admin.req('PATCH', '/api/admin/settings', { skyWeather: false, skyCity: 'seoul' });
 });
 
 test('저장 공간: disk, folder sizes and biggest files, members only see their own folders', async () => {

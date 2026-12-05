@@ -23,7 +23,7 @@ import { filesFromInput, uploads } from '@/lib/upload';
 import { cn, formatBytes, hrefOf, roleLabel, versionLabel } from '@/lib/utils';
 import { Logo } from './FileIcon';
 import { StorageHero } from '@/pages/Storage';
-import { kstNow, SkyBanner, useSky } from './SkyBanner';
+import { placeNow, SkyBanner, useSky } from './SkyBanner';
 import { UploadPanel } from './UploadPanel';
 import { UpdateBanner } from './UpdateNotice';
 import { Button } from './ui/button';
@@ -367,7 +367,7 @@ function SkyHeader({ onMenu }: { onMenu: () => void }) {
     return () => window.clearInterval(t);
   }, []);
   const storage = /^\/storage\/?$/.test(location.pathname);
-  const k = kstNow(now);
+  const k = placeNow(now, sky?.place.tz ?? null);
   const hh = k.hour === 0 ? '밤 12시' : k.hour < 12 ? `오전 ${k.hour}시` : k.hour === 12 ? '낮 12시' : `오후 ${k.hour - 12}시`;
   const w = sky?.weather;
   const where = sky ? ` · ${sky.place.name}${w ? ` ${w.name}${w.temp != null ? ` ${w.temp}°C` : ''}` : ''}` : '';
