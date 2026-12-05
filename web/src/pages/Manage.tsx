@@ -617,18 +617,26 @@ function SkyPlacePicker({
           </span>
         )}
       </div>
-      <form
-        className="flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void find();
-        }}
-      >
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="도시·마을 이름 (예: 담양, 파리, Reykjavik)" aria-label="위치 찾기" className="h-11" />
-        <Button type="submit" variant="outline" disabled={busy || !q.trim()} className="h-11 shrink-0">
+      {/* Not a <form>: this sits inside the settings form, and a form in a form sends its submit on to the outer
+          one too (React passes it up), which saved every setting and reloaded the page. Enter is handled here. */}
+      <div className="flex gap-2">
+        <Input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            void find();
+          }}
+          placeholder="도시·마을 이름 (예: 담양, 파리, Reykjavik)"
+          aria-label="위치 찾기"
+          enterKeyHint="search"
+          className="h-11"
+        />
+        <Button type="button" variant="outline" disabled={busy || !q.trim()} onClick={() => void find()} className="h-11 shrink-0">
           찾기
         </Button>
-      </form>
+      </div>
       {hits && (
         <ul className="max-h-64 overflow-y-auto rounded-xl border border-border" data-lenis-prevent>
           {!hits.length && <li className="px-3 py-3 text-[13px] text-muted-foreground">찾은 곳이 없어요. 다른 이름이나 영어로 찾아 보세요.</li>}
