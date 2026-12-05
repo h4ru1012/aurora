@@ -14,7 +14,7 @@ import {
   Settings,
   X,
 } from 'lucide-react';
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '@/lib/api';
 import { queryClient, refreshFiles, useMe, useUser } from '@/lib/query';
@@ -305,7 +305,7 @@ function SearchBox() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        ref.current?.focus();
+        ref.current?.focus({ preventScroll: true });
         ref.current?.select();
       }
     };
@@ -318,25 +318,165 @@ function SearchBox() {
   return (
     <form
       role="search"
-      className="relative w-full"
+      className="relative h-full w-full"
       onSubmit={(e) => {
         e.preventDefault();
         if (q.trim()) navigate(`/search?q=${encodeURIComponent(q.trim())}`);
       }}
     >
-      <Search className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-link sm:left-5" />
+      <Search className="pointer-events-none absolute left-[var(--search-icon,1rem)] top-1/2 size-5 -translate-y-1/2 text-link sm:left-5" />
       <input
         ref={ref}
         value={q}
         onChange={(e) => setQ(e.target.value)}
         placeholder="모든 폴더에서 찾기"
         aria-label="모든 폴더에서 찾기"
-        className="h-14 w-full rounded-2xl border border-border bg-background pl-12 pr-4 text-[15px] text-foreground shadow-[0_14px_34px_rgba(30,40,90,0.16)] outline-none transition-[border,box-shadow] placeholder:text-muted-foreground focus:border-primary/60 focus:ring-4 focus:ring-primary/15 sm:pl-14 lg:pr-20 dark:shadow-[0_14px_34px_rgba(0,0,0,0.45)]"
+        className="h-full w-full scroll-mt-[-200px] rounded-2xl border border-border bg-background pl-[var(--search-pl,3rem)] pr-[var(--search-pr,1rem)] text-[15px] text-foreground shadow-[0_14px_34px_rgba(30,40,90,0.16)] outline-none transition-[border,box-shadow] placeholder:text-muted-foreground placeholder:opacity-[var(--search-hint,1)] focus:border-primary/60 focus:ring-4 focus:ring-primary/15 sm:pl-14 lg:pr-20 dark:shadow-[0_14px_34px_rgba(0,0,0,0.45)]"
       />
       <kbd className="pointer-events-none absolute right-4 top-1/2 hidden -translate-y-1/2 rounded border border-border bg-background px-1.5 py-px text-[10.5px] text-muted-foreground lg:block">
         Ctrl K
       </kbd>
     </form>
+  );
+}
+
+/**
+ * The search bar under the sky. It scrolls up with the page, and over its last stretch it slides into the sky's
+ * strip, to the right of the date line (on a phone it becomes a round button left of the account, and opens
+ * across the strip when tapped). The wrapper is sticky, so the up-and-down movement is the browser's own; only
+ * the bar's left, width and height follow the scroll, eased, inside a wrapper whose size never changes.
+ */
+function SearchDock() {
+  const wrap = useRef<HTMLDivElement>(null);
+  const mark = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const w = wrap.current;
+    const m = mark.current;
+    const bar = w?.firstElementChild as HTMLElement | null;
+    if (!w || !m || !bar) return;
+    /** How much scrolling the slide into the strip takes. */
+    const RANGE = 120;
+    const H = 56;
+    let frame = 0;
+    let y0 = 0;
+    let stick = 0;
+    let phone = false;
+    let focused = false;
+    let hDock = 40;
+    let from = { l: 0, w: 0 };
+    let to = { l: 0, w: 0 };
+    let open = { l: 0, w: 0 };
+    let date: HTMLElement | null = null;
+    const measure = () => {
+      const sky = document.querySelector<HTMLElement>('section[aria-label="하늘"]');
+      date = sky?.querySelector<HTMLElement>('[data-sky-when-small]') ?? null;
+      const account = sky?.querySelector<HTMLElement>('[data-sky-account]');
+      const wr = w.getBoundingClientRect();
+      const cs = getComputedStyle(w);
+      const pl = parseFloat(cs.paddingLeft);
+      from = { l: pl, w: w.clientWidth - pl - parseFloat(cs.paddingRight) };
+      y0 = m.getBoundingClientRect().top + window.scrollY - 28;
+      if (!sky || !date || !account) {
+        stick = -9999;
+        to = open = from;
+        return;
+      }
+      phone = window.innerWidth < 640;
+      hDock = phone ? 36 : 40;
+      // Where the strip's row sits once the banner is a strip (the banner's content is held still while it slides).
+      const row = date.parentElement!.getBoundingClientRect();
+      const slid = parseFloat(sky.style.getPropertyValue('--sky-s')) || 0;
+      // Stuck, the banner's top is pulled up by exactly as much as its content is pushed down.
+      const rowTop = row.top - sky.getBoundingClientRect().top - slid;
+      stick = Math.round(rowTop + row.height / 2 - H / 2);
+      const d = date.getBoundingClientRect();
+      const right = account.getBoundingClientRect().left - (phone ? 8 : 12) - wr.left;
+      // The line stretches across the row; where its words end is what counts.
+      const words = document.createRange();
+      words.selectNodeContents(date);
+      const textEnd = d.left + words.getBoundingClientRect().width - wr.left;
+      if (phone) {
+        to = { l: right - hDock, w: hDock };
+        open = { l: d.left - wr.left, w: right - (d.left - wr.left) };
+        date.style.maxWidth = `${Math.max(0, to.l - (d.left - wr.left) - 8)}px`;
+      } else {
+        let l = Math.max(textEnd + 20, right - 440);
+        if (right - l < 220) l = right - 220;
+        to = open = { l, w: right - l };
+        date.style.maxWidth = `${Math.max(0, l - (d.left - wr.left) - 16)}px`;
+      }
+    };
+    const update = () => {
+      frame = 0;
+      const natural = y0 - window.scrollY;
+      const t = Math.min(1, Math.max(0, (stick + RANGE - natural) / RANGE));
+      const e = t * t * (3 - 2 * t);
+      const goal = focused ? open : to;
+      bar.style.left = `${from.l + (goal.l - from.l) * e}px`;
+      bar.style.width = `${from.w + (goal.w - from.w) * e}px`;
+      bar.style.height = `${H - (H - hDock) * e}px`;
+      // On a phone the bar ends as a round button: its magnifier moves to the middle.
+      const round = phone && !focused ? e : 0;
+      bar.style.setProperty('--search-icon', `${16 - 8 * round}px`);
+      // Room for the words shrinks away with it, and the hint fades, so only the magnifier is left.
+      const tight = Math.max(0, round * 2 - 1);
+      bar.style.setProperty('--search-pl', `${48 * (1 - tight)}px`);
+      bar.style.setProperty('--search-pr', `${16 * (1 - tight)}px`);
+      bar.style.setProperty('--search-hint', `${Math.max(0, 1 - round * 2)}`);
+      w.toggleAttribute('data-docked', e > 0.5);
+    };
+    const soon = () => void (frame ||= requestAnimationFrame(update));
+    const again = () => {
+      measure();
+      w.style.top = `${stick}px`;
+      update();
+    };
+    // Opening (on a phone) and closing glide instead of jumping.
+    const glide = (on: boolean) => {
+      focused = on;
+      bar.style.transition = 'left 0.28s var(--ease-out), width 0.28s var(--ease-out)';
+      update();
+      window.setTimeout(() => (bar.style.transition = ''), 300);
+    };
+    const onIn = () => glide(true);
+    const onOut = () => glide(false);
+    again();
+    // Fonts and the sky's own measuring settle a moment later.
+    const late = window.setTimeout(again, 400);
+    window.addEventListener('scroll', soon, { passive: true });
+    window.addEventListener('resize', again);
+    bar.addEventListener('focusin', onIn);
+    bar.addEventListener('focusout', onOut);
+    const ro = new ResizeObserver(again);
+    const sky = document.querySelector<HTMLElement>('section[aria-label="하늘"]');
+    if (sky) ro.observe(sky);
+    const acc = sky?.querySelector('[data-sky-account]');
+    if (acc) ro.observe(acc);
+    if (sky?.parentElement) ro.observe(sky.parentElement);
+    // The date line changes every minute (and with the place): its end moves.
+    const mo = new MutationObserver(again);
+    if (date) mo.observe(date, { childList: true, characterData: true, subtree: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(late);
+      window.removeEventListener('scroll', soon);
+      window.removeEventListener('resize', again);
+      bar.removeEventListener('focusin', onIn);
+      bar.removeEventListener('focusout', onOut);
+      ro.disconnect();
+      mo.disconnect();
+      if (date) date.style.maxWidth = '';
+    };
+  }, []);
+  return (
+    <>
+      <div ref={mark} aria-hidden="true" className="h-0" />
+      <div ref={wrap} className="sticky z-10 mx-auto -mt-7 h-14 w-full max-w-[1280px] px-3 sm:px-6 lg:px-8">
+        <div className="absolute top-1/2 h-14 -translate-y-1/2">
+          <SearchBox />
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -378,7 +518,7 @@ function SkyHeader({ onMenu }: { onMenu: () => void }) {
     <SkyBanner tall collapse>
       <div className="mx-auto flex h-full w-full max-w-[1280px] flex-col px-3 pb-12 pt-[max(0.75rem,env(safe-area-inset-top))] text-white sm:px-6 lg:px-8 lg:pb-14 lg:pt-5">
         {/* The account sits at the far right of the sky (not the content column), so the row leaves it room. */}
-        <div className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 sm:right-6 lg:right-8 lg:top-5">
+        <div data-sky-account className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 sm:right-6 lg:right-8 lg:top-5">
           <UserMenu />
         </div>
         <div className="flex items-center gap-2 pr-12 sm:pr-[230px]">
@@ -477,10 +617,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           {/* A new version: told above everything, the sky included. */}
           <UpdateBanner />
           <SkyHeader onMenu={() => setDrawer(true)} />
-          <div className="relative z-10 mx-auto -mt-7 w-full max-w-[1280px] px-3 sm:px-6 lg:px-8 [[data-sky-stuck]_&]:z-[2]">
-            <SearchBox />
-          </div>
-          <main className="relative min-w-0 flex-1 pb-24 lg:pb-10">
+          <SearchDock />
+          {/* At least a screen tall, so even a short page scrolls far enough for the sky and search to settle into the strip. */}
+          <main className="relative min-h-[100dvh] min-w-0 flex-1 pb-24 lg:pb-10">
             <div key={location.pathname} className="anim-page relative z-[1]">
               {children}
             </div>
