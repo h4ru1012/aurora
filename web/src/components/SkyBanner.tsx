@@ -348,6 +348,13 @@ function useCollapse(on: boolean) {
         el.style.setProperty('--sky-p', '0');
         const a = big.getBoundingClientRect();
         const b = small.getBoundingClientRect();
+        // The block shrinks around its date line, so that point stays put while the block rises.
+        const block = big.closest('[data-sky-big]');
+        const c = block?.getBoundingClientRect();
+        if (c) {
+          el.style.setProperty('--sky-ox', `${Math.round(a.left - c.left)}px`);
+          el.style.setProperty('--sky-oy', `${Math.round(a.top - c.top)}px`);
+        }
         el.style.setProperty('--sky-p', was || '0');
         el.style.setProperty('--sky-dx', `${Math.round(b.left - a.left)}px`);
         el.style.setProperty('--sky-dy', `${Math.round(b.top - a.top)}px`);
@@ -394,6 +401,8 @@ function useCollapse(on: boolean) {
       el.style.removeProperty('--sky-p');
       el.style.removeProperty('--sky-dx');
       el.style.removeProperty('--sky-dy');
+      el.style.removeProperty('--sky-ox');
+      el.style.removeProperty('--sky-oy');
       el.style.removeProperty('--sky-shift');
     };
   }, [on]);
