@@ -46,6 +46,10 @@ const defaults = {
   loginTitle: '내 스토리지,\n어디서든.',
   /** Shown on the login page (empty = nothing). */
   loginNotice: '',
+  /** The line under the site name on link preview cards (Discord, KakaoTalk...); '' = the built-in line. */
+  previewText: '',
+  /** The same for share links ('' = the built-in line). */
+  previewShareText: '',
   trashDays: config.trashDays,
   cdnEnabled: config.cdnFolder !== '',
   cdnFolder: config.cdnFolder || 'CDN',
@@ -170,6 +174,11 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
       }
       case 'loginNotice':
         next.loginNotice = str(v, 300) ?? '';
+        break;
+      case 'previewText':
+      case 'previewShareText':
+        // One line: cards show it as a single paragraph.
+        next[k] = (str(v, 200) ?? '').replace(/\s*[\r\n]+\s*/g, ' ');
         break;
       case 'loginTitle': {
         const s = str(v, 60);

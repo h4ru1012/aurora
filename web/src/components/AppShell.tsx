@@ -367,6 +367,7 @@ function SearchDock() {
     let to = { l: 0, w: 0 };
     let open = { l: 0, w: 0 };
     let date: HTMLElement | null = null;
+    const field = bar.querySelector('input');
     const measure = () => {
       const sky = document.querySelector<HTMLElement>('section[aria-label="하늘"]');
       date = sky?.querySelector<HTMLElement>('[data-sky-when-small]') ?? null;
@@ -423,6 +424,8 @@ function SearchDock() {
       bar.style.setProperty('--search-pl', `${48 * (1 - tight)}px`);
       bar.style.setProperty('--search-pr', `${16 * (1 - tight)}px`);
       bar.style.setProperty('--search-hint', `${Math.max(0, 1 - round * 2)}`);
+      // What was typed (on the search page) would sit under the magnifier: hidden while it is a button.
+      if (field) field.style.color = round > 0.5 ? 'transparent' : '';
       w.toggleAttribute('data-docked', e > 0.5);
     };
     const soon = () => void (frame ||= requestAnimationFrame(update));
