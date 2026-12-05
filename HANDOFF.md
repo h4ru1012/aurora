@@ -8,6 +8,8 @@
 
 **운영 상태**: 운영(ftp.h4ru.xyz)은 **0.3.3**. 사용자가 NAS 빌드까지 했고, 관리 → 설정 → 디스코드에서 세 값 모두 '받음', 메일 테스트도 됨, 디스코드 앱 Redirects(`https://ftp.h4ru.xyz/api/auth/discord/callback`) 등록, 약관을 기본 문구로 초기화하고 '다시 동의 받기' 적용까지 사용자가 함.
 
+**3.8.2 (2026-12-05, 로컬 커밋)**: 오로라는 맑은 밤에만(shader.ts: uCloud < 0.2~0.25 = 서버 weatherFromCode 의 "맑음", 비·눈·안개면 0, 아니면 aurora() 계산도 건너뜀). Edge 로 /api/sky 응답의 날씨를 바꿔 밤 23:30 맑음·구름 조금·비 비교(data/sky-e2e/aurora-compare.png).
+
 **3.8.1 (2026-12-05, 로컬 커밋)**: 띠 안의 날짜 줄·검색창·계정 칩 세로 가운데 맞춤. 하늘 위 첫 줄을 띠 높이(폰 60, sm+ 72)로 고정하고 items-center, 위 여백은 safe-area 만, 계정 칩은 top = safe + 30/36 에 -translate-y-1/2. Edge 로 잼: PC·태블릿 셋 다 36, 폰 셋 다 30.
 
 **3.8.0 (2026-12-05, 로컬 커밋)**: 사용자가 비교 페이지(data/compare/serve.mjs, localhost:3110, 3.7.5/3.7.6/3.7.7 를 3115~3117 에서 나란히, 3103 으로 /api 프록시)로 보고 3.7.6 방식을 고름 → index.css·SkyBanner.tsx 를 3.7.6 으로 되돌림. 새로: 검색창이 스크롤로 띠 안에 들어감(AppShell SearchDock). 감싼 div 는 sticky(top = 띠 줄 가운데 − 28), 위아래는 브라우저가, 마지막 120px 동안 left·width·height 만 smoothstep 으로 바뀜. PC 는 날짜 글 끝(+20, Range 로 잼)부터 계정 칩 왼쪽 12px 까지(최대 440, 최소 220, 날짜 줄은 max-width 로 잘림), 폰은 계정 왼쪽 36px 동그란 돋보기 버튼 → 누르면 날짜 자리까지 0.28s 로 펼쳐짐(focusin/out). 입력칸 scroll-mt-[-200px]·Ctrl K preventScroll(포커스 때 페이지가 위로 튀던 것), main min-h-[100dvh](짧은 페이지도 끝까지 내려가게). 계정 칩에 data-sky-account.

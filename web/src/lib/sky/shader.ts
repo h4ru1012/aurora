@@ -1,5 +1,5 @@
 // The sky, worked out per pixel: air scattering (Rayleigh + Mie + ozone), two cloud layers, four ridges of
-// hills, stars, the moon with its phase and, every night, a soft aurora. Ported from docs/design/sky-shader.html.
+// hills, stars, the moon with its phase and, on clear nights, a soft aurora. Ported from docs/design/sky-shader.html.
 // Sun and moon directions, the moon's phase and the weather come in as uniforms (see SkyBanner).
 export const SKY_FRAG = `
 precision highp float;
@@ -222,7 +222,9 @@ void main(){
   if (night > 0.0 && rd.y > -0.05) {
     float hz = smoothstep(-0.01, 0.1, rd.y);
     sky += stars(rd, px) * night * hz * 0.5;
-    vec4 au = smoothstep(0.0, 1.5, aurora(rd)) * night;
+    // The aurora only on a clear night ('맑음' is under a quarter of the sky clouded), never in rain, snow or fog.
+    float clear = (1.0 - smoothstep(0.2, 0.25, uCloud)) * (1.0 - step(0.01, uRain + uSnow + uFog));
+    vec4 au = clear > 0.0 ? smoothstep(0.0, 1.5, aurora(rd)) * night * clear : vec4(0.0);
     sky = sky * (1.0 - au.a * 0.12) + au.rgb * 0.12;
     float mm = dot(rd, moonDir);
     float md = acos(clamp(mm, -1.0, 1.0));
