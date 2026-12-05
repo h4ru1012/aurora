@@ -516,12 +516,12 @@ function SkyHeader({ onMenu }: { onMenu: () => void }) {
   return (
     // Every tab starts with the tall sky and shrinks it into a strip that stays at the top as the page scrolls.
     <SkyBanner tall collapse>
-      <div className="mx-auto flex h-full w-full max-w-[1280px] flex-col px-3 pb-12 pt-[max(0.75rem,env(safe-area-inset-top))] text-white sm:px-6 lg:px-8 lg:pb-14 lg:pt-5">
+      <div className="mx-auto flex h-full w-full max-w-[1280px] flex-col px-3 pb-12 pt-[env(safe-area-inset-top)] text-white sm:px-6 lg:px-8 lg:pb-14">
         {/* The account sits at the far right of the sky (not the content column), so the row leaves it room. */}
-        <div data-sky-account className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 sm:right-6 lg:right-8 lg:top-5">
+        <div data-sky-account className="absolute right-3 top-[calc(env(safe-area-inset-top)+30px)] z-10 -translate-y-1/2 sm:right-6 sm:top-[calc(env(safe-area-inset-top)+36px)] lg:right-8">
           <UserMenu />
         </div>
-        <div className="flex items-center gap-2 pr-12 sm:pr-[230px]">
+        <div className="flex h-[60px] shrink-0 items-center gap-2 pr-12 sm:h-[72px] sm:pr-[230px]">
           <Button variant="ghost" size="icon" className="text-white hover:bg-black/25 hover:text-white lg:hidden" onClick={onMenu}>
             <Menu />
             <span className="sr-only">메뉴</span>
