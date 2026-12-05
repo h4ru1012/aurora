@@ -14,8 +14,9 @@ export function startSmoothScroll(): void {
   if (!window.matchMedia('(pointer: fine)').matches) return;
   lenis = new Lenis({
     autoRaf: true,
-    // How much of the way to the target each frame covers: lower = longer glide.
-    lerp: 0.12,
+    // How much of the way to the target each frame covers (at 60 fps): lower = longer glide, higher = snappier.
+    // 0.16 follows the wheel quickly and still eases out softly.
+    lerp: 0.16,
     wheelMultiplier: 1,
     // Touch stays native even on a laptop with a touch screen.
     syncTouch: false,

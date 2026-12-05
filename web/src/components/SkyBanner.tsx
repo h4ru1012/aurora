@@ -289,9 +289,17 @@ function SkyCanvas({ place, weather, onFail, height }: { place: SkyPlace | null;
   const key = `${place?.lat},${place?.lon},${weather?.cloud},${weather?.rain},${weather?.snow},${weather?.fog}`;
   useEffect(() => redraw.current(), [key]);
 
-  // A banner that shrinks while scrolling keeps its full-size picture and slides it up (--sky-shift), so the strip
+  // A banner that shrinks while scrolling keeps its full-size picture and slides it (--sky-shift), so the strip
   // shows the sky just above the ridge; scrolling never makes the sky redraw or stretch.
-  if (height) return <canvas ref={ref} aria-hidden="true" className="absolute inset-x-0 top-[var(--sky-shift,0px)] block w-full" style={{ height }} />;
+  if (height)
+    return (
+      <canvas
+        ref={ref}
+        aria-hidden="true"
+        className="absolute inset-x-0 top-0 block w-full will-change-transform [transform:translate3d(0,var(--sky-shift,0px),0)]"
+        style={{ height }}
+      />
+    );
   return <canvas ref={ref} aria-hidden="true" className="absolute inset-0 block size-full" />;
 }
 
@@ -305,8 +313,10 @@ function collapseSizes(safeTop: number) {
 
 /**
  * Shrinks the banner as the page scrolls, down to a strip that stays at the top.
- * The space it gives up becomes margin under it, so the page below never jumps.
- * Sets --sky-p on the banner (0 = full, 1 = strip) for what sits on it, and data-sky-stuck on <html> once it is a strip.
+ * The banner keeps its full height and is sticky with a negative top, so it slides up until only its bottom
+ * strip shows; what sits on it is moved back down by the same amount (--sky-s). Only transforms and opacity
+ * change while scrolling, never sizes, so the browser never has to lay the page out again mid-scroll.
+ * Sets --sky-p on the banner (0 = full, 1 = strip) and data-sky-stuck on <html> once it is a strip.
  */
 function useCollapse(on: boolean) {
   const ref = useRef<HTMLElement>(null);
@@ -322,31 +332,47 @@ function useCollapse(on: boolean) {
       return;
     }
     let frame = 0;
+    let size = collapseSizes(0);
+    let start = 0;
+    // Sizes and where the banner starts change only on resize (or a notice above it coming and going).
+    const measure = () => {
+      size = collapseSizes(probe.current?.offsetHeight ?? 0);
+      setFull(size.full);
+      el.style.top = `${size.min - size.full}px`;
+      start = top.current ? top.current.getBoundingClientRect().top + window.scrollY : 0;
+    };
     const update = () => {
       frame = 0;
-      const { full: f, min } = collapseSizes(probe.current?.offsetHeight ?? 0);
-      setFull(f);
-      // Shrinking starts once the banner reaches the top of the window, not before.
-      const start = top.current ? top.current.getBoundingClientRect().top + window.scrollY : 0;
-      const h = Math.max(min, f - Math.max(0, window.scrollY - start));
-      const p = f > min ? (f - h) / (f - min) : 1;
-      el.style.height = `${h}px`;
-      el.style.marginBottom = `${f - h}px`;
+      const { full: f, min } = size;
+      // How far it has slid up: from when it reaches the top of the window until only the strip is left.
+      const s = Math.min(f - min, Math.max(0, window.scrollY - start));
+      const p = f > min ? s / (f - min) : 1;
+      el.style.setProperty('--sky-s', `${s}px`);
       el.style.setProperty('--sky-p', p.toFixed(3));
-      el.style.setProperty('--sky-shift', `${Math.round(-(f - h) * 0.62)}px`);
+      // The picture moves a little less than the banner, so the strip shows the sky just above the ridge.
+      el.style.setProperty('--sky-shift', `${Math.round(s * 0.38)}px`);
       root.toggleAttribute('data-sky-stuck', p >= 1);
     };
     const soon = () => void (frame ||= requestAnimationFrame(update));
+    const resized = () => {
+      measure();
+      soon();
+    };
+    measure();
     update();
     window.addEventListener('scroll', soon, { passive: true });
-    window.addEventListener('resize', soon);
+    window.addEventListener('resize', resized);
+    // A notice above the banner (new version) appearing or going away moves where it starts.
+    const ro = new ResizeObserver(resized);
+    if (el.parentElement) ro.observe(el.parentElement);
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener('scroll', soon);
-      window.removeEventListener('resize', soon);
+      window.removeEventListener('resize', resized);
+      ro.disconnect();
       root.removeAttribute('data-sky-stuck');
-      el.style.height = '';
-      el.style.marginBottom = '';
+      el.style.top = '';
+      el.style.removeProperty('--sky-s');
       el.style.removeProperty('--sky-p');
       el.style.removeProperty('--sky-shift');
     };
@@ -385,7 +411,7 @@ export function SkyBanner({ tall, collapse = false, children }: { tall: boolean;
         {!failed && <SkyCanvas place={place} weather={data?.weather ?? null} onFail={() => setFailed(true)} height={collapse ? c.full : undefined} />}
         {/* Keeps white text readable on a bright or cloudy sky. */}
         <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(100deg,rgba(8,12,32,0.42),rgba(8,12,32,0.12)_45%,transparent_70%)]" />
-        <div className="relative h-full">{children}</div>
+        <div className={cn('relative h-full', collapse && 'will-change-transform [transform:translate3d(0,var(--sky-s,0px),0)]')}>{children}</div>
       </section>
     </>
   );
