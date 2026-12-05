@@ -470,16 +470,23 @@
   animation: aurora-pop 380ms var(--ease-spring) backwards;
 }
 /*
- * The sky banner shrinking into its strip (SkyBanner useCollapse sets --sky-p 0..1 and --sky-dx/--sky-dy, the way
- * from the big date line to the strip's one). The big block glides up into the strip: its date line becomes the
- * strip's date line, and the rest (greeting, notes, gauge) fades on the way.
+ * The sky banner shrinking into its strip (SkyBanner useCollapse sets --sky-p 0..1, --sky-dx/--sky-dy, the way
+ * from the big date line to the strip's one, and --sky-ox/--sky-oy, where that date line sits in the block).
+ * The whole text block rises and gets smaller around its date line, which lands on the strip's date line at its
+ * own size (it is scaled back up by the same amount); the greeting, notes and gauge shrink with it and fade late.
  */
 [data-sky-big] {
-  transform: translate3d(calc(var(--sky-dx, 0px) * var(--sky-p, 0)), calc(var(--sky-dy, 0px) * var(--sky-p, 0)), 0);
+  --sky-k: calc(1 - 0.5 * var(--sky-p, 0));
+  transform-origin: var(--sky-ox, 0px) var(--sky-oy, 0px);
+  transform: translate3d(calc(var(--sky-dx, 0px) * var(--sky-p, 0)), calc(var(--sky-dy, 0px) * var(--sky-p, 0)), 0) scale(var(--sky-k));
   will-change: transform;
 }
+[data-sky-big] [data-sky-when-big] {
+  transform-origin: 0 0;
+  transform: scale(calc(1 / var(--sky-k)));
+}
 [data-sky-fade] {
-  opacity: clamp(0, calc(1 - var(--sky-p, 0) * 2.2), 1);
+  opacity: clamp(0, calc((0.8 - var(--sky-p, 0)) * 2.5), 1);
 }
 [data-sky-when-big] {
   opacity: clamp(0, calc((1 - var(--sky-p, 0)) * 12), 1);

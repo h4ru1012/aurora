@@ -8,6 +8,8 @@
 
 **운영 상태**: 운영(ftp.h4ru.xyz)은 **0.3.3**. 사용자가 NAS 빌드까지 했고, 관리 → 설정 → 디스코드에서 세 값 모두 '받음', 메일 테스트도 됨, 디스코드 앱 Redirects(`https://ftp.h4ru.xyz/api/auth/discord/callback`) 등록, 약관을 기본 문구로 초기화하고 '다시 동의 받기' 적용까지 사용자가 함.
 
+**3.7.6 (2026-12-05, 로컬 커밋)**: 하늘 글 묶음(날짜 줄·인사말·안내, 저장 공간은 게이지·알약까지)이 통째로 올라가면서 절반 크기까지 작아짐. 날짜 줄 자리를 중심으로 줄이고(--sky-ox/--sky-oy, measure 에서 잼) 날짜 줄만 거꾸로 키워서 제 크기로 띠의 날짜 줄에 닿음. 나머지는 p 0.4 부터 흐려져 0.8 에서 사라짐. Edge 사진 data/sky-e2e/glide-*.png.
+
 **3.7.5 (2026-12-05, 로컬 커밋)**: 하늘 배너 글자가 스크롤하면 아래로 밀려 검색창 뒤로 들어가던 것 → 큰 날짜 줄이 위로 미끄러져 띠의 작은 날짜 줄 자리로 가고(끝에서 둘이 바뀜), 인사말·안내·저장 공간 게이지·알약은 가는 동안 사라짐. index.css 의 [data-sky-big]/[data-sky-fade]/[data-sky-when-big]/[data-sky-when-small] 규칙 + useCollapse 가 --sky-dx/--sky-dy(큰 날짜 줄 → 작은 날짜 줄 거리, 크기 바뀔 때·내용 바뀔 때 MutationObserver 로 다시 잼). Lenis lerp 0.2·wheelMultiplier 1.15(더 빠르게). Edge 로 PC·폰·저장 공간 스크롤 0~400 사진 확인(data/sky-e2e/glide-*.png).
 
 **3.7.4 (2026-12-05, 로컬 커밋)**: 스크롤 더 부드럽고 빠르게. (1) 하늘 배너가 매 프레임 높이(height·margin)를 바꾸던 것 → 높이 고정 + sticky top 음수(min - full), 스크롤 중엔 --sky-s(내용을 다시 내리는 translate3d)·--sky-shift(그림 translate, 0.38배)·--sky-p(투명도)만 바뀜 = 페이지 다시 배치(layout) 없음. 크기·시작 위치는 resize/부모 ResizeObserver 때만 잼. (2) Lenis lerp 0.12 → 0.16(휠에 더 빨리 따라옴). Edge 로 PC 1280·폰 390·저장 공간에서 스크롤 0/100/250/400/1200 위치가 예전과 같음(띠 72/60px, 계정 칸 고정, 검색창 붙음) 확인.
