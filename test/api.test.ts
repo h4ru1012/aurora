@@ -1429,3 +1429,19 @@ test('folder icons: the server accepts exactly the icons the screen can draw', (
   const web = fs.readFileSync(path.join(root, 'web/src/components/FileIcon.tsx'), 'utf8');
   assert.deepEqual([...server.matchAll(/'(\w+)'/g)].map((m) => m[1]), [...web.matchAll(/\{ key: '(\w+)'/g)].map((m) => m[1]));
 });
+
+test('link previews: pages carry Open Graph tags, preview bots are not logged as visits, /.well-known is not a page', async () => {
+  const bot = 'Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)';
+  const r = await fetch(base + '/files', { headers: { 'user-agent': bot } });
+  assert.equal(r.status, 200);
+  const html = await r.text();
+  assert.match(html, /<meta property="og:title" content="테스트 NAS" \/>/);
+  assert.match(html, /<meta property="og:image" content="[^"]+\/icon-512\.png" \/>/);
+  assert.match(html, /<meta name="twitter:card" content="summary" \/>/);
+  const shared = await (await fetch(base + '/s/AbCdEfGhIj', { headers: { 'user-agent': bot } })).text();
+  assert.match(shared, /og:title" content="테스트 NAS · 공유 링크"/);
+  assert.equal((await fetch(base + '/.well-known/discord', { headers: { 'user-agent': bot } })).status, 404);
+  assert.equal((await fetch(base + '/icon-512.png')).status, 200);
+  const log = (await admin.req('GET', '/api/admin/activity?limit=100')).json.activity as { action: string; ua: string | null }[];
+  assert.ok(!log.some((x) => x.action === 'visit' && x.ua?.includes('Discordbot')));
+});
