@@ -8,6 +8,8 @@
 
 **운영 상태**: 운영(ftp.h4ru.xyz)은 **0.3.3**. 사용자가 NAS 빌드까지 했고, 관리 → 설정 → 디스코드에서 세 값 모두 '받음', 메일 테스트도 됨, 디스코드 앱 Redirects(`https://ftp.h4ru.xyz/api/auth/discord/callback`) 등록, 약관을 기본 문구로 초기화하고 '다시 동의 받기' 적용까지 사용자가 함.
 
+**3.10.2 (2026-12-06, 로컬 커밋)**: (1) 링크 미리보기 설명 칸을 비우면 기본 문구 대신 설명 태그(description·og:description·twitter:description)를 아예 안 넣음 — PREVIEW_TEXT/PREVIEW_SHARE_TEXT 상수 삭제, 설정 안내·placeholder("비우면 설명 없음") 바꿈. (2) 공유 링크 카드 제목: 비밀번호 없는 살아 있는 링크면 공유한 파일·폴더 이름(sharedTitle, <title>·og:title·twitter:title), 비밀번호 걸린 링크는 "비밀번호가 걸린 공유 링크"(내용은 안 드러냄), 없거나 만료면 예전대로 "사이트 이름 · 공유 링크". og:site_name 은 그대로 사이트 이름. 테스트 보강(39개 통과), 시험 서버에서 열린/잠긴 링크 제목 확인.
+
 **3.10.1 (2026-12-06, 로컬 커밋)**: 관리 → 설정 "서버 위치"의 위치 찾기가 설정 <form> 안의 <form> 이라, 찾기(버튼·Enter)를 누르면 React 가 submit 을 바깥 폼으로도 올려 보내 설정 전체 저장 + me/settings 다시 불러오기(새로고침처럼 보임)가 일어나던 것 → 안쪽을 div + 버튼 onClick + Enter onKeyDown(한글 조합 중 제외)으로 바꿈. 다른 폼 겹침은 없음(grep 확인). 브라우저에서 찾기·Enter 둘 다 검색 요청만 나가고 저장·새로고침 없는 것 확인.
 
 **3.10.0 (2026-12-06, 로컬 커밋)**: (1) 관리 → 설정 "링크 미리보기 설명" 두 칸(previewText 사이트, previewShareText 공유 링크; 200자, 한 줄로, 비우면 기본 문구 PREVIEW_TEXT/PREVIEW_SHARE_TEXT). (2) 리뷰로 고친 것: withPreview 의 html.replace 가 문자열 치환이라 사이트 이름·설명의 "$&"·"$'" 가 HTML 을 망가뜨리던 것 → 함수 치환. 미리보기 봇 UA 면 아예 안 남기던 것 → 로그인 안 한 봇은 'preview'("링크 미리보기", 주소당 30분 한 번, 디스코드 알림 없음)로 남김(봇인 척 숨기기 막음), 활동 기록 auth 묶음에 포함. 폰에서 돋보기 버튼일 때 검색어 글자가 돋보기 밑에 겹치던 것 숨김. (3) 보안 헤더: x-frame-options DENY(파일 응답은 SAMEORIGIN — 앱 안 PDF/텍스트 미리보기 iframe), permissions-policy(위치는 self, 카메라·마이크·결제·USB 끔), cross-origin-opener-policy same-origin, HTTPS 요청이면 HSTS 180일(서브도메인 미포함), 쓰기 요청에 sec-fetch-site: cross-site 면 Origin 없어도 403. 테스트 2개 추가/보강(39개).
