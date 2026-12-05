@@ -8,6 +8,8 @@
 
 **운영 상태**: 운영(ftp.h4ru.xyz)은 **0.3.3**. 사용자가 NAS 빌드까지 했고, 관리 → 설정 → 디스코드에서 세 값 모두 '받음', 메일 테스트도 됨, 디스코드 앱 Redirects(`https://ftp.h4ru.xyz/api/auth/discord/callback`) 등록, 약관을 기본 문구로 초기화하고 '다시 동의 받기' 적용까지 사용자가 함.
 
+**3.6.2 (2026-12-05, 로컬 커밋)**: 계정 칸에 이름·@아이디·등급을 PC(lg)부터가 아니라 태블릿 너비(sm, 640px)부터 보이게(폰은 동그라미만). 윗줄 오른쪽 여백도 sm 부터.
+
 **3.6.1 (2026-12-05, 로컬 커밋)**: 하늘 배너 오른쪽 위 계정 칸 — 내용 열(최대 1280) 안이 아니라 하늘 맨 오른쪽 끝(right-3/6/8, 위 safe-area)으로 절대 위치, 유리 느낌(흰 10% 바탕·흰 20% 테두리·backdrop-blur-md·saturate 150·그림자). 윗줄은 계정 칸 자리만큼 오른쪽 여백(pr-12, lg pr-230px).
 
 **3.6.0 (2026-12-05, 로컬 커밋)**: 부드러운 휠 스크롤 — 패키지 lenis(최신 1.3.x), `web/src/lib/smoothScroll.ts`, main.tsx 에서 시작. 마우스·트랙패드(pointer: fine)에서만, 터치는 그대로(syncTouch false), 움직임 줄이기 설정이면 끔. lerp 0.12. 창·메뉴·목록(role=dialog/menu/listbox, radix popper, data-lenis-prevent)과 스스로 스크롤하는 칸은 기본 스크롤(allowNestedScroll), Radix 가 body 를 잠그면(data-scroll-locked) 페이지 휠 무시. 하늘 배너 줄어들기는 window scroll 이벤트 그대로라 같이 부드러워짐. 확인: 3102 에서 html.lenis, 휠이 나눠서 움직임, 잠금 중엔 안 움직임 — 단 미리보기 창이 뒤에 있어 초당 5프레임이라 실제 부드러운 느낌은 사람 눈으로 못 봄.
