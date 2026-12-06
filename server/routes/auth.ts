@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   FailureLimiter,
   burnPasswordCheck,
@@ -18,7 +18,7 @@ import {
 import { config } from '../config.ts';
 import { getSettings } from '../settings.ts';
 import { needsSetup } from './setup.ts';
-import { db, DEFAULT_PERMS, nextUserId, type Invite } from '../db.ts';
+import { db, DEFAULT_PERMS, nextUserId, type Invite, type User } from '../db.ts';
 import { fail } from '../util.ts';
 import { audit } from '../audit.ts';
 import { BLOCKED_MESSAGE, isBlocked, recordLoginFailure } from '../blocks.ts';
@@ -28,13 +28,20 @@ import { usageOf } from '../limits.ts';
 import { retireAccountFiles } from './fs.ts';
 import { legalDocs } from '../legal.ts';
 import { checkCode, cleanEmail, EMAIL_RE, emailRequired, emailTaken, MailRateError, pendingEmail, sendCode } from '../email.ts';
-import { mailError, mailInfo } from '../mail.ts';
+import { idMail, mailError, mailInfo, sendMail } from '../mail.ts';
 import { BROWSER_COOKIE, browserCookieOptions, discordConfigured, fetchAccount, passOwner, signupNeedsDiscord, signupPass, startLogin, takeState } from '../discord.ts';
 
 export const USERNAME_RE = /^[A-Za-z0-9]{4,20}$/;
 export const MIN_PASSWORD = 8;
 
 const signupLimiter = new FailureLimiter(5, 60 * 60 * 1000);
+/** 아이디·비밀번호 찾기: a few tries per address an hour, so it can't be used to flood someone's inbox. */
+const findLimiter = new FailureLimiter(6, 60 * 60 * 1000);
+const findMailLimiter = new FailureLimiter(3, 60 * 60 * 1000);
+const FIND_OFF = '이 사이트는 메일을 보낼 수 없어서 찾기를 쓸 수 없어요. 관리자에게 물어봐 주세요.';
+/** Accounts that may get their id or a new password: confirmed address, not switched off by the admin. */
+const recoverable = (email: string) =>
+  (db.prepare("SELECT * FROM users WHERE email = ? COLLATE NOCASE AND email_verified_at IS NOT NULL AND status <> 'disabled' ORDER BY id").all(email) as unknown as User[]);
 
 export function validPassword(p: unknown): p is string {
   return typeof p === 'string' && p.length >= MIN_PASSWORD && p.length <= 200;
@@ -56,6 +63,8 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       // How long the trash keeps things, and whether signing up asks to agree to the terms.
       trashDays: s.trashDays,
       legalRequired: s.legalRequired,
+      // 아이디·비밀번호 찾기 needs a mail server.
+      canRecover: mailInfo().configured,
     };
   });
 
@@ -136,6 +145,62 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       return fail(reply, 502, `메일을 보내지 못했어요. ${mailError(err)}`);
     }
     return { ok: true, email: to };
+  });
+
+  // ------------------------------------------------------------ 아이디·비밀번호 찾기
+  // Both answer the same whether or not an account matches, so they can't be used to find out who has one here;
+  // anything about the account goes only to its confirmed address.
+  const findGate = (req: FastifyRequest, reply: FastifyReply, email: string) => {
+    const ip = clientInfo(req).ip ?? '';
+    if (isBlocked(ip)) return fail(reply, 403, BLOCKED_MESSAGE);
+    if (!mailInfo().configured) return fail(reply, 503, FIND_OFF);
+    if (!EMAIL_RE.test(email)) return fail(reply, 400, '이메일 주소를 확인해 주세요.');
+    if (findLimiter.isBlocked(ip) || findMailLimiter.isBlocked(email)) return fail(reply, 429, '찾기를 너무 많이 했어요. 한 시간 뒤에 다시 해 주세요.');
+    findLimiter.recordFailure(ip);
+    findMailLimiter.recordFailure(email);
+    return null;
+  };
+
+  app.post<{ Body: { email?: unknown } }>('/api/auth/find-id', async (req, reply) => {
+    const email = cleanEmail(req.body?.email);
+    const stop = findGate(req, reply, email);
+    if (stop) return stop;
+    const found = recoverable(email);
+    if (found.length) {
+      audit(req, 'find-id', { userId: found[0].id, detail: found.map((u) => u.username).join(', ') });
+      // Not awaited: a reply that takes longer when the address is known would give it away.
+      sendMail(email, '아이디 찾기', idMail(found.map((u) => u.username))).catch((err) => req.log.warn({ err }, 'find-id mail'));
+    }
+    return { ok: true };
+  });
+
+  app.post<{ Body: { username?: unknown; email?: unknown } }>('/api/auth/reset/start', async (req, reply) => {
+    const email = cleanEmail(req.body?.email);
+    const stop = findGate(req, reply, email);
+    if (stop) return stop;
+    const name = typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase() : '';
+    const u = recoverable(email).find((x) => x.username.toLowerCase() === name);
+    if (u) {
+      audit(req, 'password-reset-request', { userId: u.id });
+      sendCode(u, email, 'reset').catch((err) => {
+        if (!(err instanceof MailRateError)) req.log.warn({ err }, 'reset mail');
+      });
+    }
+    return { ok: true };
+  });
+
+  app.post<{ Body: { username?: unknown; code?: unknown; password?: unknown } }>('/api/auth/reset/finish', async (req, reply) => {
+    if (isBlocked(clientInfo(req).ip)) return fail(reply, 403, BLOCKED_MESSAGE);
+    const { username, code, password } = req.body ?? {};
+    if (!validPassword(password)) return fail(reply, 400, `새 비밀번호는 ${MIN_PASSWORD}자 이상이어야 해요.`);
+    const u = typeof username === 'string' ? users.byUsername(username.trim()) : undefined;
+    if (!u || u.status === 'disabled') return fail(reply, 400, '보낸 코드가 없어요. 코드를 다시 받아 주세요.');
+    const r = checkCode(u.id, code, 'reset');
+    if (!r.ok) return fail(reply, 400, r.message);
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), u.id);
+    destroyUserSessions(u.id); // whoever was logged in with the old password is logged out
+    audit(req, 'password-reset', { userId: u.id });
+    return { ok: true };
   });
 
   // Add or change one's e-mail: a code goes to the new address; it counts once typed in.

@@ -46,13 +46,20 @@ export function emailTaken(email: string, exceptUserId?: number): boolean {
 
 export class MailRateError extends Error {}
 
+export type CodePurpose = 'signup' | 'change' | 'reset';
+
 const hashCode = (userId: number, code: string) => sha256(`${userId}:${code}`);
 
-/** Sends a fresh 8-digit code. purpose 'signup' = the account's first address, 'change' = a new address. */
-export async function sendCode(user: User, email: string, purpose: 'signup' | 'change'): Promise<void> {
+/**
+ * Sends a fresh 8-digit code. purpose 'signup' = the account's first address, 'change' = a new address,
+ * 'reset' = 비밀번호 찾기 (to the address the account already confirmed).
+ */
+export async function sendCode(user: User, email: string, purpose: CodePurpose): Promise<void> {
   const now = Date.now();
   const sends = db.prepare('SELECT at FROM email_sends WHERE user_id = ? AND at > ? ORDER BY at DESC').all(user.id, now - 3_600_000) as { at: number }[];
-  if (sends[0] && now - sends[0].at < 60_000) throw new MailRateError('방금 보냈어요. 1분 뒤에 다시 보내 주세요.');
+  // The one-minute wait is for "send it again"; a code for something else (비밀번호 찾기 right after signing up) goes.
+  const last = db.prepare('SELECT purpose FROM email_codes WHERE user_id = ?').get(user.id) as { purpose: string } | undefined;
+  if (sends[0] && now - sends[0].at < 60_000 && last?.purpose === purpose) throw new MailRateError('방금 보냈어요. 1분 뒤에 다시 보내 주세요.');
   if (sends.length >= 5) throw new MailRateError('한 시간에 5번까지만 보낼 수 있어요. 나중에 다시 해 주세요.');
 
   const code = String(crypto.randomInt(0, 100_000_000)).padStart(8, '0');
@@ -69,19 +76,27 @@ export const pendingEmail = (userId: number) =>
 
 export type CheckResult = { ok: true; email: string; purpose: string } | { ok: false; message: string };
 
-/** Checks a typed code; on success the address becomes the member's confirmed e-mail. */
-export function checkCode(userId: number, input: unknown): CheckResult {
+/**
+ * Checks a typed code; on success the address becomes the member's confirmed e-mail. A 비밀번호 찾기 code
+ * works only where it is asked for (`reset`), and the e-mail codes only where those are, so neither can stand
+ * in for the other.
+ */
+export function checkCode(userId: number, input: unknown, want: 'email' | 'reset' = 'email'): CheckResult {
   const code = String(input ?? '').replace(/\D/g, '');
   const row = db.prepare('SELECT * FROM email_codes WHERE user_id = ?').get(userId) as
     | { email: string; purpose: string; code_hash: string; attempts: number; expires_at: number }
     | undefined;
-  if (!row) return { ok: false, message: '보낸 코드가 없어요. 코드를 다시 받아 주세요.' };
+  if (!row || (row.purpose === 'reset') !== (want === 'reset')) return { ok: false, message: '보낸 코드가 없어요. 코드를 다시 받아 주세요.' };
   if (row.expires_at < Date.now()) return { ok: false, message: `코드는 ${CODE_MINUTES}분 동안만 쓸 수 있어요. 다시 받아 주세요.` };
   if (row.attempts >= MAX_TRIES) return { ok: false, message: '여러 번 틀려서 이 코드는 더 못 써요. 다시 받아 주세요.' };
   if (code.length !== 8 || hashCode(userId, code) !== row.code_hash) {
     db.prepare('UPDATE email_codes SET attempts = attempts + 1 WHERE user_id = ?').run(userId);
     const left = MAX_TRIES - row.attempts - 1;
     return { ok: false, message: left > 0 ? `코드가 맞지 않아요. (${left}번 더 할 수 있어요)` : '여러 번 틀려서 이 코드는 더 못 써요. 다시 받아 주세요.' };
+  }
+  if (row.purpose === 'reset') {
+    db.prepare('DELETE FROM email_codes WHERE user_id = ?').run(userId);
+    return { ok: true, email: row.email, purpose: row.purpose };
   }
   if (emailTaken(row.email, userId)) return { ok: false, message: '그새 다른 계정이 이 이메일을 쓰게 됐어요. 다른 주소로 해 주세요.' };
   db.prepare('UPDATE users SET email = ?, email_verified_at = ? WHERE id = ?').run(row.email, Date.now(), userId);

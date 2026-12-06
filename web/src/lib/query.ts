@@ -23,6 +23,8 @@ export interface MeResponse {
   shareDefaultDays?: number;
   trashDays?: number;
   legalRequired?: boolean;
+  /** 아이디·비밀번호 찾기 works (a mail server is connected). */
+  canRecover?: boolean;
 }
 
 export function useMe() {

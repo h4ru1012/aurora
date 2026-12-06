@@ -1537,3 +1537,59 @@ test('security headers on every answer; cross-site writes refused even without O
   const w = await fetch(base + '/api/auth/logout', { method: 'POST', headers: { 'sec-fetch-site': 'cross-site', cookie: admin.cookie } });
   assert.equal(w.status, 403);
 });
+
+test('아이디·비밀번호 찾기: by mail only, same answer whether or not an account matches', async () => {
+  const mailDir = path.join(tmp, 'mail');
+  const mailsTo = (to: string) =>
+    fs.readdirSync(mailDir).sort().map((f) => JSON.parse(fs.readFileSync(path.join(mailDir, f), 'utf8')) as { to: string; subject: string; text: string }).filter((m) => m.to === to);
+  const post = (url: string, body: unknown, ip: string) =>
+    fetch(base + url, { method: 'POST', headers: { 'content-type': 'application/json', origin: base, 'x-forwarded-for': ip }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, json: await r.json() }));
+  const wait = () => new Promise((r) => setTimeout(r, 300));
+  assert.equal((await fetch(base + '/api/me').then((r) => r.json())).canRecover, true);
+
+  // A member with a confirmed address.
+  const before = (await admin.req('GET', '/api/admin/settings')).json.settings.emailVerification;
+  await admin.req('PATCH', '/api/admin/settings', { emailVerification: true });
+  const inv = (await admin.req('POST', '/api/admin/invites', { days: 1, maxUses: 1 })).json.invite;
+  assert.equal((await post('/api/auth/signup', { agree: true, username: 'find1', name: '찾기', password: 'find1-pass', email: 'find1@example.com', inviteCode: inv.code }, '192.0.2.160')).status, 201);
+  const signupCode = /: (\d{4}) (\d{4})/.exec(mailsTo('find1@example.com').pop()!.text)!.slice(1).join('');
+  assert.equal((await post('/api/auth/verify', { username: 'find1', code: signupCode }, '192.0.2.160')).status, 200);
+  const id = (await admin.req('GET', '/api/admin/users')).json.users.find((u: { username: string }) => u.username === 'find1').id;
+  await admin.req('PATCH', `/api/admin/users/${id}`, { status: 'active' });
+
+  // 아이디 찾기: the id goes to the address; an unknown address gets the very same answer and no mail.
+  const known = await post('/api/auth/find-id', { email: 'FIND1@example.com' }, '192.0.2.161');
+  const unknown = await post('/api/auth/find-id', { email: 'nobody@example.com' }, '192.0.2.161');
+  assert.deepEqual([known.status, known.json], [200, { ok: true }]);
+  assert.deepEqual([unknown.status, unknown.json], [200, { ok: true }]);
+  await wait();
+  assert.match(mailsTo('find1@example.com').pop()!.text, /등록된 아이디예요: find1/);
+  assert.equal(mailsTo('nobody@example.com').length, 0);
+  assert.equal((await post('/api/auth/find-id', { email: 'not-an-email' }, '192.0.2.161')).status, 400);
+
+  // 비밀번호 찾기: the wrong id for the address sends nothing; the right one sends a code.
+  const n = mailsTo('find1@example.com').length;
+  assert.equal((await post('/api/auth/reset/start', { username: 'someone', email: 'find1@example.com' }, '192.0.2.162')).status, 200);
+  await wait();
+  assert.equal(mailsTo('find1@example.com').length, n);
+  const logged = new Client();
+  assert.equal((await logged.req('POST', '/api/auth/login', { username: 'find1', password: 'find1-pass' })).status, 200);
+  assert.equal((await post('/api/auth/reset/start', { username: 'find1', email: 'find1@example.com' }, '192.0.2.162')).status, 200);
+  await wait();
+  const mail = mailsTo('find1@example.com').pop()!;
+  assert.match(mail.text, /비밀번호 찾기 코드/);
+  const code = /: (\d{4}) (\d{4})/.exec(mail.text)!.slice(1).join('');
+  // The code only works on this screen (not as an e-mail confirmation), and only with a long enough password.
+  assert.equal((await post('/api/auth/verify', { username: 'find1', code }, '192.0.2.162')).status, 400);
+  assert.equal((await post('/api/auth/reset/finish', { username: 'find1', code, password: 'short' }, '192.0.2.162')).status, 400);
+  assert.equal((await post('/api/auth/reset/finish', { username: 'find1', code: '00000000', password: 'find1-new-pass' }, '192.0.2.162')).status, 400);
+  assert.equal((await post('/api/auth/reset/finish', { username: 'find1', code, password: 'find1-new-pass' }, '192.0.2.162')).status, 200);
+  // Used once; the old password and the old logins are gone.
+  assert.equal((await post('/api/auth/reset/finish', { username: 'find1', code, password: 'find1-other-pass' }, '192.0.2.162')).status, 400);
+  assert.equal((await logged.req('GET', '/api/me')).json.user, null);
+  assert.equal((await new Client().req('POST', '/api/auth/login', { username: 'find1', password: 'find1-pass' })).status, 401);
+  assert.equal((await new Client().req('POST', '/api/auth/login', { username: 'find1', password: 'find1-new-pass' })).status, 200);
+  const log = (await admin.req('GET', '/api/admin/activity?limit=50')).json.activity as { action: string }[];
+  assert.ok(['find-id', 'password-reset-request', 'password-reset'].every((a) => log.some((x) => x.action === a)));
+  await admin.req('PATCH', '/api/admin/settings', { emailVerification: before });
+});
