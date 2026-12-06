@@ -22,6 +22,7 @@ import { purgeStaleUploads, uploadRoutes } from './routes/upload.ts';
 import { fail, fsErrorMessage, sendStatus } from './util.ts';
 import { PathError } from './files.ts';
 import { auditVisit } from './audit.ts';
+import { eventRoutes } from './events.ts';
 import { blockWholeSite, purgeOldFailures } from './blocks.ts';
 import { purgeOldCodes } from './email.ts';
 import { serverAlert } from './notify.ts';
@@ -119,6 +120,7 @@ export async function buildApp() {
   await app.register(skyRoutes);
   await app.register(storageRoutes);
   await app.register(setupRoutes);
+  await app.register(eventRoutes);
 
   app.get('/healthz', async () => ({ ok: true }));
   // The static plugin answers "/" (a folder) with 403; the app decides where to go.

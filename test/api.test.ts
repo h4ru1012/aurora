@@ -1465,6 +1465,65 @@ test('link previews: pages carry Open Graph tags, preview bots are not logged as
   assert.equal((await admin.req('PATCH', '/api/admin/settings', { previewText: '' })).status, 200);
 });
 
+test('live updates: open pages hear what kind of thing changed, members only about their own folders', async () => {
+  /** Opens /api/events and collects the topics of each message until stopped. */
+  const listen = async (c: Client) => {
+    const ctl = new AbortController();
+    const res = await fetch(base + '/api/events', { headers: { cookie: c.cookie }, signal: ctl.signal });
+    const got: string[][] = [];
+    const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+    let buf = '';
+    const pump = (async () => {
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) return;
+          buf += value;
+          for (const m of buf.matchAll(/^data: (.*)$/gm)) got.push(JSON.parse(m[1]).topics);
+          buf = buf.slice(buf.lastIndexOf('\n') + 1);
+        }
+      } catch {
+        /* stopped */
+      }
+    })();
+    return { res, got, stop: async () => (ctl.abort(), await pump) };
+  };
+  assert.equal((await fetch(base + '/api/events')).status, 401);
+
+  const before = (await admin.req('GET', '/api/admin/settings')).json.settings.emailVerification;
+  await admin.req('PATCH', '/api/admin/settings', { emailVerification: false });
+  const m = new Client();
+  const inv = (await admin.req('POST', '/api/admin/invites', { days: 1, maxUses: 1 })).json.invite;
+  // From an address of its own (sign-ups are limited per address, and earlier tests used them up).
+  const su = await fetch(base + '/api/auth/signup', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: base, 'x-forwarded-for': '192.0.2.150' },
+    body: JSON.stringify({ agree: true, username: 'live1', name: '실시간', password: 'live1-pass', inviteCode: inv.code }),
+  });
+  assert.equal(su.status, 201);
+  const id = (await admin.req('GET', '/api/admin/users')).json.users.find((u: { username: string }) => u.username === 'live1').id;
+  await admin.req('PATCH', `/api/admin/users/${id}`, { status: 'active', folders: [{ path: 'CDN', perms: ['list', 'open'] }] });
+  assert.equal((await m.req('POST', '/api/auth/login', { username: 'live1', password: 'live1-pass' })).status, 200);
+
+  const a = await listen(admin);
+  const b = await listen(m);
+  assert.equal(a.res.headers.get('content-type'), 'text/event-stream; charset=utf-8');
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal((await admin.req('POST', '/api/fs/mkdir', { path: '비밀', name: '실시간' })).status, 201);
+  await new Promise((r) => setTimeout(r, 500));
+  assert.ok(a.got.some((t) => t.includes('files') && t.includes('activity')));
+  // A folder the member can't open: they hear nothing (not even that something happened).
+  assert.equal(b.got.length, 0);
+  assert.equal((await admin.req('POST', '/api/fs/mkdir', { path: 'CDN', name: '실시간' })).status, 201);
+  await new Promise((r) => setTimeout(r, 500));
+  assert.deepEqual(b.got, [['files']]);
+  // Only kinds go out, never names or paths.
+  assert.ok(a.got.flat().every((t) => /^[a-z]+$/.test(t)));
+  await a.stop();
+  await b.stop();
+  await admin.req('PATCH', '/api/admin/settings', { emailVerification: before });
+});
+
 test('security headers on every answer; cross-site writes refused even without Origin', async () => {
   const r = await fetch(base + '/files');
   assert.equal(r.headers.get('x-frame-options'), 'DENY');

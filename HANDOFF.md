@@ -8,6 +8,8 @@
 
 **운영 상태**: 운영(ftp.h4ru.xyz)은 **0.3.3**. 사용자가 NAS 빌드까지 했고, 관리 → 설정 → 디스코드에서 세 값 모두 '받음', 메일 테스트도 됨, 디스코드 앱 Redirects(`https://ftp.h4ru.xyz/api/auth/discord/callback`) 등록, 약관을 기본 문구로 초기화하고 '다시 동의 받기' 적용까지 사용자가 함.
 
+**3.11.0 (2026-12-06, 로컬 커밋)**: 실시간 갱신. server/events.ts: GET /api/events(SSE, 로그인 필요, x-accel-buffering no, 25초 ping 때 세션·계정 다시 확인해 끊긴 세션은 닫음, 회원당 8개, onClose 에서 모두 닫음). audit() 가 남길 때마다 publish(action, path, who) → topicsFor 로 종류(files·trash·shares·members·admin·settings·activity·sessions·blocks)만 250ms 모아 보냄 — 경로·이름은 안 보냄. 회원은 canAccess 되는 폴더의 files/trash 와 자기 공유만, 관리자 전용 종류는 관리자만. 웹 lib/live.ts useLiveUpdates(AppShell): 종류별로 react-query 무효화, 탭이 숨으면 연결 닫고 다시 보이면 한 번 전부 새로 받음(HTTP/1.1 연결 수 제한 대비). 한계: 디스크에서 직접 바꾼 파일(audit 안 거치는 것)은 안 잡힘. 테스트 1개 추가(40개). 시험 서버에서 폴더 만들기·지우기가 새로고침 없이 반영되는 것 확인.
+
 **3.10.3 (2026-12-06, 로컬 커밋)**: 가입 화면에 "승인하기 전에 본인 확인을 위해 관리자가 (적어 주신 이메일 등으로) 연락할 수 있어요." 한 줄(가입 신청 버튼 위, 이메일 필수일 때만 이메일 언급 — 디스코드 필수 여부는 /api/auth/me 에 없어서 수단은 안 적음)과 신청 완료 화면 문장 추가. 기본 약관 제2조에 승인 전 본인 확인 연락 조항, 기본 개인정보 처리방침의 이메일·디스코드 목적에 승인 전 확인 연락 추가(관리자가 약관을 직접 고쳐 쓴 서버는 그 글이 그대로라 반영 안 됨). PC·폰 가입 화면 확인.
 
 **3.10.2 (2026-12-06, 로컬 커밋)**: (1) 링크 미리보기 설명 칸을 비우면 기본 문구 대신 설명 태그(description·og:description·twitter:description)를 아예 안 넣음 — PREVIEW_TEXT/PREVIEW_SHARE_TEXT 상수 삭제, 설정 안내·placeholder("비우면 설명 없음") 바꿈. (2) 공유 링크 카드 제목: 비밀번호 없는 살아 있는 링크면 공유한 파일·폴더 이름(sharedTitle, <title>·og:title·twitter:title), 비밀번호 걸린 링크는 "비밀번호가 걸린 공유 링크"(내용은 안 드러냄), 없거나 만료면 예전대로 "사이트 이름 · 공유 링크". og:site_name 은 그대로 사이트 이름. 테스트 보강(39개 통과), 시험 서버에서 열린/잠긴 링크 제목 확인.
