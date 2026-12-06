@@ -4,6 +4,7 @@ import type { FastifyRequest } from 'fastify';
 import { currentUser, users } from './auth.ts';
 import { notify, retract } from './notify.ts';
 import { db } from './db.ts';
+import { publish } from './events.ts';
 
 /** Cloudflare's published edge ranges (cloudflare.com/ips). Only these may tell us the visitor IP. */
 const cloudflare = new BlockList();
@@ -60,6 +61,8 @@ export function audit(req: FastifyRequest | null, action: string, o: AuditOption
     );
     const u = who ? users.byId(who) : undefined;
     const note = notify({ action, who: u ? `${u.name} (@${u.username})` : null, path: o.path, detail: o.detail, bytes: o.bytes, ip: where.ip, country: where.country, ua, at, admin: u?.role === 'admin' });
+    // Open pages that show this kind of thing fetch it again (live updates).
+    publish(action, o.path, who);
     return { id: Number(row.lastInsertRowid), note };
   } catch {
     return null;

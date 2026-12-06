@@ -18,6 +18,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '@/lib/api';
 import { queryClient, refreshFiles, useMe, useUser } from '@/lib/query';
+import { useLiveUpdates } from '@/lib/live';
 import { useMoveDrop } from '@/lib/dragmove';
 import { filesFromInput, uploads } from '@/lib/upload';
 import { cn, formatBytes, hrefOf, roleLabel, versionLabel } from '@/lib/utils';
@@ -592,6 +593,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const folderInput = useRef<HTMLInputElement>(null);
   const location = useLocation();
   useEffect(() => setDrawer(false), [location.pathname]);
+  // New files, sign-ups, setting changes... show without reloading.
+  useLiveUpdates();
 
   const pick = (kind: 'files' | 'folder') => (kind === 'files' ? filesInput : folderInput).current?.click();
   const onPicked = (list: FileList | null) => {
