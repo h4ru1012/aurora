@@ -59,6 +59,12 @@ const alive = (s: Share | undefined): s is Share => {
   return (!maker || maker.status === 'active') && linkAllows(s, s.path);
 };
 
+/** The link as visitors get it right now (null: unknown, expired, its maker suspended, or no longer allowed). */
+export function liveShare(id: string): Share | null {
+  const s = getShare(id);
+  return alive(s) ? s : null;
+}
+
 /** The cookie proves the visitor typed the password (bound to the current password hash). */
 const unlockValue = (s: Share) => sha256(`${s.id}|${s.password_hash}`);
 function unlocked(req: FastifyRequest, s: Share): boolean {

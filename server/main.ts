@@ -12,7 +12,7 @@ import { adminRoutes } from './routes/admin.ts';
 import { authRoutes } from './routes/auth.ts';
 import { cdnHostOnly, cdnRoutes } from './routes/cdn.ts';
 import { fsRoutes } from './routes/fs.ts';
-import { shareRoutes } from './routes/share.ts';
+import { liveShare, shareRoutes } from './routes/share.ts';
 import { systemRoutes } from './routes/system.ts';
 import { skyRoutes } from './sky.ts';
 import { storageRoutes } from './storage.ts';
@@ -179,10 +179,10 @@ const esc = (v: string) => v.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 function sharedTitle(pathOnly: string): string | null {
   const id = /^\/s\/([A-Za-z0-9]{10})(?:\/|$)/.exec(pathOnly)?.[1];
   if (!id) return null;
-  const s = db.prepare('SELECT path, expires_at, password_hash FROM shares WHERE id = ?').get(id) as
-    | { path: string; expires_at: number | null; password_hash: string | null }
-    | undefined;
-  if (!s || (s.expires_at && s.expires_at <= Date.now())) return null;
+  // Exactly what a visitor would get: a link the page itself would answer "없거나 만료된 링크예요" to (expired, its
+  // maker suspended or no longer allowed to share it) gives its name away in the card neither.
+  const s = liveShare(id);
+  if (!s) return null;
   if (s.password_hash) return '비밀번호가 걸린 공유 링크';
   const leaf = s.path.split('/').filter(Boolean).pop();
   return leaf ? esc(leaf) : null;

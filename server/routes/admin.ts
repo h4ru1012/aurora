@@ -116,7 +116,10 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         if (target.role !== 'admin' || target.status !== 'active') return fail(reply, 400, '먼저 그 사람을 관리자로 만들어 주세요.');
       }
       const who = `${target.name} (@${target.username})`;
-      const log = (action: string, detail: string) => audit(req, action, { detail: `${who} · ${detail}` });
+      // Written only once everything is saved: a change undone by a wrong value further down must not show up
+      // in the log, in a Discord alert or on open pages.
+      const lines: [string, string][] = [];
+      const log = (action: string, detail: string) => lines.push([action, `${who} · ${detail}`]);
 
       // All of it or none of it: a wrong value further down must not leave the earlier ones changed.
       db.exec('BEGIN');
@@ -201,7 +204,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         }
         if (req.body?.top === true) {
           setTopAdmin(target.id);
-          audit(req, 'member-role', { detail: `${who} · 최고관리자로 (넘겨줌)` });
+          log('member-role', '최고관리자로 (넘겨줌)');
         }
         db.exec('COMMIT');
       } catch (err) {
@@ -210,6 +213,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         if (err instanceof PathError) return fail(reply, err.code, err.message);
         throw err;
       }
+      for (const [action, detail] of lines) audit(req, action, { detail });
       bumpGrants(); // approval or suspension changes whether their 컨테이너 counts
       return { user: publicUser(users.byId(target.id)!) };
     },
