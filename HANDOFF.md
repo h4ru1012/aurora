@@ -8,6 +8,8 @@
 
 **운영 상태**: 운영(ftp.h4ru.xyz)은 **0.3.3**. 사용자가 NAS 빌드까지 했고, 관리 → 설정 → 디스코드에서 세 값 모두 '받음', 메일 테스트도 됨, 디스코드 앱 Redirects(`https://ftp.h4ru.xyz/api/auth/discord/callback`) 등록, 약관을 기본 문구로 초기화하고 '다시 동의 받기' 적용까지 사용자가 함.
 
+**3.12.1 (2026-12-06, 로컬 커밋)**: (1) 스토리지 홈 "저장 공간" 카드를 /storage 링크로. (2) 좁은 화면(lg 미만)에서 스크롤해 검색창이 띠로 붙으면 줄 세 개 메뉴 버튼이 안 눌리던 것 — SearchDock 의 sticky 래퍼(줄 전체 폭 h-14 z-10)가 버튼 위를 덮었음 → 래퍼 pointer-events-none, 안쪽 바만 auto. 900·390 폭 /files·/storage 에서 메뉴·계정·검색 모두 눌리고 서랍 열림 확인.
+
 **3.12.0 (2026-12-06, 로컬 커밋)**: 아이디·비밀번호 찾기(로그인 화면 "로그인 상태 유지" 옆 두 링크 → FindAccount). 서버 POST /api/auth/find-id {email}, /api/auth/reset/start {username,email}, /api/auth/reset/finish {username,code,password}. 메일 서버 연결돼 있을 때만(/api/me canRecover), 인증한 이메일·disabled 아닌 계정만. 계정이 있든 없든 같은 응답 {ok:true}, 메일은 기다리지 않고 보냄(응답 시간으로 티 안 나게). IP당 6번·주소당 3번/시간(findLimiter). 코드는 email_codes 에 purpose reset — checkCode(…, 'reset') 에서만 통하고 이메일 인증 화면에선 안 통함(반대도). 성공하면 비밀번호 바꾸고 모든 세션 끊음. 1분 재발송 대기는 같은 목적 코드끼리만. 활동 기록/디스코드 알림(login 묶음)에 find-id·password-reset-request·password-reset. 테스트 1개(41개).
 
 **3.11.0 (2026-12-06, 로컬 커밋)**: 실시간 갱신. server/events.ts: GET /api/events(SSE, 로그인 필요, x-accel-buffering no, 25초 ping 때 세션·계정 다시 확인해 끊긴 세션은 닫음, 회원당 8개, onClose 에서 모두 닫음). audit() 가 남길 때마다 publish(action, path, who) → topicsFor 로 종류(files·trash·shares·members·admin·settings·activity·sessions·blocks)만 250ms 모아 보냄 — 경로·이름은 안 보냄. 회원은 canAccess 되는 폴더의 files/trash 와 자기 공유만, 관리자 전용 종류는 관리자만. 웹 lib/live.ts useLiveUpdates(AppShell): 종류별로 react-query 무효화, 탭이 숨으면 연결 닫고 다시 보이면 한 번 전부 새로 받음(HTTP/1.1 연결 수 제한 대비). 한계: 디스크에서 직접 바꾼 파일(audit 안 거치는 것)은 안 잡힘. 테스트 1개 추가(40개). 시험 서버에서 폴더 만들기·지우기가 새로고침 없이 반영되는 것 확인.
