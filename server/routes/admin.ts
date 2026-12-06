@@ -371,7 +371,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       args.push(Number(req.query.user));
     }
     const kinds: Record<string, string[]> = {
-      auth: ['visit', 'preview', 'login', 'login-fail', 'logout', 'signup', 'password', 'profile', 'consent', 'withdraw', 'email-verified', 'email-change', 'discord-link'],
+      auth: ['visit', 'preview', 'login', 'login-fail', 'logout', 'signup', 'password', 'profile', 'consent', 'withdraw', 'email-verified', 'email-change', 'discord-link', 'find-id', 'password-reset-request', 'password-reset'],
       read: ['browse', 'view', 'download', 'zip', 'search'],
       write: ['upload', 'upload-cancel', 'mkdir', 'rename', 'move', 'delete', 'restore', 'purge'],
       share: ['share', 'share-edit', 'share-delete', 'share-view', 'share-download', 'share-zip', 'share-unlock', 'share-unlock-fail', 'browse-share'],

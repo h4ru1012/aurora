@@ -108,18 +108,32 @@ export function mailError(err: unknown): string {
 }
 
 /** A big, easy-to-read 8-digit code. */
-export function codeMail(code: string, purpose: 'signup' | 'change', minutes: number) {
+export function codeMail(code: string, purpose: 'signup' | 'change' | 'reset', minutes: number) {
   const pretty = `${code.slice(0, 4)} ${code.slice(4)}`;
   // No name in it: whatever someone types as their name at signup would otherwise go to any address they type.
-  const intro = purpose === 'signup' ? `${config.siteName} 가입 화면에 아래 인증 코드를 넣어 주세요.` : '이메일을 바꾸려면 아래 인증 코드를 넣어 주세요.';
+  const intro =
+    purpose === 'signup'
+      ? `${config.siteName} 가입 화면에 아래 인증 코드를 넣어 주세요.`
+      : purpose === 'reset'
+        ? '비밀번호를 새로 정하려면 비밀번호 찾기 화면에 아래 코드를 넣어 주세요.'
+        : '이메일을 바꾸려면 아래 인증 코드를 넣어 주세요.';
   const html = shell(
-    '이메일 인증 코드',
+    purpose === 'reset' ? '비밀번호 찾기 코드' : '이메일 인증 코드',
     `<p style="${P};margin-bottom:20px">${esc(intro)}</p>
 <div style="font-size:34px;font-weight:700;letter-spacing:6px;text-align:center;background:#1c1f30;border:1px solid #3a3f5c;color:#ffffff;border-radius:14px;padding:18px 0;font-family:ui-monospace,Menlo,Consolas,monospace">${pretty}</div>`,
     `이 코드는 ${minutes}분 동안 쓸 수 있어요. 요청한 적이 없다면 이 메일은 무시해 주세요. 코드는 다른 사람에게 알려 주지 마세요.`,
   );
-  const text = `${config.siteName}\n\n이메일 인증 코드: ${pretty}\n\n${intro}\n이 코드는 ${minutes}분 동안 쓸 수 있어요. 요청한 적이 없다면 이 메일은 무시해 주세요.`;
+  const text = `${config.siteName}\n\n${purpose === 'reset' ? '비밀번호 찾기 코드' : '이메일 인증 코드'}: ${pretty}\n\n${intro}\n이 코드는 ${minutes}분 동안 쓸 수 있어요. 요청한 적이 없다면 이 메일은 무시해 주세요.`;
   return { html, text };
 }
+
+/** 아이디 찾기: the ids registered with this address (only ever sent to the address itself). */
+export const idMail = (names: string[]) =>
+  layout(
+    '아이디 찾기',
+    [`이 이메일로 등록된 아이디예요: ${names.join(', ')}`, '로그인 화면에서 이 아이디로 로그인해 주세요. 비밀번호가 기억나지 않으면 "비밀번호 찾기"를 눌러 주세요.'],
+    undefined,
+    '요청한 적이 없다면 이 메일은 무시해 주세요. 누군가 이 주소를 잘못 넣었을 수 있어요.',
+  );
 
 export const testMail = (by: string) => layout('메일 설정 테스트', [`${by} 님이 관리 화면에서 보낸 테스트 메일이에요.`, '이 메일이 보이면 인증 메일도 잘 보내져요.']);

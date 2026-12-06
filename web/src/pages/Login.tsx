@@ -52,10 +52,144 @@ function SwitchLine({ question, action, onClick }: { question: string; action: s
   );
 }
 
+/**
+ * 아이디 찾기 / 비밀번호 찾기. Everything goes by mail to the address the account confirmed, and the screen says
+ * the same thing whether or not an account matched (so it can't be used to find out who is here).
+ */
+function FindAccount({ mode, onBack, canRecover }: { mode: 'id' | 'pw'; onBack: (username?: string) => void; canRecover: boolean }) {
+  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
+  const [code, setCode] = useState('');
+  const [pw, setPw] = useState('');
+  const [pw2, setPw2] = useState('');
+  const [step, setStep] = useState<'ask' | 'code' | 'done'>('ask');
+  const [localError, setLocalError] = useState<string>();
+  const ask = useMutation({
+    mutationFn: () => (mode === 'id' ? api.post('/api/auth/find-id', { email }) : api.post('/api/auth/reset/start', { username, email })),
+    onSuccess: () => setStep(mode === 'id' ? 'done' : 'code'),
+  });
+  const finish = useMutation({
+    mutationFn: () => api.post('/api/auth/reset/finish', { username, code, password: pw }),
+    onSuccess: () => setStep('done'),
+  });
+  const err = localError ?? (ask.error ? errorMessage(ask.error) : finish.error ? errorMessage(finish.error) : undefined);
+  const title = mode === 'id' ? '아이디 찾기' : '비밀번호 찾기';
+  const back = (
+    <button type="button" className="mt-auto pt-2 text-center text-[13px] text-muted-foreground hover:underline" onClick={() => onBack(step === 'done' && mode === 'pw' ? username : undefined)}>
+      로그인으로 돌아가기
+    </button>
+  );
+
+  if (!canRecover) {
+    return (
+      <div className="flex h-full flex-col gap-4">
+        <div className="text-lg font-bold">{title}</div>
+        <p className="text-sm leading-relaxed text-muted-foreground">이 사이트는 메일을 보낼 수 없어서 찾기를 쓸 수 없어요. 관리자에게 물어봐 주세요.</p>
+        {back}
+      </div>
+    );
+  }
+  if (step === 'done') {
+    return (
+      <div className="grid h-full content-center justify-items-center gap-4 text-center">
+        <CheckCircle2 className="size-12 text-ok" />
+        <div className="text-lg font-bold">{mode === 'id' ? '메일을 확인해 주세요.' : '비밀번호를 새로 정했어요.'}</div>
+        <p className="max-w-[300px] text-sm leading-relaxed text-muted-foreground">
+          {mode === 'id'
+            ? '이 주소로 등록된 계정이 있으면 아이디를 메일로 보냈어요. 몇 분 안에 안 오면 스팸함도 확인해 주세요.'
+            : '새 비밀번호로 로그인해 주세요. 다른 기기에 로그인돼 있던 것은 모두 로그아웃됐어요.'}
+        </p>
+        <Button variant="glass" onClick={() => onBack(mode === 'pw' ? username : undefined)}>
+          로그인 화면으로
+        </Button>
+      </div>
+    );
+  }
+  if (step === 'code') {
+    return (
+      <form
+        className="flex h-full flex-col gap-3.5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setLocalError(undefined);
+          if (code.replace(/\D/g, '').length !== 8) return setLocalError('메일로 받은 8자리 코드를 넣어 주세요.');
+          if (pw.length < 8) return setLocalError('비밀번호는 8자 이상이어야 해요.');
+          if (pw !== pw2) return setLocalError('비밀번호가 서로 달라요.');
+          finish.mutate();
+        }}
+      >
+        <div className="text-lg font-bold">{title}</div>
+        <p className="text-[13px] leading-relaxed text-muted-foreground">
+          아이디와 이메일이 맞으면 그 주소로 8자리 코드를 보냈어요. 코드는 10분 동안 쓸 수 있어요. 안 오면 스팸함도 확인해 주세요.
+        </p>
+        <div className="grid gap-1.5">
+          <Label htmlFor="rs-code">받은 코드</Label>
+          <Input id="rs-code" inputMode="numeric" autoComplete="one-time-code" placeholder="1234 5678" value={code} onChange={(e) => setCode(e.target.value)} required className="h-12 font-mono tracking-widest" />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-1.5">
+            <Label htmlFor="rs-pw">새 비밀번호</Label>
+            <PasswordInput id="rs-pw" placeholder="8자 이상" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} required className="h-12" />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="rs-pw2">비밀번호 확인</Label>
+            <PasswordInput id="rs-pw2" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} required className="h-12" />
+          </div>
+        </div>
+        <ErrorText>{err}</ErrorText>
+        <Button type="submit" variant="primary" size="lg" disabled={finish.isPending}>
+          비밀번호 새로 정하기
+        </Button>
+        <button type="button" className="text-xs text-muted-foreground hover:underline" onClick={() => (setStep('ask'), setCode(''), finish.reset(), ask.reset())}>
+          코드를 다시 받기
+        </button>
+        {back}
+      </form>
+    );
+  }
+  return (
+    <form
+      className="flex h-full flex-col gap-3.5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setLocalError(undefined);
+        if (mode === 'pw' && !username.trim()) return setLocalError('아이디를 넣어 주세요.');
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) return setLocalError('이메일 주소를 확인해 주세요.');
+        ask.mutate();
+      }}
+    >
+      <div className="text-lg font-bold">{title}</div>
+      <p className="text-[13px] leading-relaxed text-muted-foreground">
+        {mode === 'id'
+          ? '가입할 때 인증한 이메일을 넣으면 그 주소로 아이디를 보내 드려요.'
+          : '아이디와 가입할 때 인증한 이메일을 넣으면, 그 주소로 비밀번호를 새로 정하는 코드를 보내 드려요.'}
+      </p>
+      {mode === 'pw' && (
+        <div className="grid gap-1.5">
+          <Label htmlFor="rs-id">아이디</Label>
+          <Input id="rs-id" autoComplete="username" autoCapitalize="none" value={username} onChange={(e) => setUsername(e.target.value)} required className="h-12" />
+        </div>
+      )}
+      <div className="grid gap-1.5">
+        <Label htmlFor="rs-email">이메일</Label>
+        <Input id="rs-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus={mode === 'id'} className="h-12" />
+      </div>
+      <p className="text-xs text-muted-foreground">이메일을 인증하지 않은 계정은 찾을 수 없어요. 그럴 때는 관리자에게 물어봐 주세요.</p>
+      <ErrorText>{err}</ErrorText>
+      <Button type="submit" variant="primary" size="lg" disabled={ask.isPending}>
+        {mode === 'id' ? '아이디 받기' : '코드 받기'}
+      </Button>
+      {back}
+    </form>
+  );
+}
+
 function LoginForm({ onSwitch }: { onSwitch: () => void }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [codeFor, setCodeFor] = useState<string | null | undefined>(undefined);
+  const [finding, setFinding] = useState<'id' | 'pw' | null>(null);
+  const canRecover = !!useMe().data?.canRecover;
   const [discordPass, setDiscordPass] = useState<string | null>(null);
   const [remember, setRemember] = useState(true);
   const navigate = useNavigate();
@@ -78,6 +212,19 @@ function LoginForm({ onSwitch }: { onSwitch: () => void }) {
     },
   });
   if (discordPass) return <SignupDiscordStep pass={discordPass} onBack={() => (setDiscordPass(null), login.reset())} />;
+  if (finding) {
+    return (
+      <FindAccount
+        mode={finding}
+        canRecover={canRecover}
+        onBack={(name) => {
+          setFinding(null);
+          login.reset();
+          if (name) (setUsername(name), setPassword(''));
+        }}
+      />
+    );
+  }
   if (codeFor !== undefined) {
     return (
       <div className="grid h-full content-center gap-3">
@@ -118,10 +265,21 @@ function LoginForm({ onSwitch }: { onSwitch: () => void }) {
         <Label htmlFor="login-pw">비밀번호</Label>
         <PasswordInput id="login-pw" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
       </div>
-      <label className="flex h-11 cursor-pointer items-center gap-2.5 text-sm text-text-2">
-        <Checkbox checked={remember} onCheckedChange={(c) => setRemember(c === true)} />
-        로그인 상태 유지
-      </label>
+      <div className="flex items-center justify-between gap-3">
+        <label className="flex h-11 cursor-pointer items-center gap-2.5 text-sm text-text-2">
+          <Checkbox checked={remember} onCheckedChange={(c) => setRemember(c === true)} />
+          로그인 상태 유지
+        </label>
+        <span className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+          <button type="button" onClick={() => setFinding('id')} className="outline-none hover:text-foreground hover:underline focus-visible:underline">
+            아이디 찾기
+          </button>
+          <span aria-hidden>·</span>
+          <button type="button" onClick={() => setFinding('pw')} className="outline-none hover:text-foreground hover:underline focus-visible:underline">
+            비밀번호 찾기
+          </button>
+        </span>
+      </div>
       <ErrorText>{login.error ? errorMessage(login.error) : undefined}</ErrorText>
       <Button type="submit" variant="primary" size="lg" disabled={login.isPending}>
         로그인

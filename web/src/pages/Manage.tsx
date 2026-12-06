@@ -456,7 +456,7 @@ const NOTIFY_GROUPS = [
   { value: 'fail', label: '로그인 실패', hint: '비밀번호 틀림, 공유 링크 비밀번호 틀림' },
   { value: 'block', label: 'IP 차단', hint: '너무 많이 틀려서 IP 가 막혔을 때' },
   { value: 'signup', label: '가입 신청', hint: '승인할 사람이 생겼을 때' },
-  { value: 'login', label: '로그인·로그아웃' },
+  { value: 'login', label: '로그인·로그아웃', hint: '아이디·비밀번호 찾기도 여기서 알려요' },
   { value: 'write', label: '편집', hint: '올리기, 새 폴더, 이름 바꾸기, 옮기기, 삭제, 되살리기' },
   { value: 'share', label: '공유', hint: '공유 링크 만들기·끄기, 방문자가 열거나 내려받음' },
   { value: 'admin', label: '관리', hint: '승인·거절, 권한, 초대 코드, 설정 변경, IP 차단 풀기' },
