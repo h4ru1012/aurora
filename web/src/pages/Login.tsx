@@ -179,7 +179,7 @@ function SignupForm({ onDone, inviteOnly, emailRequired, legalRequired = true }:
       <div className="grid h-full content-center justify-items-center gap-4 text-center">
         <CheckCircle2 className="size-12 text-ok" />
         <div className="text-lg font-bold">{codeFor ? '이메일 인증까지 끝났어요.' : '가입 신청을 보냈어요.'}</div>
-        <p className="max-w-[300px] text-sm leading-relaxed text-muted-foreground">관리자가 승인하면 알림 없이 바로 로그인돼요. 조금 뒤에 다시 들어와 주세요.</p>
+        <p className="max-w-[300px] text-sm leading-relaxed text-muted-foreground">관리자가 승인하면 알림 없이 바로 로그인돼요. 조금 뒤에 다시 들어와 주세요. 승인하기 전에 본인 확인을 위해 관리자가 연락할 수 있어요.</p>
         <Button variant="glass" onClick={onDone}>
           로그인 화면으로
         </Button>
@@ -249,6 +249,7 @@ function SignupForm({ onDone, inviteOnly, emailRequired, legalRequired = true }:
           </span>
         </label>
       )}
+      <p className="text-xs leading-relaxed text-muted-foreground">승인하기 전에 본인 확인을 위해 관리자가 {emailRequired ? '적어 주신 이메일 등으로 ' : ''}연락할 수 있어요.</p>
       <Button type="submit" variant="primary" size="lg" disabled={signup.isPending}>
         가입 신청
       </Button>
