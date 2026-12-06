@@ -1622,3 +1622,60 @@ test('review 3: a dead link keeps its name out of the card; a refused member cha
   assert.ok(!log.some((x) => x.detail?.includes('바뀌면 안 됨')));
   assert.notEqual((await admin.req('GET', '/api/admin/users')).json.users.find((u: { id: number }) => u.id === id).name, '바뀌면 안 됨');
 });
+
+test('blocks: a device is blocked wherever it comes from; one id is locked for a while; only the top admin changes the CDN', async () => {
+  const s = (await admin.req('GET', '/api/admin/settings')).json.settings;
+  const login = (username: string, password: string, ip: string, cookie?: string) =>
+    fetch(base + '/api/auth/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: base, 'x-forwarded-for': ip, ...(cookie ? { cookie } : {}) },
+      body: JSON.stringify({ username, password }),
+    });
+
+  // Every browser gets its own device id (a random number in a cookie), the first time it comes.
+  const first = await fetch(base + '/login', { headers: { 'x-forwarded-for': '198.51.100.1' } });
+  const device = /aurora_device=([^;]+)/.exec(first.headers.get('set-cookie') ?? '')![1];
+  assert.match(device, /^[A-Za-z0-9_-]{32}$/);
+  const cookie = `aurora_device=${device}`;
+  // Wrong passwords from a new address each time: no single IP reaches the limit, the device does.
+  for (let i = 0; i < s.loginMaxFailures; i++) await login('nobody2', 'wrong-pass', `198.51.100.${10 + i}`, cookie);
+  assert.equal((await login('live1', 'live1-pass', '198.51.100.99', cookie)).status, 403);
+  // The same address without that browser's cookie still gets in: it was the device that was blocked.
+  assert.equal((await login('live1', 'live1-pass', '198.51.100.99')).status, 200);
+  const blocks = (await admin.req('GET', '/api/admin/blocks')).json.blocks as { kind: string; id: string; label: string }[];
+  const mine = blocks.find((b) => b.kind === 'device');
+  assert.ok(mine && device.startsWith(mine.label) && !JSON.stringify(blocks).includes(device));
+  assert.equal((await admin.req('DELETE', `/api/admin/blocks/${encodeURIComponent(mine.id)}`)).status, 200);
+  assert.equal((await login('live1', 'live1-pass', '198.51.100.98', cookie)).status, 200);
+
+  // One id guessed from many addresses and no cookies: locked for a while, even for the right password.
+  for (let i = 0; i < 10; i++) await login('live1', 'wrong-pass', `203.0.113.${10 + i}`);
+  const locked = await login('live1', 'live1-pass', '203.0.113.99');
+  assert.equal(locked.status, 429);
+  // An id nobody has is locked the same way (the lock says nothing about who exists).
+  for (let i = 0; i < 10; i++) await login('ghost99', 'wrong-pass', `203.0.113.${30 + i}`);
+  assert.equal((await login('ghost99', 'x-pass', '203.0.113.98')).status, 429);
+  // At home it still works.
+  assert.equal((await login('live1', 'live1-pass', '192.168.0.77')).status, 200);
+
+  // Another admin may save the settings page, but not make a folder public.
+  const inv = (await admin.req('POST', '/api/admin/invites', { days: 1, maxUses: 1 })).json.invite;
+  await admin.req('PATCH', '/api/admin/settings', { emailVerification: false });
+  await fetch(base + '/api/auth/signup', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: base, 'x-forwarded-for': '192.0.2.170' },
+    body: JSON.stringify({ agree: true, username: 'sub1admin', name: '부관리자', password: 'sub1-pass', inviteCode: inv.code }),
+  });
+  const subId = (await admin.req('GET', '/api/admin/users')).json.users.find((u: { username: string }) => u.username === 'sub1admin').id;
+  await admin.req('PATCH', `/api/admin/users/${subId}`, { status: 'active', role: 'admin' });
+  await admin.req('PATCH', '/api/admin/settings', { emailVerification: s.emailVerification });
+  const sub = new Client();
+  assert.equal((await sub.req('POST', '/api/auth/login', { username: 'sub1admin', password: 'sub1-pass' })).status, 200);
+  const now = (await sub.req('GET', '/api/admin/settings')).json.settings;
+  assert.equal((await sub.req('PATCH', '/api/admin/settings', { cdnEnabled: true, cdnFolder: '사진' })).status, 403);
+  assert.equal((await sub.req('PATCH', '/api/admin/settings', { cdnDomain: 'https://evil.example' })).status, 403);
+  // The whole page saved with the CDN values as they are: fine.
+  const same = await sub.req('PATCH', '/api/admin/settings', { ...now, legalVersion: undefined, siteName: now.siteName });
+  assert.equal(same.status, 200, JSON.stringify(same.json));
+  assert.equal((await admin.req('GET', '/api/admin/settings')).json.settings.cdnFolder, s.cdnFolder);
+});

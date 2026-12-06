@@ -8,7 +8,7 @@ import { appVersion as version, config } from '../config.ts';
 import { db, topAdminId } from '../db.ts';
 import { internalPath } from '../files.ts';
 import { purgeOldTrash } from '../ops.ts';
-import { getSettings, updateSettings } from '../settings.ts';
+import { cleanCdnDomain, getSettings, updateSettings } from '../settings.ts';
 import { SKY_CITIES } from '../skycities.ts';
 import { fail, sha256 } from '../util.ts';
 import { invalidateUsage } from './fs.ts';
@@ -23,6 +23,23 @@ import { cdnBase } from './cdn.ts';
 import { updateInfo } from '../update.ts';
 
 const startedAt = Date.now();
+
+const CDN_KEYS = ['cdnEnabled', 'cdnFolder', 'cdnDomain', 'cdnSitePath'] as const;
+/** Would this settings patch change anything about the CDN? (Values compared the way they would be saved.) */
+function cdnChange(patch: Record<string, unknown>): boolean {
+  const now = getSettings();
+  return CDN_KEYS.some((k) => {
+    if (!(k in patch)) return false;
+    let v = patch[k];
+    try {
+      if (k === 'cdnDomain' && typeof v === 'string') v = cleanCdnDomain(v.slice(0, 200));
+      if (k === 'cdnFolder' && typeof v === 'string') v = v.trim().slice(0, 100);
+    } catch {
+      return true; // not even a valid value: a change (and refused)
+    }
+    return JSON.stringify(v) !== JSON.stringify(now[k]);
+  });
+}
 
 /** ffmpeg/ffprobe present? Checked once (it doesn't change while running). */
 let tools: { ffmpeg: string | null; ffprobe: string | null } | null = null;
@@ -158,7 +175,7 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/admin/blocks', async () => ({ blocks: listBlocks() }));
 
   app.delete<{ Params: { ip: string } }>('/api/admin/blocks/:ip', async (req, reply) => {
-    if (!unblock(req.params.ip)) return fail(reply, 404, '차단된 IP 가 아니에요.');
+    if (!unblock(req.params.ip)) return fail(reply, 404, '차단된 IP·기기가 아니에요.');
     audit(req, 'ip-unblock', { detail: req.params.ip });
     return { ok: true };
   });
@@ -170,6 +187,11 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.patch<{ Body: Record<string, unknown> }>('/api/admin/settings', async (req, reply) => {
+    // The public (CDN) folder makes everything in it open to anyone: only the 최고관리자 picks it or turns it on.
+    // Other admins may still save the rest of the page (the CDN values come along unchanged).
+    if (currentUser(req)!.id !== topAdminId() && cdnChange(req.body ?? {})) {
+      return fail(reply, 403, '공개(CDN) 설정은 최고관리자만 바꿀 수 있어요.');
+    }
     try {
       if (req.body?.emailVerification === true && !getSettings().emailVerification && !mailInfo().configured) {
         return fail(reply, 400, '메일 서버가 설정되지 않아서 켤 수 없어요. NAS 컨테이너에 SMTP 설정을 먼저 넣어 주세요.');

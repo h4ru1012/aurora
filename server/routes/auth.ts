@@ -21,7 +21,7 @@ import { needsSetup } from './setup.ts';
 import { db, DEFAULT_PERMS, nextUserId, type Invite, type User } from '../db.ts';
 import { fail } from '../util.ts';
 import { audit } from '../audit.ts';
-import { BLOCKED_MESSAGE, isBlocked, recordLoginFailure } from '../blocks.ts';
+import { ACCOUNT_LOCKED_MESSAGE, accountLocked, BLOCKED_MESSAGE, isBlockedReq, recordLoginFailure } from '../blocks.ts';
 import { clientInfo } from '../audit.ts';
 import { groups } from '../groups.ts';
 import { usageOf } from '../limits.ts';
@@ -72,10 +72,16 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   app.post<{ Body: { username?: unknown; password?: unknown; remember?: unknown } }>(
     '/api/auth/login',
     async (req, reply) => {
-      if (isBlocked(clientInfo(req).ip)) return fail(reply, 403, BLOCKED_MESSAGE);
+      if (isBlockedReq(req)) return fail(reply, 403, BLOCKED_MESSAGE);
       const { username, password, remember } = req.body ?? {};
       if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) {
         return fail(reply, 400, '아이디와 비밀번호를 입력해 주세요.');
+      }
+      // Locked for a while after many wrong passwords from anywhere: not even the right one gets in meanwhile
+      // (or the lock would only slow a guesser down until they hit it).
+      if (accountLocked(req, username.trim())) {
+        audit(req, 'login-fail', { userId: users.byUsername(username.trim())?.id ?? null, detail: `아이디: ${username.trim().slice(0, 40)} · 잠긴 아이디` });
+        return fail(reply, 429, ACCOUNT_LOCKED_MESSAGE);
       }
       const u = users.byUsername(username.trim());
       const ok = u ? verifyPassword(password, u.password_hash) : (burnPasswordCheck(password), false);
@@ -83,7 +89,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         audit(req, 'login-fail', { userId: u?.id ?? null, detail: `아이디: ${username.trim().slice(0, 40)}` });
         const r = recordLoginFailure(req, username.trim());
         if (r.blocked) {
-          audit(req, 'ip-blocked', { userId: null, detail: `${clientInfo(req).ip} · ${r.failures}번 틀림` });
+          audit(req, 'ip-blocked', { userId: null, detail: `${clientInfo(req).ip}${r.device ? ' · 기기도 차단' : ''} · ${r.failures}번 틀림` });
           return fail(reply, 403, BLOCKED_MESSAGE);
         }
         return fail(reply, 401, '아이디나 비밀번호가 맞지 않아요.');
@@ -116,7 +122,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
 
   // The 8-digit code from the mail, typed on the signup / login screen.
   app.post<{ Body: { username?: unknown; code?: unknown } }>('/api/auth/verify', async (req, reply) => {
-    if (isBlocked(clientInfo(req).ip)) return fail(reply, 403, BLOCKED_MESSAGE);
+    if (isBlockedReq(req)) return fail(reply, 403, BLOCKED_MESSAGE);
     const u = typeof req.body?.username === 'string' ? users.byUsername(req.body.username.trim()) : undefined;
     if (!u) return fail(reply, 400, '코드가 맞지 않아요.');
     const r = checkCode(u.id, req.body?.code);
@@ -128,7 +134,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
 
   // "코드 다시 보내기" for someone who signed up but can't log in yet (needs their password).
   app.post<{ Body: { username?: unknown; password?: unknown } }>('/api/auth/resend', async (req, reply) => {
-    if (isBlocked(clientInfo(req).ip)) return fail(reply, 403, BLOCKED_MESSAGE);
+    if (isBlockedReq(req)) return fail(reply, 403, BLOCKED_MESSAGE);
     const { username, password } = req.body ?? {};
     const u = typeof username === 'string' ? users.byUsername(username.trim()) : undefined;
     if (!u || typeof password !== 'string' || !verifyPassword(password, u.password_hash)) {
@@ -153,7 +159,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   // anything about the account goes only to its confirmed address.
   const findGate = (req: FastifyRequest, reply: FastifyReply, email: string) => {
     const ip = clientInfo(req).ip ?? '';
-    if (isBlocked(ip)) return fail(reply, 403, BLOCKED_MESSAGE);
+    if (isBlockedReq(req)) return fail(reply, 403, BLOCKED_MESSAGE);
     if (!mailInfo().configured) return fail(reply, 503, FIND_OFF);
     if (!EMAIL_RE.test(email)) return fail(reply, 400, '이메일 주소를 확인해 주세요.');
     if (findLimiter.isBlocked(ip) || findMailLimiter.isBlocked(email)) return fail(reply, 429, '찾기를 너무 많이 했어요. 한 시간 뒤에 다시 해 주세요.');
@@ -191,7 +197,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.post<{ Body: { username?: unknown; code?: unknown; password?: unknown } }>('/api/auth/reset/finish', async (req, reply) => {
-    if (isBlocked(clientInfo(req).ip)) return fail(reply, 403, BLOCKED_MESSAGE);
+    if (isBlockedReq(req)) return fail(reply, 403, BLOCKED_MESSAGE);
     const { username, code, password } = req.body ?? {};
     if (!validPassword(password)) return fail(reply, 400, `새 비밀번호는 ${MIN_PASSWORD}자 이상이어야 해요.`);
     // One answer for every failure (no such id, no code, wrong code, too many tries): different words would tell
@@ -323,7 +329,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   app.post<{ Body: { username?: unknown; name?: unknown; password?: unknown; inviteCode?: unknown; agree?: unknown; email?: unknown } }>(
     '/api/auth/signup',
     async (req, reply) => {
-      if (isBlocked(clientInfo(req).ip)) return fail(reply, 403, BLOCKED_MESSAGE);
+      if (isBlockedReq(req)) return fail(reply, 403, BLOCKED_MESSAGE);
       if (signupLimiter.isBlocked(clientInfo(req).ip)) return fail(reply, 429, '가입 시도가 너무 많아요. 나중에 다시 해 주세요.');
       const { username, name, password, inviteCode, agree } = req.body ?? {};
       const email = cleanEmail(req.body?.email);

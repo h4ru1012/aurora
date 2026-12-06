@@ -11,7 +11,7 @@ import { mediaInfo, thumbnail, THUMB_SIZES } from '../thumbs.ts';
 import { contentDisposition, fail, randomId, sha256 } from '../util.ts';
 import { handleFsError } from './fs.ts';
 import { audit, auditBrowse, clientInfo } from '../audit.ts';
-import { BLOCKED_MESSAGE, isBlocked } from '../blocks.ts';
+import { BLOCKED_MESSAGE, isBlockedReq } from '../blocks.ts';
 import { limitViewing, through, visitorThrottle } from '../throttle.ts';
 
 const unlockLimiter = new FailureLimiter(10, 15 * 60 * 1000);
@@ -185,7 +185,7 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.post<{ Params: { id: string }; Body: { password?: unknown } }>('/api/s/:id/unlock', async (req, reply) => {
-    if (isBlocked(clientInfo(req).ip)) return fail(reply, 403, BLOCKED_MESSAGE);
+    if (isBlockedReq(req)) return fail(reply, 403, BLOCKED_MESSAGE);
     if (unlockLimiter.isBlocked(clientInfo(req).ip)) return fail(reply, 429, '시도가 너무 많아요. 잠시 후 다시 해 주세요.');
     const s = getShare(req.params.id);
     if (!alive(s)) return fail(reply, 404, '없거나 만료된 링크예요.');
