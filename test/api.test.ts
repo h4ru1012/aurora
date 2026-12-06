@@ -1582,8 +1582,12 @@ test('아이디·비밀번호 찾기: by mail only, same answer whether or not a
   // The code only works on this screen (not as an e-mail confirmation), and only with a long enough password.
   assert.equal((await post('/api/auth/verify', { username: 'find1', code }, '192.0.2.162')).status, 400);
   assert.equal((await post('/api/auth/reset/finish', { username: 'find1', code, password: 'short' }, '192.0.2.162')).status, 400);
-  assert.equal((await post('/api/auth/reset/finish', { username: 'find1', code: '00000000', password: 'find1-new-pass' }, '192.0.2.162')).status, 400);
-  assert.equal((await post('/api/auth/reset/finish', { username: 'find1', code, password: 'find1-new-pass' }, '192.0.2.162')).status, 200);
+  // A wrong code and an id with no code at all get the very same words (which id goes with which address stays hidden).
+  const wrong = await post('/api/auth/reset/finish', { username: 'find1', code: '00000000', password: 'find1-new-pass' }, '192.0.2.162');
+  const nobody = await post('/api/auth/reset/finish', { username: 'nobody1', code: '00000000', password: 'find1-new-pass' }, '192.0.2.162');
+  assert.deepEqual([wrong.status, wrong.json.error], [nobody.status, nobody.json.error]);
+  // Any letter case of the id, as on the first step.
+  assert.equal((await post('/api/auth/reset/finish', { username: 'FIND1', code, password: 'find1-new-pass' }, '192.0.2.162')).status, 200);
   // Used once; the old password and the old logins are gone.
   assert.equal((await post('/api/auth/reset/finish', { username: 'find1', code, password: 'find1-other-pass' }, '192.0.2.162')).status, 400);
   assert.equal((await logged.req('GET', '/api/me')).json.user, null);

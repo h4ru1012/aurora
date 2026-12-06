@@ -118,8 +118,9 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/events', { preHandler: requireUser }, async (req: FastifyRequest, reply: FastifyReply) => {
     const user = currentUser(req)!;
     const token = sessionToken(req)!;
-    const mine = [...listeners].filter((l) => l.user.id === user.id);
-    if (mine.length >= PER_USER) drop(mine[0]);
+    // Refused rather than closing an older one: that page would reconnect and close another, round and round.
+    // (A refused page simply goes without live updates until it is hidden and shown again.)
+    if ([...listeners].filter((l) => l.user.id === user.id).length >= PER_USER) return reply.code(429).send({ error: '열린 화면이 너무 많아요.' });
     reply.hijack();
     reply.raw.writeHead(200, {
       'content-type': 'text/event-stream; charset=utf-8',
