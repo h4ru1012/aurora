@@ -1597,3 +1597,28 @@ test('아이디·비밀번호 찾기: by mail only, same answer whether or not a
   assert.ok(['find-id', 'password-reset-request', 'password-reset'].every((a) => log.some((x) => x.action === a)));
   await admin.req('PATCH', '/api/admin/settings', { emailVerification: before });
 });
+
+test('review 3: a dead link keeps its name out of the card; a refused member change leaves no log line', async () => {
+  const bot = 'Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)';
+  const id = (await admin.req('GET', '/api/admin/users')).json.users.find((u: { username: string }) => u.username === 'find1').id;
+  await admin.req('PATCH', `/api/admin/users/${id}`, { folders: [{ path: '사진', perms: ['list', 'open', 'share'] }] });
+  const m = new Client();
+  assert.equal((await m.req('POST', '/api/auth/login', { username: 'find1', password: 'find1-new-pass' })).status, 200);
+  const link = (await m.req('POST', '/api/shares', { path: '사진/여행/메모 (1).txt' })).json.share.id;
+  const card = async () => (await (await fetch(`${base}/s/${link}`, { headers: { 'user-agent': bot } })).text()).match(/og:title" content="([^"]*)"/)![1];
+  assert.equal(await card(), '메모 (1).txt');
+  // Its maker suspended: the page says the link is gone, and so does the card.
+  await admin.req('PATCH', `/api/admin/users/${id}`, { status: 'disabled' });
+  assert.equal((await fetch(`${base}/api/s/${link}`)).status, 404);
+  assert.equal(await card(), '테스트 NAS · 공유 링크');
+  await admin.req('PATCH', `/api/admin/users/${id}`, { status: 'active' });
+  assert.equal(await card(), '메모 (1).txt');
+
+  // A name change and a bad limit in one go: refused as a whole. (Its log line was always undone with it; what this
+  // guards is that the line, and so the Discord alert and the live update, is only written after saving.)
+  const r = await admin.req('PATCH', `/api/admin/users/${id}`, { name: '바뀌면 안 됨', downloadDailyGB: 'lots' });
+  assert.equal(r.status, 400);
+  const log = (await admin.req('GET', '/api/admin/activity?limit=20')).json.activity as { action: string; detail: string | null }[];
+  assert.ok(!log.some((x) => x.detail?.includes('바뀌면 안 됨')));
+  assert.notEqual((await admin.req('GET', '/api/admin/users')).json.users.find((u: { id: number }) => u.id === id).name, '바뀌면 안 됨');
+});
