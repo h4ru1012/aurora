@@ -704,7 +704,10 @@ function SectionTitle({ icon, title }: { icon: ReactNode; title: string }) {
 }
 
 function SettingsForm() {
-  const discordOn = !!useUser().discordOn;
+  const me = useUser();
+  const discordOn = !!me.discordOn;
+  // Only the 최고관리자 changes what is public (the server refuses it from other admins too).
+  const cdnLocked = !me.top;
   const { data } = useQuery({
     queryKey: ['admin-settings'],
     queryFn: () =>
@@ -788,10 +791,11 @@ function SettingsForm() {
         </Field>
         <Field label="CDN 공개 폴더" hint="이 최상위 폴더의 파일(사진·영상·문서 무엇이든)은 로그인 없이 링크로 열려요. 끄면 모든 CDN 링크가 바로 막혀요. 이 폴더는 파일 화면에서 이름을 바꾸거나 옮기거나 지울 수 없고, 여기서만 바꿀 수 있어요. 없는 이름을 넣으면 새로 만들어요.">
           <div className="flex flex-wrap items-center gap-3">
-            <Switch checked={f.cdnEnabled} onCheckedChange={(v) => set('cdnEnabled', v)} />
-            <Input value={f.cdnFolder} onChange={(e) => set('cdnFolder', e.target.value)} disabled={!f.cdnEnabled} className="h-11 max-w-[220px]" />
+            <Switch checked={f.cdnEnabled} onCheckedChange={(v) => set('cdnEnabled', v)} disabled={cdnLocked} />
+            <Input value={f.cdnFolder} onChange={(e) => set('cdnFolder', e.target.value)} disabled={cdnLocked || !f.cdnEnabled} className="h-11 max-w-[220px]" />
             <Globe className="size-4 text-muted-foreground" />
           </div>
+          {cdnLocked && <p className="mt-2 text-xs text-muted-foreground">공개 폴더와 CDN 주소는 최고관리자만 바꿀 수 있어요.</p>}
         </Field>
         <Field
           label="CDN 주소"
@@ -801,7 +805,7 @@ function SettingsForm() {
             value={f.cdnDomain}
             onChange={(e) => set('cdnDomain', e.target.value)}
             placeholder="https://cdn.example.com"
-            disabled={!f.cdnEnabled}
+            disabled={cdnLocked || !f.cdnEnabled}
             className="h-11 max-w-sm"
             inputMode="url"
             autoCapitalize="off"
@@ -818,7 +822,7 @@ function SettingsForm() {
           label="사이트 주소로도 열기"
           hint={`켜 두면 ${data.publicUrl}/cdn/파일이름 링크도 열려요. 끄면 CDN 주소로만 열려요. CDN 주소가 비어 있으면 항상 켜져 있어요.`}
         >
-          <Switch checked={f.cdnSitePath || !f.cdnDomain.trim()} onCheckedChange={(v) => set('cdnSitePath', v)} disabled={!f.cdnEnabled || !f.cdnDomain.trim()} />
+          <Switch checked={f.cdnSitePath || !f.cdnDomain.trim()} onCheckedChange={(v) => set('cdnSitePath', v)} disabled={cdnLocked || !f.cdnEnabled || !f.cdnDomain.trim()} />
         </Field>
         <Field label="업로드 최대 크기" hint="파일 하나당.">
           <div className="flex items-center gap-2">
@@ -950,7 +954,10 @@ function SettingsForm() {
         </Field>
 
         <SectionTitle icon={<ShieldAlert />} title="보안" />
-        <Field label="로그인 실패 차단" hint="같은 IP 에서 이 기간 안에 이만큼 틀리면, 관리자가 풀어 줄 때까지 그 IP 를 막아요. (관리 → 접속 기기)">
+        <Field
+          label="로그인 실패 차단"
+          hint="같은 IP, 또는 같은 기기(브라우저)에서 이 기간 안에 이만큼 틀리면, 관리자가 풀어 줄 때까지 그 IP 와 기기를 막아요. (관리 → 접속 기기) 따로, 한 아이디가 어디서든 15분 안에 10번 틀리면 그 아이디는 15분 동안 잠겨요."
+        >
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <Input inputMode="numeric" value={f.loginFailWindowMinutes} onChange={num('loginFailWindowMinutes')} className="h-11 w-32" aria-label="기간(분)" />
             <span>분 안에</span>
@@ -1060,10 +1067,13 @@ function Sessions() {
   });
   const blocks = useQuery({
     queryKey: ['admin-blocks'],
-    queryFn: () => api.get<{ blocks: { ip: string; blockedAt: number; failures: number; country: string | null; usernames: string[] }[] }>('/api/admin/blocks'),
+    queryFn: () =>
+      api.get<{ blocks: { kind: 'ip' | 'device'; id: string; label: string; ip: string | null; blockedAt: number; failures: number; country: string | null; usernames: string[] }[] }>(
+        '/api/admin/blocks',
+      ),
   });
   const lift = useMutation({
-    mutationFn: (ip: string) => api.del(`/api/admin/blocks/${encodeURIComponent(ip)}`),
+    mutationFn: (id: string) => api.del(`/api/admin/blocks/${encodeURIComponent(id)}`),
     onSuccess: () => {
       toast.success('차단을 풀었어요.');
       void queryClient.invalidateQueries({ queryKey: ['admin-blocks'] });
@@ -1107,27 +1117,28 @@ function Sessions() {
         ))}
       </ul>
       <h3 className="mt-5 flex items-center gap-2 text-[15px] font-semibold">
-        <ShieldAlert className="size-4 text-danger-soft" /> 차단된 IP {blocks.data?.blocks.length ? <span className="text-muted-foreground">{blocks.data.blocks.length}개</span> : null}
+        <ShieldAlert className="size-4 text-danger-soft" /> 차단된 IP·기기 {blocks.data?.blocks.length ? <span className="text-muted-foreground">{blocks.data.blocks.length}개</span> : null}
       </h3>
       {!blocks.data?.blocks.length ? (
-        <p className="text-sm text-muted-foreground">차단된 IP 가 없어요.</p>
+        <p className="text-sm text-muted-foreground">차단된 IP 나 기기가 없어요.</p>
       ) : (
         <ul className="stagger glass divide-y divide-border/60 overflow-hidden rounded-2xl">
           {blocks.data.blocks.map((b) => (
-            <li key={b.ip} className="flex flex-wrap items-center gap-3 px-4 py-3">
+            <li key={b.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
               <span className="grid size-9 shrink-0 place-items-center rounded-full bg-danger/15 text-danger-soft">
                 <ShieldAlert className="size-4" />
               </span>
               <div className="min-w-0 flex-1">
                 <div className="tabular truncate text-sm font-semibold">
-                  {b.ip}
+                  {b.kind === 'device' ? `기기 ${b.label}…` : b.label}
+                  {b.kind === 'device' && b.ip && <span className="font-normal text-muted-foreground"> · 마지막 IP {b.ip}</span>}
                   {b.country && <span className="font-normal text-muted-foreground"> · {countryName(b.country)}</span>}
                 </div>
                 <div className="truncate text-xs text-muted-foreground">
                   {formatDate(b.blockedAt, true)} 차단 · {b.failures}번 틀림{b.usernames.length ? ` · 넣은 아이디: ${b.usernames.join(', ')}` : ''}
                 </div>
               </div>
-              <Button variant="ghost" size="sm" disabled={lift.isPending} onClick={() => lift.mutate(b.ip)}>
+              <Button variant="ghost" size="sm" disabled={lift.isPending} onClick={() => lift.mutate(b.id)}>
                 차단 풀기
               </Button>
             </li>

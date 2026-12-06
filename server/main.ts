@@ -23,7 +23,7 @@ import { fail, fsErrorMessage, sendStatus } from './util.ts';
 import { PathError } from './files.ts';
 import { auditVisit } from './audit.ts';
 import { eventRoutes } from './events.ts';
-import { blockWholeSite, purgeOldFailures } from './blocks.ts';
+import { blockWholeSite, deviceCookie, purgeOldFailures } from './blocks.ts';
 import { purgeOldCodes } from './email.ts';
 import { serverAlert } from './notify.ts';
 import { startUpdateChecks } from './update.ts';
@@ -107,9 +107,11 @@ export async function buildApp() {
   });
 
   app.addHook('onRequest', localOnlyUntilSetup);
-  app.addHook('onRequest', blockWholeSite);
   app.addHook('onRequest', cdnHostOnly);
   await app.register(fastifyCookie);
+  // After the cookie plugin (hooks run in the order they are added): both need the browser's cookies.
+  app.addHook('onRequest', deviceCookie);
+  app.addHook('onRequest', blockWholeSite);
   await app.register(authRoutes);
   await app.register(adminRoutes);
   await app.register(fsRoutes);

@@ -56,7 +56,7 @@ test('before setup only the local network gets in; wizard creates the admin once
 
   const ok = await post('/api/setup', body);
   assert.equal(ok.status, 200);
-  const cookie = ok.headers.getSetCookie()[0].split(';')[0];
+  const cookie = ok.headers.getSetCookie().find((c) => c.startsWith('aurora_session='))!.split(';')[0];
   const me = await (await fetch(base + '/api/me', { headers: { cookie } })).json();
   assert.equal(me.user.role, 'admin');
   assert.equal(me.siteName, '우리집');
