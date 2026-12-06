@@ -1,6 +1,6 @@
 {
   "name": "aurora",
-  "version": "3.12.0",
+  "version": "3.12.1",
   "private": true,
   "description": "Web NAS + CDN on a Synology NAS",
   "type": "module",

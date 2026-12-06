@@ -46,7 +46,7 @@ export function HomeSummary() {
 
   return (
     <div className={cn('stagger mb-6 grid gap-3', canShare ? 'sm:grid-cols-[1.1fr_1.5fr_1fr]' : 'sm:grid-cols-[1fr_1.6fr]')}>
-      <div className={cn(card, 'max-sm:hidden')}>
+      <Link to="/storage" className={cn(card, 'block max-sm:hidden')}>
         <div className={label}>
           <HardDrive /> 저장 공간
         </div>
@@ -69,7 +69,7 @@ export function HomeSummary() {
           <span>{u ? `${Math.round((used / (u.total || 1)) * 100)}% 사용` : ''}</span>
           <span>{u ? `남은 공간 ${formatBytes(u.free)}` : ''}</span>
         </div>
-      </div>
+      </Link>
 
       <div className={card}>
         <div className={label}>

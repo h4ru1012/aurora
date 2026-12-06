@@ -475,8 +475,9 @@ function SearchDock() {
   return (
     <>
       <div ref={mark} aria-hidden="true" className="h-0" />
-      <div ref={wrap} className="sticky z-10 mx-auto -mt-7 h-14 w-full max-w-[1280px] px-3 sm:px-6 lg:px-8">
-        <div className="absolute top-1/2 h-14 -translate-y-1/2">
+      {/* The wrapper spans the whole row, over the strip's menu button and date once docked: only the bar takes clicks. */}
+      <div ref={wrap} className="pointer-events-none sticky z-10 mx-auto -mt-7 h-14 w-full max-w-[1280px] px-3 sm:px-6 lg:px-8">
+        <div className="pointer-events-auto absolute top-1/2 h-14 -translate-y-1/2">
           <SearchBox />
         </div>
       </div>
