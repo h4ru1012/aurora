@@ -120,7 +120,7 @@ function FindAccount({ mode, onBack, canRecover }: { mode: 'id' | 'pw'; onBack: 
       >
         <div className="text-lg font-bold">{title}</div>
         <p className="text-[13px] leading-relaxed text-muted-foreground">
-          아이디와 이메일이 맞으면 그 주소로 8자리 코드를 보냈어요. 코드는 10분 동안 쓸 수 있어요. 안 오면 스팸함도 확인해 주세요.
+          아이디와 이메일이 맞으면 그 주소로 8자리 코드를 보냈어요. 코드는 10분 동안 쓸 수 있어요. 안 오면 스팸함도 확인하고, 1분쯤 지나 다시 받아 보세요.
         </p>
         <div className="grid gap-1.5">
           <Label htmlFor="rs-code">받은 코드</Label>

@@ -37,7 +37,8 @@ export const MIN_PASSWORD = 8;
 const signupLimiter = new FailureLimiter(5, 60 * 60 * 1000);
 /** 아이디·비밀번호 찾기: a few tries per address an hour, so it can't be used to flood someone's inbox. */
 const findLimiter = new FailureLimiter(6, 60 * 60 * 1000);
-const findMailLimiter = new FailureLimiter(3, 60 * 60 * 1000);
+// Per address too (from any network), but not so tight that a stranger could keep its owner out for long.
+const findMailLimiter = new FailureLimiter(5, 60 * 60 * 1000);
 const FIND_OFF = '이 사이트는 메일을 보낼 수 없어서 찾기를 쓸 수 없어요. 관리자에게 물어봐 주세요.';
 /** Accounts that may get their id or a new password: confirmed address, not switched off by the admin. */
 const recoverable = (email: string) =>
@@ -193,10 +194,17 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     if (isBlocked(clientInfo(req).ip)) return fail(reply, 403, BLOCKED_MESSAGE);
     const { username, code, password } = req.body ?? {};
     if (!validPassword(password)) return fail(reply, 400, `새 비밀번호는 ${MIN_PASSWORD}자 이상이어야 해요.`);
-    const u = typeof username === 'string' ? users.byUsername(username.trim()) : undefined;
-    if (!u || u.status === 'disabled') return fail(reply, 400, '보낸 코드가 없어요. 코드를 다시 받아 주세요.');
+    // One answer for every failure (no such id, no code, wrong code, too many tries): different words would tell
+    // whoever is trying which id goes with which address, which the first step is careful not to.
+    const NOPE = '코드가 맞지 않거나 쓸 수 없는 코드예요. 코드를 다시 받아 주세요.';
+    // Same letter-case rule as the first step (ids are unique in any case).
+    const u =
+      typeof username === 'string'
+        ? (db.prepare('SELECT * FROM users WHERE username = ? COLLATE NOCASE').get(username.trim()) as User | undefined)
+        : undefined;
+    if (!u || u.status === 'disabled') return fail(reply, 400, NOPE);
     const r = checkCode(u.id, code, 'reset');
-    if (!r.ok) return fail(reply, 400, r.message);
+    if (!r.ok) return fail(reply, 400, NOPE);
     db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), u.id);
     destroyUserSessions(u.id); // whoever was logged in with the old password is logged out
     audit(req, 'password-reset', { userId: u.id });
