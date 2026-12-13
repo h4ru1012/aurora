@@ -13,6 +13,7 @@ import { bumpGrants, groups } from '../groups.ts';
 import { emailRequired } from '../email.ts';
 import { CONTAINER_DIR } from '../containers.ts';
 import { retireAccountFiles } from './fs.ts';
+import { followMovedFolders, rememberFolders } from '../follow.ts';
 
 const ROLES: Role[] = ['admin', 'user'];
 const untilText = (g: Grant) => (g.until ? `·${localDate(new Date(g.until))}까지` : '');
@@ -214,6 +215,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         throw err;
       }
       for (const [action, detail] of lines) audit(req, action, { detail });
+      rememberFolders(); // newly given folders: followed if renamed or moved on the NAS later
       bumpGrants(); // approval or suspension changes whether their 컨테이너 counts
       return { user: publicUser(users.byId(target.id)!) };
     },
@@ -298,6 +300,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       groups.setFolders(g.id, list);
       audit(req, 'group-edit', { detail: `${g.name} · 폴더: ${list.map(grantText).join(', ') || '없음'}` });
     }
+    rememberFolders();
     return { group: publicGroup(groups.byId(g.id)!) };
   });
 
@@ -331,6 +334,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       code, me.id, now, d ? now + d * 86_400_000 : null, uses, JSON.stringify(list), JSON.stringify(inviteGroups),
     );
     const row = db.prepare('SELECT * FROM invites WHERE code = ?').get(code) as unknown as Invite;
+    rememberFolders();
     audit(req, 'invite-create', { detail: `${code} · ${uses}명 · ${d ? `${d}일` : '무기한'}${list.length ? ` · ${list.join(', ')}` : ''}` });
     return reply.code(201).send({ invite: publicInvite(row) });
   });
@@ -413,6 +417,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
 
   /** Top-level folders, for the permission picker. */
   app.get('/api/admin/folders', async () => {
+    // Opening a permission window: first catch up with folders renamed or moved on the NAS meanwhile.
+    followMovedFolders();
     const names = fs
       .readdirSync(config.filesRoot, { withFileTypes: true })
       // 컨테이너 is never handed out: each member gets their own by themselves.

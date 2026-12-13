@@ -21,7 +21,9 @@ export function DialogContent({
         className={cn(
           'max-sm:anim-sheet sm:anim-pop data-[state=closed]:max-sm:anim-sheet-out data-[state=closed]:sm:anim-out floating fixed z-50 grid max-h-[calc(100dvh-32px)] gap-5 overflow-y-auto outline-none',
           'inset-x-0 bottom-0 rounded-t-[20px] px-5 pb-[max(24px,env(safe-area-inset-bottom))] pt-7 before:absolute before:left-1/2 before:top-2.5 before:h-1 before:w-10 before:-translate-x-1/2 before:rounded-full before:bg-border-strong',
-          'sm:inset-auto sm:left-1/2 sm:top-1/2 sm:w-[calc(100%-32px)] sm:max-w-[440px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:p-6 sm:before:hidden',
+          // Wide screens: a centred window as wide as the screen allows, up to its own width (440px, or the
+          // max-w-[…] a dialog passes, which replaces this one). Phones: a sheet across the whole width.
+          'max-w-[440px] max-sm:max-w-none sm:inset-auto sm:left-1/2 sm:top-1/2 sm:w-[calc(100%-32px)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:p-6 sm:before:hidden',
           className,
         )}
         {...props}

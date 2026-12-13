@@ -12,6 +12,7 @@ import { contentDisposition, fail, randomId, sha256 } from '../util.ts';
 import { handleFsError } from './fs.ts';
 import { audit, auditBrowse, clientInfo } from '../audit.ts';
 import { BLOCKED_MESSAGE, isBlockedReq } from '../blocks.ts';
+import { rememberFolders } from '../follow.ts';
 import { limitViewing, through, visitorThrottle } from '../throttle.ts';
 
 const unlockLimiter = new FailureLimiter(10, 15 * 60 * 1000);
@@ -121,6 +122,7 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
       db.prepare('INSERT INTO shares (id, path, is_dir, created_by, created_at, expires_at, password_hash) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
         id, rel, st.isDirectory() ? 1 : 0, currentUser(req)!.id, now, d ? now + d * 86_400_000 : null, pw ? hashPassword(pw) : null,
       );
+      rememberFolders();
       audit(req, 'share', { path: rel, detail: `/s/${id} · ${d ? `${d}일` : '무기한'}${pw ? ' · 비밀번호' : ''}` });
       return reply.code(201).send({ share: publicShare(getShare(id)!) });
     } catch (err) {

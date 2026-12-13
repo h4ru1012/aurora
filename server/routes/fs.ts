@@ -609,6 +609,20 @@ export function rewriteRefs(from: string, to: string): void {
   }
   // Things deleted from inside it go back to where it is now.
   db.prepare("UPDATE trash SET original_path = ? || substr(original_path, ?) WHERE original_path LIKE ? ESCAPE '\\'").run(to, from.length + 1, like);
+  // The disk identities remembered for following moves made outside the app (follow.ts) move along too.
+  db.prepare(`UPDATE OR REPLACE folder_ids SET path = ? || substr(path, ?) WHERE path = ? OR path LIKE ? ESCAPE '\\'`).run(to, from.length + 1, from, like);
+  // Invites keep their folders as a list of paths.
+  const movedPath = (p: string) => (p === from ? to : p.startsWith(from + '/') ? to + p.slice(from.length) : p);
+  for (const r of db.prepare('SELECT code, folders FROM invites').all() as { code: string; folders: string }[]) {
+    let list: unknown[];
+    try {
+      list = JSON.parse(r.folders) as unknown[];
+    } catch {
+      continue;
+    }
+    const next = list.map((p) => (typeof p === 'string' ? movedPath(p) : p));
+    if (JSON.stringify(next) !== JSON.stringify(list)) db.prepare('UPDATE invites SET folders = ? WHERE code = ?').run(JSON.stringify(next), r.code);
+  }
   // Folder size caps are kept by name in the settings. (The CDN folder itself can't be renamed or moved.)
   const s = getSettings();
   const moved = (p: string) => (p === from ? to : p.startsWith(from + '/') ? to + p.slice(from.length) : p);

@@ -285,7 +285,7 @@ function GroupFoldersDialog({ group, onClose }: { group: GroupInfo | null; onClo
   });
   return (
     <Dialog open={!!group} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-[640px]">
+      <DialogContent className="max-w-[760px]">
         <DialogHeader>
           <DialogTitle>'{group?.name}' 폴더 권한</DialogTitle>
           <DialogDescription>이 그룹의 모든 회원이 받는 권한이에요. 여러 그룹에 속하면 권한이 합쳐져요.</DialogDescription>

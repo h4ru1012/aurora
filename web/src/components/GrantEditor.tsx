@@ -103,7 +103,8 @@ export function GrantEditor({ value, onChange }: { value: Grant[]; onChange: (v:
 
   return (
     <div className="grid gap-2">
-      <div className="grid max-h-[min(440px,58dvh)] gap-1.5 overflow-y-auto rounded-xl border border-border bg-tint/[0.02] p-1.5">
+      {/* minmax(0,1fr): a long folder name or permission line wraps inside the window instead of pushing it sideways. */}
+      <div className="grid max-h-[min(640px,60dvh)] grid-cols-[minmax(0,1fr)] gap-1.5 overflow-y-auto overflow-x-hidden rounded-xl border border-border bg-tint/[0.02] p-1.5">
         {all.map((path) => {
           const g = grantOf(path);
           const isSub = path.includes('/');
@@ -144,9 +145,11 @@ export function GrantEditor({ value, onChange }: { value: Grant[]; onChange: (v:
                   disabled={!g}
                   onClick={() => setOpenPath(expanded ? null : path)}
                 >
-                  <span className="truncate font-medium">{isSub ? path.split('/').slice(1).join(' / ') : path}</span>
-                  {g && <span className={cn('truncate text-xs', hidden ? 'text-danger-soft' : 'text-muted-foreground')}>{permSummary(g)}</span>}
-                  {g && <ChevronDown className={cn('ml-auto size-4 shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-180')} />}
+                  <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                    <span className="break-all font-medium">{isSub ? path.split('/').slice(1).join(' / ') : path}</span>
+                    {g && <span className={cn('break-keep text-xs', hidden ? 'text-danger-soft' : 'text-muted-foreground')}>{permSummary(g)}</span>}
+                  </span>
+                  {g && <ChevronDown className={cn('size-4 shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-180')} />}
                 </button>
               </div>
               {expanded && g && (

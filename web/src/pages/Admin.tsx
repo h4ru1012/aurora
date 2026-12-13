@@ -105,7 +105,7 @@ function FoldersDialog({ user, onClose }: { user: User | null; onClose: () => vo
   });
   return (
     <Dialog open={!!user} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-[640px]">
+      <DialogContent className="max-w-[760px]">
         <DialogHeader>
           <DialogTitle>{user?.name} 님의 폴더 권한</DialogTitle>
           <DialogDescription>폴더를 고르고, 폴더 이름을 눌러 그 안에서 할 수 있는 일을 정해요. 하위 폴더도 똑같이 적용돼요.</DialogDescription>
@@ -140,7 +140,7 @@ function ApproveDialog({ user, onClose }: { user: User | null; onClose: () => vo
   });
   return (
     <Dialog open={!!user} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-[640px]">
+      <DialogContent className="max-w-[760px]">
         <DialogHeader>
           <DialogTitle>{user?.name} 님 승인</DialogTitle>
           <DialogDescription>

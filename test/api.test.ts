@@ -1679,3 +1679,30 @@ test('blocks: a device is blocked wherever it comes from; one id is locked for a
   assert.equal(same.status, 200, JSON.stringify(same.json));
   assert.equal((await admin.req('GET', '/api/admin/settings')).json.settings.cdnFolder, s.cdnFolder);
 });
+
+test('permissions follow folders renamed or moved, in the app or on the NAS itself', async () => {
+  fs.mkdirSync(path.join(files, '따라갈', '안쪽'), { recursive: true });
+  fs.mkdirSync(path.join(files, '옮김'), { recursive: true });
+  const g = (await admin.req('POST', '/api/admin/groups', { name: '따라가기' })).json.group;
+  await admin.req('PATCH', `/api/admin/groups/${g.id}`, { folders: [{ path: '따라갈', perms: ['list', 'open'] }, { path: '따라갈/안쪽', perms: [] }] });
+  const inv = (await admin.req('POST', '/api/admin/invites', { days: 1, maxUses: 1, folders: ['따라갈'] })).json.invite;
+  const groupFolders = async () =>
+    ((await admin.req('GET', '/api/admin/groups')).json.groups.find((x: { id: number }) => x.id === g.id).folders as { path: string }[]).map((f) => f.path).sort();
+  const inviteFolders = async () => (await admin.req('GET', '/api/admin/invites')).json.invites.find((i: { code: string }) => i.code === inv.code).folders;
+
+  // Moved on the NAS (not through the site): found again by the folder's identity on the disk.
+  fs.renameSync(path.join(files, '따라갈'), path.join(files, '옮김', '따라온'));
+  await admin.req('GET', '/api/admin/folders');
+  assert.deepEqual(await groupFolders(), ['옮김/따라온', '옮김/따라온/안쪽']);
+  assert.deepEqual(await inviteFolders(), ['옮김/따라온']);
+
+  // Renamed in the app: everything moves at once, the invite too.
+  assert.equal((await admin.req('POST', '/api/fs/rename', { path: '옮김/따라온', name: '새이름' })).status, 200);
+  assert.deepEqual(await groupFolders(), ['옮김/새이름', '옮김/새이름/안쪽']);
+  assert.deepEqual(await inviteFolders(), ['옮김/새이름']);
+
+  // And on the NAS once more after that (what the site remembers moved along with the rename).
+  fs.renameSync(path.join(files, '옮김', '새이름'), path.join(files, '다시옮김'));
+  await admin.req('GET', '/api/admin/folders');
+  assert.deepEqual(await groupFolders(), ['다시옮김', '다시옮김/안쪽']);
+});
