@@ -158,17 +158,25 @@ float density(vec3 p, bool lite){
   // Big shapes: two octaves, made to swell and change as they go.
   float s = noise3(q * 0.5 + vec3(0.0, uTime * 0.004, 0.0)) * 0.6 + noise3(q * 1.25 - vec3(uTime * 0.01, 0.0, 0.0)) * 0.4;
   float cov = mix(0.9, 0.2, pow(uCover, 0.8));
-  // Flat bottoms, rounded tops; heavy weather fills the whole layer.
-  float g = smoothstep(0.0, 0.12, h) * mix(smoothstep(1.0, 0.45, h), 1.0 - h * 0.3, uCover * uCover);
-  float d = (s - cov) / (1.0 - cov) * g;
-  // A grey or rainy sky is one closed layer, thicker in places.
-  d = max(d, smoothstep(0.7, 1.0, uCover) * (0.22 + 0.25 * s) * g);
+  // Broken cloud (heaps): flat bottoms, rounded tops.
+  float g = smoothstep(0.0, 0.12, h) * smoothstep(1.0, 0.45, h);
+  float dc = (s - cov) / (1.0 - cov) * g;
+  // A closed grey layer (stratocumulus): lumpy cells whose thick middles hang lower and darker, with thin,
+  // brighter seams between them where the light from above comes through. Blended in as the sky closes.
+  float oc = smoothstep(0.6, 1.0, uCover);
+  float lumps = noise3(q * 0.85 + vec3(0.0, uTime * 0.005, 0.0)) * 0.6 + noise3(q * 2.0 - vec3(uTime * 0.012, 0.0, 0.0)) * 0.4;
+  float cell = smoothstep(0.36, 0.64, lumps);
+  float hb = h + (0.5 - lumps) * 0.5;
+  float go = smoothstep(0.0, 0.18, hb) * smoothstep(1.0, 0.55, hb);
+  float thin = go * 0.008 * oc;
+  float d = mix(dc, max(dc * 0.6, go * (0.008 + 0.42 * cell * cell)), oc);
   if (d <= 0.0) return 0.0;
   if (lite) return d;
-  // Fine billows eat into the edges (and wander on their own).
+  // Fine billows eat into the edges (and wander on their own); a closed layer keeps its thin seams.
   vec3 r = q * 3.4 + vec3(0.0, -uTime * 0.02, uTime * 0.015);
   float det = noise3(r) * 0.55 + noise3(r * 2.4) * 0.3 + noise3(r * 5.3) * 0.15;
-  d -= (1.0 - d) * det * mix(0.62, 0.42, uCover * uCover);
+  d -= (1.0 - d) * det * mix(0.62, 0.35, oc);
+  d = max(d, thin);
   return clamp(d * 2.6, 0.0, 1.0);
 }
 
@@ -221,7 +229,7 @@ void main(){
   if (uAurora > 0.0) col += smoothstep(0.0, 1.5, aurora(rd)).rgb * 0.045 * uAurora * uExposure * smoothstep(0.85, 0.2, rd.y);
 
   cBase = mix(1.4, 0.7, max(uRain, uSnow));
-  cTop = cBase + mix(0.9, 3.4, uCover);
+  cTop = cBase + mix(0.9, 2.0, uCover) + 1.4 * max(uRain, uSnow);
   if (rd.y > 0.012) {
     float far = 38.0;
     float t0 = cBase / rd.y;
@@ -255,7 +263,7 @@ void main(){
           float beer = exp(-od * 11.0);
           float powder = 1.0 - exp(-ext * 0.25);   // edges facing away from the light stay darker
           vec3 lit = sun * (beer * phase * (0.35 + 0.65 * powder) + 0.06 * beer);
-          vec3 amb = mix(skyLow * 0.7, skyTop * 1.2, h) * mix(0.35, 1.0, h * h);
+          vec3 amb = mix(skyLow * 0.7, skyTop * 1.2, h) * mix(0.28, 1.0, pow(h, 1.6));
           vec3 S = lit * mix(1.0, 0.25, wet) + amb * mix(1.0, 0.62, wet);
           float Ts = exp(-ext * dt);
           col += T * (1.0 - Ts) * S;
