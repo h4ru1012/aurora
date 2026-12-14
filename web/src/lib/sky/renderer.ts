@@ -13,7 +13,8 @@ export interface SkyScene {
   lightCol: [number, number, number];
   moonUp: number;
   phase: number;
-  moonSide: number;
+  /** On the moon's face (right, up): the way toward the sun. */
+  moonTilt: [number, number];
   night: number;
   exposure: number;
   cloud: number;
@@ -248,7 +249,7 @@ export class SkyRenderer {
       .set('uMoonDir', s.moonDir)
       .set('uMoonUp', s.moonUp)
       .set('uPhase', s.phase)
-      .set('uMoonSide', s.moonSide)
+      .set('uMoonTilt', s.moonTilt)
       .set('uNight', s.night)
       .set('uExposure', s.exposure)
       .set('uCloud', s.cloud)
@@ -285,6 +286,11 @@ export interface SceneInput {
   /** Lit part of the moon, 0..1, and whether it is growing. */
   ill: { fraction: number; waxing: boolean };
   south: boolean;
+  /**
+   * Which way the lit side faces, as an angle on the screen from straight up (clockwise, toward the right):
+   * the bearing from the moon to the sun on the real sky (see moonTilt in SkyBanner).
+   */
+  tilt: number;
   weather: { cloud: number; rain: number; snow: number; fog: number; name: string };
 }
 
@@ -311,7 +317,7 @@ export function makeScene(i: SceneInput): SkyScene {
     lightCol,
     moonUp,
     phase: 1 - 2 * i.ill.fraction,
-    moonSide: (i.ill.waxing ? 1 : -1) * (i.south ? -1 : 1),
+    moonTilt: [Math.sin(i.tilt), Math.cos(i.tilt)],
     night,
     exposure: 0.95 + (7.5 - 0.95) * night,
     cloud: w.cloud,

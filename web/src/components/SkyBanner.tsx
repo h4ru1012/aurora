@@ -233,10 +233,18 @@ function SkyCanvas({ place, weather, onFail, height, live = false }: { place: Sk
         // (east on the right), and the moon's lit side is the other way round.
         const south = p.lat < 0;
         const face = (pos: SkyPos): SkyPos => (south ? { az: Math.atan2(Math.sin(pos.az + Math.PI), Math.cos(pos.az + Math.PI)), alt: pos.alt } : pos);
+        // The moon's lit side faces the sun: the bearing from the moon to the sun across the real sky (true
+        // heights and directions here, not the squeezed on-screen ones), clockwise from straight up, where a larger
+        // azimuth is to the right on screen. Changes with the place, the time and the season.
+        const ms = face(moonPos(now, p.lat, p.lon));
+        const ss = face(sunPos(now, p.lat, p.lon));
+        const dAz = ss.az - ms.az;
+        const tilt = Math.atan2(Math.sin(dAz) * Math.cos(ss.alt), Math.cos(ms.alt) * Math.sin(ss.alt) - Math.sin(ms.alt) * Math.cos(ss.alt) * Math.cos(dAz));
         scene = {
           key,
           at: now,
           s: makeScene({
+            tilt,
             sun: placeOnScreen((t) => face(sunPos(t, p.lat, p.lon)), now, aspect),
             moon: placeOnScreen((t) => face(moonPos(t, p.lat, p.lon)), now, aspect),
             ill: moonIllumination(now),

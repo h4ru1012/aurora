@@ -160,7 +160,8 @@ float density(vec3 p, bool lite){
   float cov = mix(0.9, 0.2, pow(uCover, 0.8));
   // Broken cloud (heaps): flat bottoms, rounded tops.
   float g = smoothstep(0.0, 0.12, h) * smoothstep(1.0, 0.45, h);
-  float dc = (s - cov) / (1.0 - cov) * g;
+  // Below about 10% there are no clouds at all (no stray scraps to glow next to the sun or moon).
+  float dc = (s - cov) / (1.0 - cov) * g * smoothstep(0.06, 0.25, uCover);
   // A closed grey layer (stratocumulus): lumpy cells whose thick middles hang lower and darker, with thin,
   // brighter seams between them where the light from above comes through. Blended in as the sky closes.
   float oc = smoothstep(0.6, 1.0, uCover);
@@ -177,6 +178,7 @@ float density(vec3 p, bool lite){
   float det = noise3(r) * 0.55 + noise3(r * 2.4) * 0.3 + noise3(r * 5.3) * 0.15;
   d -= (1.0 - d) * det * mix(0.62, 0.35, oc);
   d = max(d, thin);
+  d *= smoothstep(0.0, 0.06, d);   // tiny scraps fade out instead of sparkling
   return clamp(d * 2.6, 0.0, 1.0);
 }
 
@@ -226,7 +228,7 @@ void main(){
   vec3 col = vec3(0.0);
   float T = 1.0;
 
-  if (uAurora > 0.0) col += smoothstep(0.0, 1.5, aurora(rd)).rgb * 0.045 * uAurora * uExposure * smoothstep(0.85, 0.2, rd.y);
+  if (uAurora > 0.0) col += smoothstep(0.0, 1.5, aurora(rd)).rgb * 0.028 * uAurora * uExposure * smoothstep(0.6, 0.08, rd.y);
 
   cBase = mix(1.4, 0.7, max(uRain, uSnow));
   cTop = cBase + mix(0.9, 2.0, uCover) + 1.4 * max(uRain, uSnow);
@@ -293,7 +295,7 @@ uniform vec3 uSunCol;
 uniform vec3 uMoonDir;
 uniform float uMoonUp;
 uniform float uPhase;      // moon terminator: -1 full, 0 half, near 1 thin crescent
-uniform float uMoonSide;   // +1 right side lit (waxing), -1 left side lit (waning)
+uniform vec2 uMoonTilt;    // on the moon's face (right, up): the way toward the sun, so the lit side faces it
 uniform float uNight;
 uniform float uExposure;
 uniform float uCloud;
@@ -334,23 +336,29 @@ vec3 stars(vec3 rd, float px){
   return col;
 }
 
-/** Now and then a shooting star: a short bright streak with a fading tail, somewhere in the upper sky. */
-vec3 meteor(vec2 p, float aspect){
-  float slot = floor(uTime / 7.0);
-  float h = hash(vec2(slot, 3.7));
-  if (h < 0.45) return vec3(0.0);
-  float age = (uTime - slot * 7.0 - hash(vec2(slot, 9.1)) * 5.0) / 0.8;
+/**
+ * Shooting stars: three independent timers (so several can come close together), each sometimes sending one
+ * across the upper sky. The clearer the night, the more often; a bright head with a fading tail.
+ */
+vec3 meteor(vec2 p, float aspect, float k, float chance){
+  float period = 3.1 + k * 1.37;
+  float tt = uTime + k * 11.3;
+  float slot = floor(tt / period);
+  if (hash(vec2(slot, 3.7 + k)) > chance) return vec3(0.0);
+  float life = 0.55 + 0.5 * hash(vec2(slot, 6.1 + k));
+  float age = (tt - slot * period - hash(vec2(slot, 9.1 + k)) * (period - life)) / life;
   if (age < 0.0 || age > 1.0) return vec3(0.0);
-  vec2 a = vec2(hash(vec2(slot, 1.3)) * aspect, 0.55 + 0.4 * hash(vec2(slot, 5.9)));
-  vec2 dir = normalize(vec2(-0.85 + 0.5 * hash(vec2(slot, 2.2)), -0.45));
-  vec2 head = a + dir * age * 0.45;
+  vec2 a = vec2(hash(vec2(slot, 1.3 + k)) * aspect, 0.5 + 0.45 * hash(vec2(slot, 5.9 + k)));
+  vec2 dir = normalize(vec2(mix(-1.0, 1.0, step(0.5, hash(vec2(slot, 8.8 + k)))) * (0.6 + 0.5 * hash(vec2(slot, 2.2 + k))), -0.5));
+  vec2 head = a + dir * age * (0.35 + 0.25 * hash(vec2(slot, 4.4 + k)));
   vec2 rel = p - head;
   float along = dot(rel, -dir);
   float across = abs(dot(rel, vec2(-dir.y, dir.x)));
-  float tail = 0.16;
-  float s = step(0.0, along) * (1.0 - smoothstep(0.0, tail, along)) * exp(-across * across / (0.0000035));
-  float fade = sin(age * PI);
-  return vec3(0.9, 0.95, 1.0) * s * fade * 1.6;
+  float tail = 0.12 + 0.1 * hash(vec2(slot, 7.7 + k));
+  float s = step(0.0, along) * pow(1.0 - clamp(along / tail, 0.0, 1.0), 2.0) * exp(-across * across / 0.0000035);
+  s += exp(-dot(rel, rel) / 0.000012) * 0.8;   // the bright head
+  float bright = 0.8 + 0.8 * hash(vec2(slot, 0.7 + k));
+  return vec3(0.9, 0.95, 1.0) * s * sin(age * PI) * bright * 1.6;
 }
 
 void main(){
@@ -375,25 +383,33 @@ void main(){
 
   if (uNight > 0.0) {
     float hz = smoothstep(-0.01, 0.12, rd.y);
-    sky += stars(rd, px) * uNight * hz * 0.5 * uExposure * uStars;
-    sky += meteor(sp, aspect) * uNight * uStars;
+    // Stars and shooting stars go on after the moon, so none shine through its dark part.
+    vec3 night = stars(rd, px) * uNight * hz * 0.5 * uExposure * uStars;
+    // About one every two or three seconds on a clear night, rarer as clouds come in.
+    float chance = 0.75 * smoothstep(0.15, 0.95, uStars);
+    for (int k = 0; k < 3; k++) night += meteor(sp, aspect, float(k), chance) * uNight * uStars;
     float mm = dot(rd, uMoonDir);
     float md = acos(clamp(mm, -1.0, 1.0));
     float moonR = 0.03;
-    float mdisk = (1.0 - smoothstep(moonR - px * 1.5, moonR + px * 1.5, md)) * uMoonUp;
+    float mshape = 1.0 - smoothstep(moonR - px * 1.5, moonR + px * 1.5, md);
+    float mdisk = mshape * uMoonUp;
     if (mdisk > 0.0) {
       vec3 local = rd - uMoonDir * mm;
       vec3 mRight = normalize(cross(uMoonDir, vec3(0.0, 1.0, 0.0)));
       vec3 mUp = cross(mRight, uMoonDir);
       vec2 q = vec2(dot(local, mRight), dot(local, mUp)) / moonR;
       float maria = fbm2(q * 9.0 + 30.0);
-      float xt = uPhase * sqrt(max(1.0 - q.y * q.y, 0.0));
-      float lit = smoothstep(xt - 0.05, xt + 0.05, q.x * uMoonSide);
+      // Turn the face so +x points at the sun (worked out from where the sun and moon really are, for this
+      // place and time): the lit side faces the sun and the terminator tilts as it does in the real sky.
+      vec2 qs = vec2(dot(q, uMoonTilt), dot(q, vec2(-uMoonTilt.y, uMoonTilt.x)));
+      float xt = uPhase * sqrt(max(1.0 - qs.y * qs.y, 0.0));
+      float lit = smoothstep(xt - 0.05, xt + 0.05, qs.x);
       float rim = sqrt(max(1.0 - dot(q, q), 0.0));
       vec3 bright = vec3(0.93, 0.91, 0.84) * (0.62 + 0.45 * maria) * (0.75 + 0.25 * rim) * 0.9 * uExposure;
       vec3 earthshine = sky * 0.85 + vec3(0.006, 0.007, 0.009) * (0.8 + 0.4 * maria) * uExposure;
       sky = mix(sky, mix(earthshine, bright, lit), mdisk);
     }
+    sky += night * (1.0 - mshape * step(0.001, uMoonUp));
     float moonLight = clamp((1.0 - uPhase) * 0.5, 0.05, 1.0);
     sky += vec3(0.75, 0.78, 0.85) * (0.05 * pow(max(mm, 0.0), 160.0) + 0.006 * pow(max(mm, 0.0), 50.0)) * uMoonUp * moonLight * uExposure;
   }
@@ -425,18 +441,26 @@ void main(){
     col += vec3(0.75, 0.8, 1.0) * f * uThunder * (0.12 + c.a * (0.25 + 1.4 * near)) * 2.2;
   }
 
-  // ---- fog banks drifting along the bottom ----
+  // ---- fog: a milky veil over everything, thickest low down, with soft banks drifting through it ----
   if (uFog > 0.0) {
-    vec3 fogCol = mix(dec(texture2D(uSky, vec2(suv.x, 0.05)).rgb) * 1.25, vec3(0.62, 0.64, 0.66) * mix(1.0, 0.05, uNight), 0.5) + vec3(0.015) * uExposure;
-    float f = 0.0;
+    // Fog is lit like the low sky, a little brighter, and goes dark grey at night.
+    vec3 low = dec(texture2D(uSky, vec2(suv.x, 0.06)).rgb);
+    vec3 fogCol = mix(low * 1.35 + vec3(0.03) * uExposure, vec3(0.78, 0.8, 0.82) * uExposure * mix(0.95, 0.012, uNight), 0.45);
+    // Three layers at different heights and speeds (the near, low one fastest), their shapes curling as they go.
+    float banks = 0.0;
     for (int l = 0; l < 3; l++) {
       float fl = float(l);
-      vec2 q = vec2(sp.x * (1.6 + fl * 0.9) + uTime * (0.018 + fl * 0.012) + fl * 7.3, sp.y * (3.5 + fl * 2.0) - fl * 1.7);
-      float b = fbm2(q * 3.0) * smoothstep(0.75 - fl * 0.18, 0.0, sp.y);
-      f += b * (0.55 - fl * 0.12);
+      vec2 q = vec2(sp.x * (1.1 + fl * 0.6) + uTime * (0.045 - fl * 0.012) + fl * 7.3, sp.y * (2.4 + fl * 1.3) + fl * 3.1);
+      vec2 warp = vec2(fbm2(q * 1.4 + vec2(uTime * 0.02, 0.0)), fbm2(q * 1.4 + vec2(5.2, uTime * 0.015)));
+      float b = smoothstep(0.32, 0.72, fbm2(q * 2.3 + warp * 1.6));
+      float band = smoothstep(0.95 - fl * 0.12, 0.05 + fl * 0.1, sp.y);   // each layer sits lower than the one behind
+      banks += b * band * (0.55 - fl * 0.13);
     }
-    float veil = uFog * (0.28 + 0.4 * smoothstep(0.9, 0.0, sp.y));
-    col = mix(col, fogCol, clamp(veil + f * uFog * 1.3, 0.0, 0.93));
+    float veil = mix(0.42, 0.82, smoothstep(0.95, 0.0, sp.y));
+    float f = clamp((veil + banks * 0.75) * uFog, 0.0, 0.95);
+    col = mix(col, fogCol * (0.84 + 0.34 * banks), f);
+    // The sun is a pale disc glowing through it.
+    col += sun * sunVis * uFog * (0.6 * pow(max(mu, 0.0), 900.0) + 0.08 * pow(max(mu, 0.0), 12.0));
   }
 
   // ---- rain: four sheets of streaks, near ones longer, wider, brighter and faster ----

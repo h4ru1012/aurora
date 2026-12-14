@@ -24,6 +24,7 @@ import { filesFromInput, uploads } from '@/lib/upload';
 import { cn, formatBytes, hrefOf, roleLabel, versionLabel } from '@/lib/utils';
 import { Logo } from './FileIcon';
 import { StorageHero } from '@/pages/Storage';
+import { greetingLine, weatherNote } from '@/lib/greeting';
 import { useSkyTest } from '@/lib/sky/test';
 import { useNow } from './Ago';
 import { placeNow, SkyBanner, useSky } from './SkyBanner';
@@ -489,13 +490,6 @@ function SearchDock() {
 
 const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
-/** The greeting for the time of day (Korean time). */
-function greeting(hour: number, name: string): string {
-  if (hour >= 5 && hour < 9) return `좋은 아침이에요, ${name}님`;
-  if (hour >= 9 && hour < 16) return `좋은 오후예요, ${name}님`;
-  if (hour >= 16 && hour < 19) return '오늘 하루도 수고했어요';
-  return `좋은 밤이에요, ${name}님`;
-}
 
 const SHADOW = '[text-shadow:0_1px_10px_rgba(8,12,32,0.6)]';
 
@@ -516,7 +510,9 @@ function SkyHeader({ onMenu }: { onMenu: () => void }) {
   const w = sky?.weather;
   const where = sky ? ` · ${sky.place.name}${w ? ` ${w.name}${w.temp != null ? ` ${w.temp}°C` : ''}` : ''}` : '';
   const when = `${k.month}월 ${k.day}일 ${DAYS[k.weekday]}요일 · ${hh}${k.minute ? ` ${k.minute}분` : ''}${where}`;
-  const notes = [w?.rain ? '비가 와요. 우산 챙기세요' : '', w?.snow ? '눈이 와요' : '', usage ? `${formatBytes(usage.free)} 비어 있어요` : ''].filter(Boolean);
+  // Many greetings and notes by time, weather and day (lib/greeting.ts); the same within an hour.
+  const g = { name: user.name, month: k.month, day: k.day, weekday: k.weekday, hour: k.hour, weather: w };
+  const notes = [weatherNote(g), usage ? `${formatBytes(usage.free)} 비어 있어요` : ''].filter(Boolean);
   return (
     // Every tab starts with the tall sky and shrinks it into a strip that stays at the top as the page scrolls.
     <SkyBanner tall collapse>
@@ -547,7 +543,7 @@ function SkyHeader({ onMenu }: { onMenu: () => void }) {
                 {when}
               </div>
               <div data-sky-fade>
-                <p className={cn('mt-1 break-keep text-[26px] font-black leading-tight tracking-[-0.02em] sm:text-[34px] lg:text-[40px]', SHADOW)}>{greeting(k.hour, user.name)}</p>
+                <p className={cn('mt-1 break-keep text-[26px] font-black leading-tight tracking-[-0.02em] sm:text-[34px] lg:text-[40px]', SHADOW)}>{greetingLine(g)}</p>
                 {!!notes.length && <div className={cn('mt-1.5 text-[13.5px] font-semibold sm:text-[15px]', SHADOW)}>{notes.join(' · ')}</div>}
               </div>
             </div>
