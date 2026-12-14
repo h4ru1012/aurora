@@ -5,6 +5,7 @@
 // admins only.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { currentUser, requireUser, sessionToken, users } from './auth.ts';
+import { appVersion } from './config.ts';
 import { db, type User } from './db.ts';
 import { canAccess } from './files.ts';
 import { sha256 } from './util.ts';
@@ -132,8 +133,9 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
     });
     const l: Listener = { user, tokenHash: sha256(token), reply, pending: new Set(), timer: null };
     listeners.add(l);
-    // Wait 5 s before reconnecting after a drop; then say hello so the page knows it is live.
-    send(l, 'retry: 5000\n: hello\n\n');
+    // Wait 5 s before reconnecting after a drop; then say hello with the running version, so a page built
+    // for an older one (the server was just updated) knows to load the new one.
+    send(l, `retry: 5000\nevent: hello\ndata: ${JSON.stringify({ version: appVersion })}\n\n`);
     req.raw.on('close', () => drop(l));
   });
 }

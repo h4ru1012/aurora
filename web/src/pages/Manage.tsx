@@ -40,7 +40,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api } from '@/lib/api';
 import { queryClient, useMe, usePageTitle, useUser } from '@/lib/query';
 import { MembersPanel } from '@/pages/Admin';
-import { cn, formatBytes, formatDate, relativeTime, versionLabel } from '@/lib/utils';
+import { cn, formatBytes, formatDate, versionLabel } from '@/lib/utils';
+import { Ago } from '@/components/Ago';
 import { ActivityLog } from '@/components/ActivityLog';
 import { UpdateSteps, useUpdateInfo } from '@/components/UpdateNotice';
 import { countryName, describeUA, isLanIp } from '@/lib/ua';
@@ -1105,7 +1106,7 @@ function Sessions() {
                 {isLanIp(s.ip) ? ' (LAN)' : s.country ? ` (${countryName(s.country)})` : ''}
               </div>
               <div className="tabular truncate text-xs text-muted-foreground">
-                마지막 활동 {relativeTime(s.lastSeenAt)} · {relativeTime(s.createdAt)} 로그인 · {formatDate(s.expiresAt)}까지
+                마지막 활동 <Ago ms={s.lastSeenAt} /> · <Ago ms={s.createdAt} /> 로그인 · {formatDate(s.expiresAt)}까지
               </div>
             </div>
             {!s.current && (

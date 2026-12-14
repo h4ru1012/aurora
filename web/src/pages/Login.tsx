@@ -1,8 +1,9 @@
 import { useMutation } from '@tanstack/react-query';
-import { CheckCircle2, Eye, EyeOff, ShieldCheck, Ticket } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { CheckCircle2, Cloud, CloudFog, CloudRain, CloudSnow, Eye, EyeOff, Moon, ShieldCheck, Sun, Ticket } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Logo } from '@/components/FileIcon';
+import { useNow } from '@/components/Ago';
 import { placeNow, SkyPanel, usePublicSky } from '@/components/SkyBanner';
 import { errorMessage } from '@/components/dialogs';
 import { Button } from '@/components/ui/button';
@@ -26,7 +27,7 @@ function PasswordInput(props: React.ComponentProps<typeof Input>) {
         className="absolute right-1.5 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:text-foreground"
         onClick={() => setShow((s) => !s)}
       >
-        {show ? <EyeOff className="size-[18px]" /> : <Eye className="size-[18px]" />}
+        {show ? <EyeOff key="off" className="anim-pop size-[18px]" /> : <Eye key="on" className="anim-pop size-[18px]" />}
         <span className="sr-only">{show ? '비밀번호 숨기기' : '비밀번호 보기'}</span>
       </button>
     </div>
@@ -92,7 +93,7 @@ function FindAccount({ mode, onBack, canRecover }: { mode: 'id' | 'pw'; onBack: 
   }
   if (step === 'done') {
     return (
-      <div className="grid h-full content-center justify-items-center gap-4 text-center">
+      <div className="stagger grid h-full content-center justify-items-center gap-4 text-center">
         <CheckCircle2 className="size-12 text-ok" />
         <div className="text-lg font-bold">{mode === 'id' ? '메일을 확인해 주세요.' : '비밀번호를 새로 정했어요.'}</div>
         <p className="max-w-[300px] text-sm leading-relaxed text-muted-foreground">
@@ -109,7 +110,7 @@ function FindAccount({ mode, onBack, canRecover }: { mode: 'id' | 'pw'; onBack: 
   if (step === 'code') {
     return (
       <form
-        className="flex h-full flex-col gap-3.5"
+        className="stagger flex h-full flex-col gap-3.5"
         onSubmit={(e) => {
           e.preventDefault();
           setLocalError(undefined);
@@ -150,7 +151,7 @@ function FindAccount({ mode, onBack, canRecover }: { mode: 'id' | 'pw'; onBack: 
   }
   return (
     <form
-      className="flex h-full flex-col gap-3.5"
+      className="stagger flex h-full flex-col gap-3.5"
       onSubmit={(e) => {
         e.preventDefault();
         setLocalError(undefined);
@@ -282,8 +283,8 @@ function LoginForm({ onSwitch }: { onSwitch: () => void }) {
         </span>
       </div>
       <ErrorText>{login.error ? errorMessage(login.error) : undefined}</ErrorText>
-      <Button type="submit" variant="primary" size="lg" disabled={login.isPending}>
-        로그인
+      <Button type="submit" variant="primary" size="lg" disabled={login.isPending} className="sweep">
+        {login.isPending ? <span className="animate-pulse">로그인하는 중…</span> : '로그인'}
       </Button>
       <SwitchLine question="처음이신가요?" action="회원가입" onClick={onSwitch} />
     </form>
@@ -335,7 +336,7 @@ function SignupForm({ onDone, inviteOnly, emailRequired, legalRequired = true }:
 
   if (pending) {
     return (
-      <div className="grid h-full content-center justify-items-center gap-4 text-center">
+      <div className="stagger grid h-full content-center justify-items-center gap-4 text-center">
         <CheckCircle2 className="size-12 text-ok" />
         <div className="text-lg font-bold">{codeFor ? '이메일 인증까지 끝났어요.' : '가입 신청을 보냈어요.'}</div>
         <p className="max-w-[300px] text-sm leading-relaxed text-muted-foreground">관리자가 승인하면 알림 없이 바로 로그인돼요. 조금 뒤에 다시 들어와 주세요. 승인하기 전에 본인 확인을 위해 관리자가 연락할 수 있어요.</p>
@@ -348,7 +349,7 @@ function SignupForm({ onDone, inviteOnly, emailRequired, legalRequired = true }:
 
   return (
     <form
-      className="flex h-full flex-col gap-3.5"
+      className="stagger flex h-full flex-col gap-3.5"
       onSubmit={(e) => {
         e.preventDefault();
         setLocalError(undefined);
@@ -411,8 +412,8 @@ function SignupForm({ onDone, inviteOnly, emailRequired, legalRequired = true }:
         </label>
       )}
       <p className="text-xs leading-relaxed text-muted-foreground">승인하기 전에 본인 확인을 위해 관리자가 {emailRequired ? '적어 주신 이메일 등으로 ' : ''}연락할 수 있어요.</p>
-      <Button type="submit" variant="primary" size="lg" disabled={signup.isPending}>
-        가입 신청
+      <Button type="submit" variant="primary" size="lg" disabled={signup.isPending} className="sweep">
+        {signup.isPending ? <span className="animate-pulse">보내는 중…</span> : '가입 신청'}
       </Button>
       {/* One line that is either the hint or the error, so nothing below moves. */}
       <p role={err ? 'alert' : undefined} className={cn('min-h-[18px] text-center text-xs', err ? 'text-danger-soft' : 'text-muted-foreground')}>
@@ -424,24 +425,64 @@ function SignupForm({ onDone, inviteOnly, emailRequired, legalRequired = true }:
 }
 
 const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+/** Text whose letters rise one after another. Words stay whole (a line never breaks inside one). */
+function Letters({ text, start = 0, step = 45 }: { text: string; start?: number; step?: number }) {
+  let i = 0;
+  return (
+    <>
+      {text.split('\n').map((line, li) => (
+        <span key={li} className="block">
+          {line.split(/(\s+)/).map((word, wi) =>
+            /^\s+$/.test(word) ? (
+              ' '
+            ) : (
+              <span key={wi} className="inline-block whitespace-nowrap">
+                {[...word].map((ch, ci) => (
+                  <span key={ci} className="letter-in" style={{ animationDelay: `${start + i++ * step}ms` }}>
+                    {ch}
+                  </span>
+                ))}
+              </span>
+            ),
+          )}
+        </span>
+      ))}
+    </>
+  );
+}
 const SHADOW = '[text-shadow:0_1px_12px_rgba(8,12,32,0.55)]';
 
-/** The date, time and weather under the sky (the admin's place and time zone), kept current. */
+/** Date, time, place and weather under the sky (the visitor's own when known), kept current. */
 function SkyLine() {
   const { data } = usePublicSky();
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(t);
-  }, []);
+  const now = useNow();
   const k = placeNow(now, data?.place.tz ?? null);
   const hh = k.hour === 0 ? '밤 12시' : k.hour < 12 ? `오전 ${k.hour}시` : k.hour === 12 ? '낮 12시' : `오후 ${k.hour - 12}시`;
   const w = data?.weather;
+  const night = k.hour < 6 || k.hour >= 19;
+  const icon = w?.snow ? (
+    <CloudSnow className="anim-float" />
+  ) : w?.rain ? (
+    <CloudRain className="anim-float" />
+  ) : w?.fog ? (
+    <CloudFog className="anim-float" />
+  ) : w && w.cloud > 0.6 ? (
+    <Cloud className="anim-float" />
+  ) : night ? (
+    <Moon className="anim-float" />
+  ) : (
+    <Sun className="animate-[spin_14s_linear_infinite]" />
+  );
   return (
-    <div className={cn('text-[clamp(12.5px,0.95vw,15px)] font-semibold text-white/90', SHADOW)}>
+    <div className={cn('flex items-center gap-2 text-[clamp(12.5px,0.95vw,15px)] font-semibold text-white/90 [&_svg]:size-[1.35em] [&_svg]:shrink-0', SHADOW)}>
+      {icon}
+      <span className="min-w-0">
       {k.month}월 {k.day}일 {DAYS[k.weekday]}요일 · {hh}
       {k.minute ? ` ${k.minute}분` : ''}
-      {w?.name ? ` · ${w.name}${w.temp != null ? ` ${w.temp}°C` : ''}` : ''}
+      {data?.place.name ? ` · ${data.place.name}` : ''}
+      {w?.name ? `${data?.place.name ? ' ' : ' · '}${w.name}${w.temp != null ? ` ${w.temp}°C` : ''}` : ''}
+      </span>
     </div>
   );
 }
@@ -477,23 +518,33 @@ export function LoginPage() {
   const loginTitle = data?.loginTitle || '내 스토리지,\n어디서든.';
   const pad = 'p-[clamp(20px,3.2vw,56px)]';
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-glass-strong md:p-[clamp(16px,3vw,48px)]">
-      <div className="anim-rise grid w-full overflow-hidden bg-background max-md:min-h-dvh max-md:grid-rows-[auto_1fr] md:min-h-[clamp(560px,calc(100dvh-2*clamp(16px,3vw,48px)),900px)] md:max-w-[1440px] md:grid-cols-[minmax(0,1fr)_clamp(440px,44vw,760px)] md:rounded-[clamp(16px,1.4vw,26px)] md:border md:border-border md:shadow-float">
+    <div className="login-fx relative isolate flex min-h-dvh items-center justify-center overflow-hidden bg-glass-strong md:p-[clamp(16px,3vw,48px)]">
+      {/* Soft lights drifting behind the card. */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 max-md:hidden">
+        <span className="login-glow left-[-8%] top-[-12%] size-[42vw] bg-primary/50" />
+        <span className="login-glow bottom-[-18%] right-[-6%] size-[38vw] bg-[#14b8a6]/30 [animation-delay:-8s] [animation-duration:28s]" />
+        <span className="login-glow left-[35%] top-[40%] size-[26vw] bg-[#a855f7]/30 [animation-delay:-15s] [animation-duration:34s]" />
+      </div>
+      <div className="anim-page grid w-full overflow-hidden bg-background max-md:min-h-dvh max-md:grid-rows-[auto_1fr] md:min-h-[clamp(560px,calc(100dvh-2*clamp(16px,3vw,48px)),900px)] md:max-w-[1440px] md:grid-cols-[minmax(0,1fr)_clamp(420px,36vw,600px)] md:rounded-[clamp(16px,1.4vw,26px)] md:border md:border-border md:shadow-float">
         {/* Left (phones: top): the sky, with the site's name and words over it. */}
         <SkyPanel className="force-dark relative text-white max-md:h-[clamp(240px,36dvh,340px)]">
           <div className={cn('flex h-full flex-col max-md:pb-10 max-md:pt-[max(env(safe-area-inset-top),20px)]', pad)}>
             <Logo
               name={data?.siteName}
-              className={cn('anim-slide [&>span:first-child]:size-[clamp(40px,3vw,52px)] [&>span:first-child]:rounded-[clamp(12px,0.9vw,15px)] [&>span:last-child]:text-[clamp(18px,1.45vw,24px)]', SHADOW)}
+              className={cn('anim-slide [&>span:first-child]:anim-float [&>span:first-child]:size-[clamp(40px,3vw,52px)] [&>span:first-child]:rounded-[clamp(12px,0.9vw,15px)] [&>span:last-child]:text-[clamp(18px,1.45vw,24px)]', SHADOW)}
             />
             <div className="mt-auto min-w-0">
               <div className="anim-rise" style={{ animationDelay: '220ms' }}>
                 <SkyLine />
               </div>
               {/* Set in 관리 → 설정; line breaks only on wide screens. */}
-              <h1 style={{ animationDelay: '300ms' }} className={cn('anim-rise mt-1.5 break-keep text-[clamp(26px,3vw,54px)] font-black leading-[1.12] tracking-[-0.02em] md:mt-2', SHADOW)}>
-                <span className="md:hidden">{loginTitle.replace(/\n/g, ' ')}</span>
-                <span className="hidden whitespace-pre-line md:inline">{loginTitle}</span>
+              <h1 aria-label={loginTitle.replace(/\n/g, ' ')} className={cn('mt-1.5 text-[clamp(26px,3vw,54px)] font-black leading-[1.12] tracking-[-0.02em] md:mt-2', SHADOW)}>
+                <span aria-hidden="true" className="md:hidden">
+                  <Letters text={loginTitle.replace(/\n/g, ' ')} start={300} />
+                </span>
+                <span aria-hidden="true" className="hidden md:block">
+                  <Letters text={loginTitle} start={300} />
+                </span>
               </h1>
               <p style={{ animationDelay: '380ms' }} className={cn('anim-rise mt-2 max-w-[min(520px,90%)] whitespace-pre-line text-[clamp(13.5px,1.05vw,17px)] font-medium leading-relaxed text-white/85 max-md:line-clamp-3 md:mt-3', SHADOW)}>
                 {data?.loginNotice || '사진, 영상, 문서를 어디서든 보고 내려받으세요. 관리자가 승인한 사람만 들어올 수 있어요.'}
@@ -504,9 +555,9 @@ export function LoginPage() {
         </SkyPanel>
 
         {/* Right (phones: a sheet over the sky's bottom edge): log in / sign up. */}
-        <section className={cn('relative z-10 flex flex-col bg-background max-md:-mt-6 max-md:rounded-t-[24px] max-md:pb-[max(env(safe-area-inset-bottom),24px)] md:justify-center', pad, '[&_[role=tabpanel]]:h-full')}>
+        <section className={cn('relative z-10 flex flex-col bg-background max-md:anim-sheet max-md:-mt-6 max-md:rounded-t-[24px] max-md:pb-[max(env(safe-area-inset-bottom),24px)] md:justify-center', pad, '[&_[role=tabpanel]]:h-full')}>
           {/* Big windows: the whole form a little larger, not just wider. */}
-          <div className="mx-auto flex w-full max-w-[620px] flex-1 flex-col md:flex-none xl:[zoom:1.08] 2xl:[zoom:1.16]">
+          <div className="mx-auto flex w-full max-w-[400px] flex-1 flex-col md:flex-none xl:[zoom:1.08] 2xl:[zoom:1.16]">
             <Tabs value={tab} onValueChange={setTab}>
               <TabsList className="anim-fade mb-6" style={{ animationDelay: '150ms' }}>
                 <TabsTrigger value="login">로그인</TabsTrigger>
@@ -523,7 +574,11 @@ export function LoginPage() {
                     key={value}
                     value={value}
                     forceMount
-                    className="outline-none transition-[opacity,translate] duration-300 ease-[var(--ease-out)] [grid-area:1/1] data-[state=inactive]:pointer-events-none data-[state=inactive]:invisible data-[state=inactive]:max-h-0 data-[state=inactive]:translate-y-2 data-[state=inactive]:overflow-hidden data-[state=inactive]:opacity-0"
+                    className={cn(
+                      'outline-none transition-[opacity,translate,filter] duration-500 ease-[var(--ease-out)] [grid-area:1/1] data-[state=inactive]:pointer-events-none data-[state=inactive]:invisible data-[state=inactive]:max-h-0 data-[state=inactive]:overflow-hidden data-[state=inactive]:opacity-0 data-[state=inactive]:blur-sm',
+                      // The two forms slide past each other, the way the tabs sit.
+                      value === 'login' ? 'data-[state=inactive]:-translate-x-10' : 'data-[state=inactive]:translate-x-10',
+                    )}
                   >
                     {form}
                   </TabsContent>

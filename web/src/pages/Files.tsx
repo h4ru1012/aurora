@@ -45,7 +45,8 @@ import { api, downloadZip, startDownload, urls, type Entry, type MediaInfo } fro
 import { PREVIEWABLE } from '@/lib/kind';
 import { queryClient, refreshFiles, useMe, useUser, usePageTitle } from '@/lib/query';
 import { filesFromDrop, uploads } from '@/lib/upload';
-import { BOX, cn, formatBytes, hrefOf, inBox, parentOf, relativeTime, whereLabel } from '@/lib/utils';
+import { BOX, cn, formatBytes, hrefOf, inBox, parentOf, whereLabel } from '@/lib/utils';
+import { Ago } from '@/components/Ago';
 
 /** One member's own 컨테이너 (컨테이너/<name>): named after the member, so its icon never guesses from the name. */
 const isBoxRoot = (p: string) => inBox(p) && p.split('/').length === 2;
@@ -496,7 +497,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
                     <span className="min-w-0">
                       <span className="block truncate text-[13.5px] font-medium">{e.name}</span>
                       <span className="block truncate text-xs text-muted-foreground sm:hidden">
-                        {meta(e)} · {relativeTime(e.mtime)}
+                        {meta(e)} · <Ago ms={e.mtime} />
                       </span>
                       {showLocation && (
                         <span className="hidden truncate text-xs text-muted-foreground sm:block">{whereLabel(parentOf(e.path), user.role !== 'admin')}</span>
@@ -505,7 +506,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
                     {e.cdn && <Globe className="size-3.5 shrink-0 text-accent-2/80" aria-label="CDN 공개" />}
                   </span>
                   <span className="tabular hidden text-right text-[12.5px] text-muted-foreground sm:block">{meta(e)}</span>
-                  <span className="tabular hidden pl-6 text-[12.5px] text-muted-foreground sm:block">{relativeTime(e.mtime)}</span>
+                  <span className="tabular hidden pl-6 text-[12.5px] text-muted-foreground sm:block"><Ago ms={e.mtime} /></span>
                   <span className="grid place-items-center">{menu(e)}</span>
                 </li>
               );

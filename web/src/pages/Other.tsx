@@ -11,7 +11,8 @@ import { Input, Label } from '@/components/ui/input';
 import { Badge, EmptyState, Progress, Skeleton } from '@/components/ui/misc';
 import { api, type Share, type TrashItem, type Usage, type User } from '@/lib/api';
 import { queryClient, refreshFiles, usePageTitle, useUser, type MeResponse } from '@/lib/query';
-import { formatBytes, formatDate, relativeTime, roleLabel, whereLabel } from '@/lib/utils';
+import { formatBytes, formatDate, roleLabel, whereLabel } from '@/lib/utils';
+import { Ago } from '@/components/Ago';
 import { permSummary } from '@/lib/perms';
 import { ActivityLog } from '@/components/ActivityLog';
 import { WithdrawDialog } from '@/components/Legal';
@@ -134,7 +135,7 @@ export function TrashPage() {
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-semibold">{t.name}</div>
                 <div className="truncate text-xs text-muted-foreground">
-                  {whereLabel(t.originalPath, !isAdmin)} · {formatBytes(t.size)} · {relativeTime(t.deletedAt)} 지움 · {formatDate(t.expiresAt)} 삭제 예정
+                  {whereLabel(t.originalPath, !isAdmin)} · {formatBytes(t.size)} · <Ago ms={t.deletedAt} /> 지움 · {formatDate(t.expiresAt)} 삭제 예정
                 </div>
               </div>
               <div className="flex gap-1">

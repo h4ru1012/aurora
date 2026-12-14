@@ -103,17 +103,17 @@ function useSpot(enabled: boolean | undefined): Spot | null {
  * The sky to draw: over this viewer (device location, else their IP's city) when the admin allows it,
  * else over the admin's place. The weather comes from the server (refreshed every half hour).
  */
-export function useSky() {
+export function useSky(path: '/api/sky' | '/api/sky/public' = '/api/sky') {
   const opts = {
     staleTime: 10 * 60_000,
     refetchInterval: (q: { state: { data?: SkyInfo } }) => (q.state.data?.pending ? 20_000 : 30 * 60_000),
   };
-  const base = useQuery({ queryKey: ['sky'], queryFn: () => api.get<SkyInfo>('/api/sky'), ...opts });
+  const base = useQuery({ queryKey: ['sky', path], queryFn: () => api.get<SkyInfo>(path), ...opts });
   const spot = useSpot(base.data?.viewer);
   const qs = spot?.kind === 'pos' ? `?lat=${spot.lat}&lon=${spot.lon}` : spot?.kind === 'ip' ? '?ip=1' : '';
   const mine = useQuery({
-    queryKey: ['sky', qs],
-    queryFn: () => api.get<SkyInfo>(`/api/sky${qs}`),
+    queryKey: ['sky', path, qs],
+    queryFn: () => api.get<SkyInfo>(`${path}${qs}`),
     enabled: !!qs,
     ...opts,
   });
@@ -162,10 +162,11 @@ function fallbackBackground(hour: number): string {
 const UNIFORMS = ['uRes', 'uTime', 'uPhase', 'uMoonSide', 'uSunDir', 'uMoonDir', 'uCloud', 'uRain', 'uSnow', 'uFog'] as const;
 
 /**
- * The sky picture. Drawn once, then again every few minutes, when the size changes and when the tab comes back,
- * never in a loop (it is heavy to draw and nothing in it needs to move).
+ * The sky picture. Still (drawn once, then every few minutes, on resize and when the tab comes back), or `live`:
+ * redrawn about 30 times a second so clouds drift, rain and snow fall and stars twinkle, like a phone's weather
+ * screen — smaller, and smaller still or stopped if the device can't keep up.
  */
-function SkyCanvas({ place, weather, onFail, height }: { place: SkyPlace | null; weather: SkyWeather | null; onFail: () => void; height?: number }) {
+function SkyCanvas({ place, weather, onFail, height, live = false }: { place: SkyPlace | null; weather: SkyWeather | null; onFail: () => void; height?: number; live?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const latest = useRef({ place, weather });
   latest.current = { place, weather };
@@ -208,36 +209,53 @@ function SkyCanvas({ place, weather, onFail, height }: { place: SkyPlace | null;
       return true;
     };
 
-    const draw = () => {
+    const coarse = window.matchMedia('(pointer: coarse)').matches;
+    // A moving sky is drawn smaller (it is soft anyway) and made smaller still if the device can't keep up.
+    let liveScale = coarse ? 0.6 : 0.85;
+    // Where the sun and moon sit changes slowly: worked out once a minute, not every frame.
+    let astro: { key: string; at: number; sun: [number, number, number]; moon: [number, number, number]; ill: ReturnType<typeof moonIllumination> } | null = null;
+
+    const draw = (time = 0) => {
       const g = gl;
       const { place: p, weather: w0 } = latest.current;
       if (!alive || !g || g.isContextLost() || !p) return;
       // Phones draw at screen size or a little under (the sky is soft anyway); computers a bit over, then smooth down.
-      const coarse = window.matchMedia('(pointer: coarse)').matches;
       const dpr = window.devicePixelRatio || 1;
-      const scale = coarse ? Math.min(dpr, 1.25) * 0.85 : Math.min(Math.max(dpr, 1) * 1.25, 2);
+      const scale = live ? liveScale * Math.min(Math.max(dpr, 1), 2) : coarse ? Math.min(dpr, 1.25) * 0.85 : Math.min(Math.max(dpr, 1) * 1.25, 2);
       const cw = canvas.clientWidth;
       const ch = canvas.clientHeight;
       if (!cw || !ch) return;
-      const W = Math.max(1, Math.round(cw * scale));
-      const H = Math.max(1, Math.round(ch * scale));
+      // Never more than about 2.4 million pixels in one picture: a huge one can take the graphics card so long
+      // that it gives up half way (a picture left half old, half new).
+      const fit = Math.min(1, Math.sqrt(2_400_000 / (cw * scale * ch * scale)));
+      const W = Math.max(1, Math.round(cw * scale * fit));
+      const H = Math.max(1, Math.round(ch * scale * fit));
       if (canvas.width !== W || canvas.height !== H) {
         canvas.width = W;
         canvas.height = H;
       }
       const now = Date.now();
       const aspect = W / H;
-      // South of the equator the sun and moon cross the northern sky: the banner looks north there
-      // (east on the right), and the moon's lit side is the other way round.
+      const key = `${p.lat},${p.lon},${aspect.toFixed(2)}`;
+      if (!astro || astro.key !== key || now - astro.at > 60_000) {
+        // South of the equator the sun and moon cross the northern sky: the banner looks north there
+        // (east on the right), and the moon's lit side is the other way round.
+        const south = p.lat < 0;
+        const face = (pos: SkyPos): SkyPos => (south ? { az: Math.atan2(Math.sin(pos.az + Math.PI), Math.cos(pos.az + Math.PI)), alt: pos.alt } : pos);
+        astro = {
+          key,
+          at: now,
+          sun: placeOnScreen((t) => face(sunPos(t, p.lat, p.lon)), now, aspect),
+          moon: placeOnScreen((t) => face(moonPos(t, p.lat, p.lon)), now, aspect),
+          ill: moonIllumination(now),
+        };
+      }
+      const { sun, moon, ill } = astro;
       const south = p.lat < 0;
-      const face = (pos: SkyPos): SkyPos => (south ? { az: Math.atan2(Math.sin(pos.az + Math.PI), Math.cos(pos.az + Math.PI)), alt: pos.alt } : pos);
-      const sun = placeOnScreen((t) => face(sunPos(t, p.lat, p.lon)), now, aspect);
-      const moon = placeOnScreen((t) => face(moonPos(t, p.lat, p.lon)), now, aspect);
-      const ill = moonIllumination(now);
       const w = w0 ?? MILD;
       g.viewport(0, 0, W, H);
       g.uniform2f(u.uRes!, W, H);
-      g.uniform1f(u.uTime!, 0);
+      g.uniform1f(u.uTime!, time);
       g.uniform3f(u.uSunDir!, sun[0], sun[1], sun[2]);
       g.uniform3f(u.uMoonDir!, moon[0], moon[1], moon[2]);
       g.uniform1f(u.uPhase!, 1 - 2 * ill.fraction);
@@ -246,7 +264,53 @@ function SkyCanvas({ place, weather, onFail, height }: { place: SkyPlace | null;
       g.uniform1f(u.uRain!, w.rain);
       g.uniform1f(u.uSnow!, w.snow);
       g.uniform1f(u.uFog!, w.fog);
-      g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+      if (live) {
+        g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+        return;
+      }
+      // A still picture is drawn in strips, each a short job for the graphics card (see the size limit above).
+      g.enable(g.SCISSOR_TEST);
+      const band = 160;
+      for (let y = 0; y < H; y += band) {
+        g.scissor(0, y, W, band);
+        g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+        g.flush();
+      }
+      g.disable(g.SCISSOR_TEST);
+    };
+
+    // The moving sky: clouds drift, rain and snow fall. About 30 frames a second (20 on phones), only while the
+    // page is shown; if frames come too slowly the picture gets smaller, and in the end it just stays still.
+    let raf = 0;
+    const startLive = () => {
+      const gap = coarse ? 50 : 33;
+      const t0 = performance.now() - 40_000 * Math.random();
+      let last = 0;
+      let sum = 0;
+      let n = 0;
+      const loop = (ts: number) => {
+        raf = requestAnimationFrame(loop);
+        if (ts - last < gap - 2) return;
+        const dt = last ? ts - last : 0;
+        last = ts;
+        draw((ts - t0) / 1000);
+        // A long gap (the tab was hidden) says nothing about speed.
+        if (dt && dt < 1000) {
+          sum += dt;
+          if (++n === 30) {
+            if (sum / n > gap * 1.5) {
+              liveScale *= 0.8;
+              if (liveScale < 0.3) {
+                cancelAnimationFrame(raf);
+                raf = 0;
+              }
+            }
+            sum = 0;
+            n = 0;
+          }
+        }
+      };
+      raf = requestAnimationFrame(loop);
     };
 
     // Resizes come in bursts (a window being dragged); draw once they settle.
@@ -262,6 +326,7 @@ function SkyCanvas({ place, weather, onFail, height }: { place: SkyPlace | null;
       return;
     }
     draw();
+    if (live && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) startLive();
     const ro = new ResizeObserver(soon);
     ro.observe(canvas);
     // The sun moves about a degree in five minutes: often enough, and the drawing is not free.
@@ -274,6 +339,7 @@ function SkyCanvas({ place, weather, onFail, height }: { place: SkyPlace | null;
     canvas.addEventListener('webglcontextrestored', onRestored);
     return () => {
       alive = false;
+      cancelAnimationFrame(raf);
       window.clearTimeout(timer);
       window.clearInterval(tick);
       ro.disconnect();
@@ -437,7 +503,7 @@ export function SkyBanner({ tall, collapse = false, children }: { tall: boolean;
         style={failed ? { background: fallbackBackground(hour) } : undefined}
       >
         {collapse && <div ref={c.probe} aria-hidden="true" className="pointer-events-none absolute h-[env(safe-area-inset-top)] w-0" />}
-        {!failed && <SkyCanvas place={place} weather={data?.weather ?? null} onFail={() => setFailed(true)} height={collapse ? c.full : undefined} />}
+        {!failed && <SkyCanvas live place={place} weather={data?.weather ?? null} onFail={() => setFailed(true)} height={collapse ? c.full : undefined} />}
         {/* Keeps white text readable on a bright or cloudy sky. */}
         <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(100deg,rgba(8,12,32,0.42),rgba(8,12,32,0.12)_45%,transparent_70%)]" />
         <div className={cn('relative h-full', collapse && 'will-change-transform [transform:translate3d(0,var(--sky-s,0px),0)]')}>{children}</div>
@@ -446,25 +512,40 @@ export function SkyBanner({ tall, collapse = false, children }: { tall: boolean;
   );
 }
 
-/** The admin's sky, for people who aren't logged in (the login screen). */
-export function usePublicSky() {
-  return useQuery({
-    queryKey: ['sky', 'public'],
-    queryFn: () => api.get<SkyInfo>('/api/sky/public'),
-    staleTime: 10 * 60_000,
-    refetchInterval: (q) => (q.state.data?.pending ? 20_000 : 30 * 60_000),
-  });
-}
+/** The login screen's sky: the same order as inside (device, address, the admin's place), without logging in. */
+export const usePublicSky = () => useSky('/api/sky/public');
 
 /**
- * The sky filling a box (the login screen's side): always over the admin's place, asked without logging in,
- * and never asking the visitor where they are. It comes in with a slow zoom and then drifts very slowly.
+ * The sky filling a box (the login screen's side): over the visitor when the admin allows it, like inside.
+ * It moves: clouds drift and rain falls (SkyCanvas live), it zooms in when it appears, and on computers it
+ * leans a little after the mouse.
  */
 export function SkyPanel({ className, children }: { className?: string; children?: ReactNode }) {
   const { data, isError } = usePublicSky();
   const [failed, setFailed] = useState(false);
   const place = data?.place ?? (isError ? SEOUL : null);
   const hour = placeNow(Date.now(), place?.tz ?? null).hour;
+  const lean = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = lean.current;
+    if (!el || !window.matchMedia('(pointer: fine)').matches || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let frame = 0;
+    let x = 0;
+    let y = 0;
+    const onMove = (e: PointerEvent) => {
+      x = e.clientX / window.innerWidth - 0.5;
+      y = e.clientY / window.innerHeight - 0.5;
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        el.style.transform = `translate3d(${(-x * 22).toFixed(1)}px, ${(-y * 14).toFixed(1)}px, 0)`;
+      });
+    };
+    window.addEventListener('pointermove', onMove, { passive: true });
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
   return (
     <section
       aria-label="하늘"
@@ -472,12 +553,14 @@ export function SkyPanel({ className, children }: { className?: string; children
       style={failed ? { background: fallbackBackground(hour) } : undefined}
     >
       {!failed && (
-        // The picture is a little larger than the box so the drift never shows an edge.
-        <div aria-hidden="true" className="sky-drift absolute -inset-[4%]">
-          {place && <SkyCanvas place={place} weather={data?.weather ?? null} onFail={() => setFailed(true)} />}
+        // The picture is a little larger than the box so the lean never shows an edge.
+        <div ref={lean} aria-hidden="true" className="absolute -inset-[4%] transition-transform duration-700 ease-[var(--ease-out)]">
+          <div className="sky-in absolute inset-0">
+            {place && <SkyCanvas live place={place} weather={data?.weather ?? null} onFail={() => setFailed(true)} />}
+          </div>
         </div>
       )}
-      <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(180deg,rgba(8,12,32,0.38),rgba(8,12,32,0.05)_38%,rgba(8,12,32,0.18)_62%,rgba(8,12,32,0.62))]" />
+      <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(180deg,rgba(8,12,32,0.32),transparent_30%,transparent_55%,rgba(8,12,32,0.55))]" />
       <div className="relative h-full">{children}</div>
     </section>
   );

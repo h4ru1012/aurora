@@ -34,7 +34,8 @@ import { CountUp, Badge, EmptyState, Skeleton } from '@/components/ui/misc';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, type Grant, type Invite, type User } from '@/lib/api';
 import { queryClient, useMe, useUser } from '@/lib/query';
-import { cn, formatBytes, formatDate, relativeTime, roleLabel } from '@/lib/utils';
+import { cn, formatBytes, formatDate, roleLabel } from '@/lib/utils';
+import { Ago } from '@/components/Ago';
 import { Tooltip } from '@/components/ui/tooltip';
 import { GrantEditor } from '@/components/GrantEditor';
 import { permSummary } from '@/lib/perms';
@@ -384,7 +385,7 @@ export function MembersPanel() {
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-semibold">{u.name}</div>
                   <div className="truncate text-xs text-muted-foreground">
-                    @{u.username} · {relativeTime(u.createdAt)} 신청
+                    @{u.username} · <Ago ms={u.createdAt} /> 신청
                   </div>
                   {u.email && (
                     <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-text-2">
@@ -535,7 +536,7 @@ export function MembersPanel() {
                           </button>
                         )}
                       </span>
-                      <span className="tabular text-xs text-muted-foreground lg:text-[13px]">{u.lastSeenAt ? relativeTime(u.lastSeenAt) : '접속 기록 없음'}</span>
+                      <span className="tabular text-xs text-muted-foreground lg:text-[13px]">{u.lastSeenAt ? <Ago ms={u.lastSeenAt} /> : '접속 기록 없음'}</span>
                       <span>
                         <Badge tone={u.status === 'active' ? 'ok' : 'danger'}>{u.status === 'active' ? '활성' : '정지'}</Badge>
                       </span>

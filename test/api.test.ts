@@ -1266,8 +1266,8 @@ test('하늘 배너: place from the settings, no weather call when it is off, ch
   r = await admin.req('GET', '/api/admin/settings');
   assert.ok(r.json.skyCities.some((c: { key: string; name: string }) => c.key === 'gwangju' && c.name === '광주'));
   assert.notEqual((await new Client().req('GET', '/api/sky')).status, 200);
-  // The login screen's sky: anyone, the admin's place without its name and only to about 10 km.
-  r = await new Client().req('GET', '/api/sky/public?lat=48.85&lon=2.35&ip=1');
+  // The login screen's sky: anyone; the admin's place goes out without its name and only to about 10 km.
+  r = await new Client().req('GET', '/api/sky/public');
   assert.equal(r.status, 200);
   assert.deepEqual(r.json.place, { name: '', lat: 35.1, lon: 126.9, tz: null });
   assert.equal(r.json.source, 'server');
@@ -1290,8 +1290,17 @@ test('하늘 배너: each viewer own place (device, then IP, then the server), p
   assert.deepEqual(r.json.place, { name: '레이캬비크', lat: 64.15, lon: -21.94, tz: 'Atlantic/Reykjavik' });
   // Nonsense coordinates are ignored.
   assert.equal((await admin.req('GET', '/api/sky?lat=500&lon=2')).json.source, 'server');
+  // The login screen does the same for visitors who aren't logged in.
+  r = await new Client().req('GET', '/api/sky/public?lat=48.856613&lon=2.352222');
+  assert.equal(r.status, 200);
+  assert.equal(r.json.source, 'device');
+  assert.deepEqual(r.json.place, { name: '파리', lat: 48.86, lon: 2.35, tz: null });
+  assert.equal((await new Client().req('GET', '/api/sky/public?ip=1')).json.source, 'ip');
   // Turned off: everyone gets the server's place.
   await admin.req('PATCH', '/api/admin/settings', { skyViewer: false });
+  r = await new Client().req('GET', '/api/sky/public?lat=48.85&lon=2.35');
+  assert.equal(r.json.source, 'server');
+  assert.equal(r.json.place.name, '');
   r = await admin.req('GET', '/api/sky?lat=48.85&lon=2.35');
   assert.equal(r.json.source, 'server');
   assert.equal(r.json.viewer, false);
@@ -1476,6 +1485,7 @@ test('live updates: open pages hear what kind of thing changed, members only abo
     const ctl = new AbortController();
     const res = await fetch(base + '/api/events', { headers: { cookie: c.cookie }, signal: ctl.signal });
     const got: string[][] = [];
+    const hello: string[] = [];
     const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
     let buf = '';
     const pump = (async () => {
@@ -1484,16 +1494,28 @@ test('live updates: open pages hear what kind of thing changed, members only abo
           const { value, done } = await reader.read();
           if (done) return;
           buf += value;
-          for (const m of buf.matchAll(/^data: (.*)$/gm)) got.push(JSON.parse(m[1]).topics);
+          for (const m of buf.matchAll(/^data: (.*)$/gm)) {
+            const j = JSON.parse(m[1]) as { topics?: string[]; version?: string };
+            // The first message says which version the server runs (a page built for another one reloads).
+            if (j.version) hello.push(j.version);
+            else got.push(j.topics!);
+          }
           buf = buf.slice(buf.lastIndexOf('\n') + 1);
         }
       } catch {
         /* stopped */
       }
     })();
-    return { res, got, stop: async () => (ctl.abort(), await pump) };
+    return { res, got, hello, stop: async () => (ctl.abort(), await pump) };
   };
   assert.equal((await fetch(base + '/api/events')).status, 401);
+  {
+    const l = await listen(admin);
+    for (let i = 0; i < 50 && !l.hello.length; i++) await new Promise((r) => setTimeout(r, 10));
+    await l.stop();
+    const pkg = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'package.json'), 'utf8')) as { version: string };
+    assert.deepEqual(l.hello, [pkg.version]);
+  }
 
   const before = (await admin.req('GET', '/api/admin/settings')).json.settings.emailVerification;
   await admin.req('PATCH', '/api/admin/settings', { emailVerification: false });

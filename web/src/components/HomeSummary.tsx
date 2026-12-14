@@ -7,7 +7,8 @@ import { api, urls, type Entry, type Share } from '@/lib/api';
 import { imgLoaded } from '@/lib/motion';
 import { hasAnywhere } from '@/lib/perms';
 import { useUser } from '@/lib/query';
-import { cn, formatBytes, hrefOf, parentOf, relativeTime } from '@/lib/utils';
+import { cn, formatBytes, hrefOf, parentOf } from '@/lib/utils';
+import { Ago } from '@/components/Ago';
 
 interface Usage {
   total: number;
@@ -91,7 +92,7 @@ export function HomeSummary() {
                 )}
               </div>
               <div className="mt-1 truncate text-[11.5px] font-medium">{e.name}</div>
-              <div className="truncate text-[11px] text-muted-foreground">{relativeTime(e.mtime)}</div>
+              <div className="truncate text-[11px] text-muted-foreground"><Ago ms={e.mtime} /></div>
             </Link>
           ))}
           {recent.data && !recent.data.entries.length && <div className="col-span-3 py-5 text-center text-[12.5px] text-muted-foreground">아직 올라온 파일이 없어요.</div>}

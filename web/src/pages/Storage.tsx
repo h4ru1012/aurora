@@ -6,7 +6,8 @@ import { FileIcon } from '@/components/FileIcon';
 import { Skeleton } from '@/components/ui/misc';
 import { api, type Entry } from '@/lib/api';
 import { usePageTitle, useUser } from '@/lib/query';
-import { BOX, cn, formatBytes, hrefOf, inBox, relativeTime } from '@/lib/utils';
+import { BOX, cn, formatBytes, hrefOf, inBox } from '@/lib/utils';
+import { Ago } from '@/components/Ago';
 
 interface Slice {
   name: string;
@@ -238,7 +239,7 @@ export function StoragePage() {
             <section className={card} aria-labelledby="folders-title">
               <div className={label}>
                 <PieChart /> <span id="folders-title">폴더별 용량</span>
-                {data.at && <span className="ml-auto text-[12px] font-normal">{data.scanning ? '다시 세는 중…' : `${relativeTime(data.at)} 기준`}</span>}
+                {data.at && <span className="ml-auto text-[12px] font-normal">{data.scanning ? '다시 세는 중…' : <><Ago ms={data.at} /> 기준</>}</span>}
               </div>
               <nav aria-label="폴더 위치" className="mt-2 flex flex-wrap items-center gap-1 text-[13px]">
                 <button type="button" onClick={() => open('')} className={cn('rounded px-1 hover:underline', !rel ? 'font-semibold' : 'text-link')}>
@@ -554,7 +555,7 @@ function DiskCard({ data }: { data: StorageInfo }) {
         {line(
           '마지막 계산',
           <span className="inline-flex items-center gap-2">
-            {data.scanning ? '세는 중…' : data.at ? relativeTime(data.at) : '아직'}
+            {data.scanning ? '세는 중…' : data.at ? <Ago ms={data.at} /> : '아직'}
             <button
               type="button"
               disabled={data.scanning || again.isPending}

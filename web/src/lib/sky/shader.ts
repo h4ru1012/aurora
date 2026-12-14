@@ -152,6 +152,8 @@ vec3 stars(vec3 rd, float px){
       float d = length(f - o * 0.6) / sc;            // angular distance in radians
       float b = exp(-pow(d / (px * 0.9), 2.0));        // about one pixel wide, never smaller
       float mag = pow((h - 0.99) / 0.01, 3.0);
+      // Twinkle: each star at its own pace (still when the sky is drawn once).
+      mag *= 0.7 + 0.3 * sin(uTime * (1.5 + hash3(c + 4.4) * 4.0) + h * 300.0);
       col += b * mag * mix(vec3(1.0, 0.85, 0.7), vec3(0.75, 0.84, 1.0), hash3(c + 9.0)) * 2.2;
     }
   }
@@ -256,12 +258,12 @@ void main(){
     float far = 1.0 - exp(-t * 0.055);                   // how much air sits between us and the cloud
     float detail = 1.0 - smoothstep(4.0, 14.0, t);       // fewer fine wisps far away, so no shimmer
     // cirrus
-    vec2 cc = rd.xz * t * 0.25 + vec2(uTime * 0.004, 0.0);
+    vec2 cc = rd.xz * t * 0.25 + vec2(uTime * 0.018, uTime * 0.004);
     float ci = smoothstep(0.55, 0.85, fbm4(vec2(cc.x * 0.6, cc.y * 3.5) + 11.0)) * mix(0.2, 0.45, uCloud) * (1.0 - night * 0.7);
     vec3 ciCol = lightC * 0.9 * phase + skyTop * 1.2;
     sky = mix(sky, mix(ciCol, sky, far * 0.8), ci * (1.0 - far));
     // cumulus
-    vec2 cp = rd.xz * t * 0.45 + vec2(uTime * 0.008, 0.0);
+    vec2 cp = rd.xz * t * 0.45 + vec2(uTime * 0.03, uTime * 0.006);
     float cover = mix(0.8, 0.28, uCloud) + night * 0.05;
     float d = cloudShape(cp, cover, detail);
     if (d > 0.001) {
@@ -290,7 +292,10 @@ void main(){
   vec3 hzCol = atmosphere(hzDir, sunDir, SUN, tt) + vec3(0.0008, 0.0014, 0.003) * night;
   if (moonUp > 0.0) hzCol += atmosphere(hzDir, moonDir, SUN * 0.0035, tt) * moonUp;
   vec3 amb = skyTop * 0.75 + hzCol * 0.25;
-  sky = mix(sky, hzCol * 1.1, uFog * smoothstep(0.3, 0.0, rd.y) * 0.7);
+  float fogAmt = uFog * smoothstep(0.3, 0.0, rd.y) * 0.7;
+  // Fog drifts in slow banks along the hills.
+  if (uFog > 0.0) fogAmt *= 0.75 + 0.5 * fbm4(vec2(atan(rd.x, -rd.z) * 3.0 + uTime * 0.025, rd.y * 9.0 - uTime * 0.01));
+  sky = mix(sky, hzCol * 1.1, clamp(fogAmt, 0.0, 1.0));
   vec3 col = sky;
   vec3 hazeCol = mix(hzCol, skyTop * 1.2, mix(0.88, 0.65, smoothstep(0.0, 0.3, sunEl)));   // distant hills fade into blue, not yellow
   float sunUpF = smoothstep(-0.05, 0.15, sunEl);
@@ -326,8 +331,9 @@ void main(){
   col = pow(col, vec3(1.0 / 2.2));
   // rain streaks and snowflakes, drawn on top in screen space
   if (uRain > 0.0) {
-    vec2 rp = gl_FragCoord.xy / uRes.y * vec2(110.0, 7.0);
-    rp.x += gl_FragCoord.y / uRes.y * 22.0;
+    // Falls (along its slant) as uTime runs: the login screen's moving sky; still at uTime 0.
+    float yy = gl_FragCoord.y / uRes.y + uTime * 0.9;
+    vec2 rp = vec2(gl_FragCoord.x / uRes.y * 110.0 + yy * 22.0, yy * 7.0);
     vec2 rc = floor(rp);
     float rh = hash(rc);
     float fy = fract(rp.y + rh * 7.0);
@@ -337,7 +343,7 @@ void main(){
   if (uSnow > 0.0) {
     for (int l = 0; l < 3; l++) {
       float sc = 26.0 + float(l) * 18.0;
-      vec2 sp = gl_FragCoord.xy / uRes.y * sc + vec2(float(l) * 3.7, 0.0);
+      vec2 sp = gl_FragCoord.xy / uRes.y * sc + vec2(float(l) * 3.7 + sin(uTime * 0.6 + float(l)) * 0.35, uTime * sc * (0.05 + 0.03 * float(l)));
       vec2 scell = floor(sp);
       float shh = hash(scell + float(l) * 17.0);
       if (shh > 0.72) {

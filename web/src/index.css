@@ -707,30 +707,144 @@ img.img-in[data-loaded] {
 }
 
 /*
- * The login screen's sky: zooms in softly when it is first drawn, then drifts very slowly (computers only;
- * touch screens keep it still for the battery). Only transform and opacity move, never the drawing itself.
+ * The login screen's sky zooms in softly when it first appears (the clouds and rain move in the picture itself).
+ * The title's letters rise one by one; the login button has a light sweeping across it now and then.
  */
 @keyframes sky-in {
   from {
     opacity: 0;
-    transform: scale(1.12);
+    transform: scale(1.14);
   }
 }
-@keyframes sky-drift {
-  to {
-    transform: translate3d(-2.2%, 1.2%, 0) scale(1.04);
+.sky-in {
+  animation: sky-in 2.2s var(--ease-out) backwards;
+}
+@keyframes letter-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.45em) rotate(4deg);
+    filter: blur(6px);
+  }
+  60% {
+    filter: blur(0);
   }
 }
-.sky-drift {
-  will-change: transform;
-  animation:
-    sky-in 1.8s var(--ease-out) backwards,
-    sky-drift 38s ease-in-out 1.8s infinite alternate;
+.letter-in {
+  display: inline-block;
+  animation: letter-in 700ms var(--ease-spring) backwards;
 }
-@media (hover: none) {
-  .sky-drift {
-    animation: sky-in 1.8s var(--ease-out) backwards;
+@keyframes sweep {
+  0%,
+  72% {
+    transform: translateX(-120%) skewX(-20deg);
   }
+  100% {
+    transform: translateX(320%) skewX(-20deg);
+  }
+}
+.sweep {
+  position: relative;
+  overflow: hidden;
+}
+.sweep::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 35%;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  animation: sweep 5.5s ease-in-out 1.6s infinite;
+}
+
+/*
+ * Login and sign-up (.login-fx on the page): fields lift and glow while typed in, their labels light up, the
+ * buttons lift on hover, errors shake in, success marks pop, and soft lights drift behind the card.
+ */
+@keyframes field-glow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent),
+      0 8px 22px -10px color-mix(in srgb, var(--primary) 55%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 5px color-mix(in srgb, var(--primary) 10%, transparent),
+      0 10px 28px -8px color-mix(in srgb, var(--primary) 70%, transparent);
+  }
+}
+@keyframes shake-in {
+  0% {
+    opacity: 0;
+    transform: translateX(0) scale(0.96);
+  }
+  20% {
+    opacity: 1;
+    transform: translateX(-8px);
+  }
+  40% {
+    transform: translateX(7px);
+  }
+  60% {
+    transform: translateX(-5px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+@keyframes glow-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(6vw, -4vh, 0) scale(1.15);
+  }
+  66% {
+    transform: translate3d(-4vw, 5vh, 0) scale(0.9);
+  }
+}
+.login-fx input[data-slot='input'] {
+  transition:
+    border-color 200ms,
+    background 200ms,
+    transform 300ms var(--ease-spring),
+    box-shadow 300ms;
+}
+.login-fx input[data-slot='input']:focus {
+  transform: translateY(-2px);
+  animation: field-glow 2.6s ease-in-out infinite;
+}
+.login-fx .grid:focus-within > label {
+  color: var(--link);
+  transform: translateX(3px);
+}
+.login-fx label {
+  transition:
+    color 200ms,
+    transform 300ms var(--ease-spring);
+}
+.login-fx [role='alert'] {
+  animation: shake-in 520ms var(--ease-out);
+}
+.login-fx .text-ok {
+  animation: check-pop 600ms var(--ease-spring) backwards;
+}
+@media (hover: hover) {
+  .login-fx [data-slot='button'][data-variant='primary']:hover:not(:disabled) {
+    transform: translateY(-2px);
+  }
+  .login-fx button:not([data-slot='button']):hover {
+    transition: color 150ms;
+  }
+}
+.login-glow {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(70px);
+  opacity: 0.55;
+  pointer-events: none;
+  animation: glow-drift 22s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

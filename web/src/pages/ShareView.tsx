@@ -73,6 +73,8 @@ export function ShareViewPage() {
     queryKey: ['share-list', id, sub],
     queryFn: () => api.get<{ entries: Entry[] }>(`/api/s/${id}/list?path=${encodeURIComponent(sub)}`),
     enabled: !!s && !s.locked && s.isDir,
+    // Files added to a shared folder show up for visitors too.
+    refetchInterval: 60_000,
   });
 
   const src: PreviewSource = useMemo(

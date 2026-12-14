@@ -298,13 +298,19 @@ export async function skyRoutes(app: FastifyInstance) {
     return { place: out, source, viewer: getSettings().skyViewer, weather, pending };
   });
 
-  // The login screen's sky, for people who aren't logged in: always the admin's place, never the visitor's
-  // (no location question, no lookups for strangers), without its name and only to about 10 km.
-  app.get('/api/sky/public', async () => {
-    const p = serverPlace();
-    const { weather, tz, pending } = await weatherAt(p.lat, p.lon);
+  // The login screen's sky, for people who aren't logged in: the same order as inside (their device, then their
+  // address, then the admin's place) when the admin lets viewers' places be used. The admin's place goes out
+  // without its name and only to about 10 km. Outside services stay bounded as inside: new weather places are
+  // limited per minute, map names once a second, and an address can only ask about itself.
+  app.get<{ Querystring: { lat?: string; lon?: string; ip?: string } }>('/api/sky/public', async (req) => {
+    const { place, source } = await pickPlace(req);
+    const { weather, tz, pending } = await weatherAt(place.lat, place.lon);
     const r1 = (n: number) => Math.round(n * 10) / 10;
-    return { place: { name: '', lat: r1(p.lat), lon: r1(p.lon), tz: p.tz ?? tz }, source: 'server', viewer: false, weather, pending };
+    const out =
+      source === 'server'
+        ? { name: '', lat: r1(place.lat), lon: r1(place.lon), tz: place.tz ?? tz }
+        : { ...place, tz: source === 'device' ? null : (place.tz ?? tz) };
+    return { place: out, source, viewer: getSettings().skyViewer, weather, pending };
   });
 
   // 관리 → 설정 → 하늘 배너: find a town anywhere.
