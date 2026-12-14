@@ -25,6 +25,8 @@ export interface MeResponse {
   legalRequired?: boolean;
   /** 아이디·비밀번호 찾기 works (a mail server is connected). */
   canRecover?: boolean;
+  /** A test server (SKY_TEST=1): show the '하늘 시험' panel. */
+  skyTest?: boolean;
 }
 
 export function useMe() {

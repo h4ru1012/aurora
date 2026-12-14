@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '@/lib/api';
 import { moonIllumination, moonPos, placeOnScreen, sunPos, type SkyPos } from '@/lib/sky/astro';
 import { makeScene, SkyRenderer, type SkyScene } from '@/lib/sky/renderer';
+import { skyClock, useSkyTest } from '@/lib/sky/test';
 import { cn } from '@/lib/utils';
 
 export interface SkyPlace {
@@ -117,7 +118,11 @@ export function useSky(path: '/api/sky' | '/api/sky/public' = '/api/sky') {
     enabled: !!qs,
     ...opts,
   });
-  return qs && mine.data ? mine : base;
+  const real = qs && mine.data ? mine : base;
+  // A test server's '하늘 시험' panel can show another weather or place.
+  const test = useSkyTest();
+  if (!real.data || (!test.weather && !test.place)) return real;
+  return { ...real, data: { ...real.data, place: test.place ?? real.data.place, weather: test.weather ?? real.data.weather } };
 }
 
 /** If the server can't say where it is, the sky still shows (over Seoul). */
@@ -219,9 +224,9 @@ function SkyCanvas({ place, weather, onFail, height, live = false }: { place: Sk
       const H = Math.max(1, Math.round(ch * want * fit));
       // A still picture gets sharper clouds: it is drawn once.
       r.resize(W, H, moving ? L.cloud : 0.75);
-      const now = Date.now();
+      const now = skyClock();
       const w = w0 ?? MILD;
-      const key = `${p.lat},${p.lon},${(W / H).toFixed(2)},${w.cloud},${w.rain},${w.snow},${w.fog},${w.name}`;
+      const key = `${p.lat},${p.lon},${(W / H).toFixed(2)},${w.cloud},${w.rain},${w.snow},${w.fog},${w.name},${Math.round((now - Date.now()) / 60_000)}`;
       if (!scene || scene.key !== key || now - scene.at > 60_000) {
         const aspect = W / H;
         // South of the equator the sun and moon cross the northern sky: the picture looks north there
@@ -320,7 +325,8 @@ function SkyCanvas({ place, weather, onFail, height, live = false }: { place: Sk
   }, []);
 
   // New place or weather: draw again (a moving sky picks it up by itself).
-  const key = `${place?.lat},${place?.lon},${weather?.cloud},${weather?.rain},${weather?.snow},${weather?.fog}`;
+  const { shift } = useSkyTest();
+  const key = `${place?.lat},${place?.lon},${weather?.cloud},${weather?.rain},${weather?.snow},${weather?.fog},${weather?.name},${shift}`;
   useEffect(() => redraw.current(), [key]);
 
   // A banner that shrinks while scrolling keeps its full-size picture and slides it (--sky-shift), so the strip

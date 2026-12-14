@@ -1271,6 +1271,8 @@ test('하늘 배너: place from the settings, no weather call when it is off, ch
   assert.equal(r.status, 200);
   assert.deepEqual(r.json.place, { name: '', lat: 35.1, lon: 126.9, tz: null });
   assert.equal(r.json.source, 'server');
+  // The sky test panel is for test servers only (SKY_TEST=1), never by default.
+  assert.equal((await new Client().req('GET', '/api/me')).json.skyTest, undefined);
 });
 
 test('하늘 배너: each viewer own place (device, then IP, then the server), place search, weather', async () => {

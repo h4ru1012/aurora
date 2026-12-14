@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Logo } from '@/components/FileIcon';
 import { useNow } from '@/components/Ago';
+import { useSkyTest } from '@/lib/sky/test';
 import { placeNow, SkyPanel, usePublicSky } from '@/components/SkyBanner';
 import { errorMessage } from '@/components/dialogs';
 import { Button } from '@/components/ui/button';
@@ -456,7 +457,7 @@ const SHADOW = '[text-shadow:0_1px_12px_rgba(8,12,32,0.55)]';
 /** Date, time, place and weather under the sky (the visitor's own when known), kept current. */
 function SkyLine() {
   const { data } = usePublicSky();
-  const now = useNow();
+  const now = useNow() + useSkyTest().shift;
   const k = placeNow(now, data?.place.tz ?? null);
   const hh = k.hour === 0 ? '밤 12시' : k.hour < 12 ? `오전 ${k.hour}시` : k.hour === 12 ? '낮 12시' : `오후 ${k.hour - 12}시`;
   const w = data?.weather;

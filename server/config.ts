@@ -81,6 +81,8 @@ export const config = {
   updateRegistry: (env.UPDATE_REGISTRY_URL || 'https://ghcr.io').replace(/\/+$/, ''),
   /** Tests only: one local server standing in for the weather, place search, map and IP lookup services. */
   skyServices: (env.SKY_SERVICES_URL || '').replace(/\/+$/, '') || null,
+  /** Test servers only (SKY_TEST=1): a '하늘 시험' panel to try any weather, time of day and place on the sky. */
+  skyTest: env.SKY_TEST === '1',
   updateImage: 'h4ru1012/aurora',
   /** Built web app (Vite output). */
   webDist: path.join(appRoot, 'web', 'dist'),

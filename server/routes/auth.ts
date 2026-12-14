@@ -66,6 +66,8 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       legalRequired: s.legalRequired,
       // 아이디·비밀번호 찾기 needs a mail server.
       canRecover: mailInfo().configured,
+      // Test servers only: the sky test panel.
+      ...(config.skyTest ? { skyTest: true } : {}),
     };
   });
 

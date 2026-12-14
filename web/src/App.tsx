@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from '@/components/AppShell';
 import { Spinner } from '@/components/ui/misc';
+import { SkyTestPanel } from '@/components/SkyTestPanel';
 import { useMe } from '@/lib/query';
 import { FilesPage, RecentPage, SearchPage } from '@/pages/Files';
 import { StoragePage } from '@/pages/Storage';
@@ -57,23 +58,27 @@ function LoginRoute() {
 
 export function App() {
   return (
-    <Routes>
-      <Route path="/login" element={<LoginRoute />} />
-      <Route path="/setup" element={<SetupPage />} />
-      <Route path="/terms" element={<LegalPage which="terms" />} />
-      <Route path="/privacy" element={<LegalPage which="privacy" />} />
-      <Route path="/s/:id" element={<ShareViewPage />} />
-      <Route path="/files/*" element={<RequireUser><FilesPage /></RequireUser>} />
-      <Route path="/container/*" element={<RequireUser><FilesPage box /></RequireUser>} />
-      <Route path="/search" element={<RequireUser><SearchPage /></RequireUser>} />
-      <Route path="/recent" element={<RequireUser><RecentPage /></RequireUser>} />
-      <Route path="/storage" element={<RequireUser><StoragePage /></RequireUser>} />
-      <Route path="/me" element={<RequireUser><MePage /></RequireUser>} />
-      <Route path="/shares" element={<RequireUser><SharesPage /></RequireUser>} />
-      <Route path="/trash" element={<RequireUser><TrashPage /></RequireUser>} />
-      <Route path="/admin" element={<RequireUser admin><ManagePage /></RequireUser>} />
-      <Route path="/manage" element={<OldManageRoute />} />
-      <Route path="*" element={<Navigate to="/files" replace />} />
-    </Routes>
+    <>
+      {/* Test servers only (SKY_TEST=1). */}
+      <SkyTestPanel />
+      <Routes>
+        <Route path="/login" element={<LoginRoute />} />
+        <Route path="/setup" element={<SetupPage />} />
+        <Route path="/terms" element={<LegalPage which="terms" />} />
+        <Route path="/privacy" element={<LegalPage which="privacy" />} />
+        <Route path="/s/:id" element={<ShareViewPage />} />
+        <Route path="/files/*" element={<RequireUser><FilesPage /></RequireUser>} />
+        <Route path="/container/*" element={<RequireUser><FilesPage box /></RequireUser>} />
+        <Route path="/search" element={<RequireUser><SearchPage /></RequireUser>} />
+        <Route path="/recent" element={<RequireUser><RecentPage /></RequireUser>} />
+        <Route path="/storage" element={<RequireUser><StoragePage /></RequireUser>} />
+        <Route path="/me" element={<RequireUser><MePage /></RequireUser>} />
+        <Route path="/shares" element={<RequireUser><SharesPage /></RequireUser>} />
+        <Route path="/trash" element={<RequireUser><TrashPage /></RequireUser>} />
+        <Route path="/admin" element={<RequireUser admin><ManagePage /></RequireUser>} />
+        <Route path="/manage" element={<OldManageRoute />} />
+        <Route path="*" element={<Navigate to="/files" replace />} />
+      </Routes>
+    </>
   );
 }
