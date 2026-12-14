@@ -24,6 +24,7 @@ import { filesFromInput, uploads } from '@/lib/upload';
 import { cn, formatBytes, hrefOf, roleLabel, versionLabel } from '@/lib/utils';
 import { Logo } from './FileIcon';
 import { StorageHero } from '@/pages/Storage';
+import { useNow } from './Ago';
 import { placeNow, SkyBanner, useSky } from './SkyBanner';
 import { UploadPanel } from './UploadPanel';
 import { UpdateBanner } from './UpdateNotice';
@@ -506,11 +507,8 @@ function SkyHeader({ onMenu }: { onMenu: () => void }) {
   const user = useUser();
   const { data: sky } = useSky();
   const { data: usage } = useQuery({ queryKey: ['usage'], queryFn: () => api.get<Usage>('/api/fs/usage'), staleTime: 60_000 });
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 60_000);
-    return () => window.clearInterval(t);
-  }, []);
+  // Turns over with the wall clock's minute (the same clock as every "N분 전").
+  const now = useNow();
   const storage = /^\/storage\/?$/.test(location.pathname);
   const k = placeNow(now, sky?.place.tz ?? null);
   const hh = k.hour === 0 ? '밤 12시' : k.hour < 12 ? `오전 ${k.hour}시` : k.hour === 12 ? '낮 12시' : `오후 ${k.hour - 12}시`;

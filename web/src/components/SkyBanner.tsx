@@ -163,7 +163,7 @@ const UNIFORMS = ['uRes', 'uTime', 'uPhase', 'uMoonSide', 'uSunDir', 'uMoonDir',
 
 /**
  * The sky picture. Still (drawn once, then every few minutes, on resize and when the tab comes back), or `live`:
- * redrawn about 30 times a second so clouds drift, rain and snow fall and stars twinkle, like a phone's weather
+ * redrawn up to 60 times a second so clouds drift and change shape, rain and snow fall and stars twinkle, like a phone's weather
  * screen — smaller, and smaller still or stopped if the device can't keep up.
  */
 function SkyCanvas({ place, weather, onFail, height, live = false }: { place: SkyPlace | null; weather: SkyWeather | null; onFail: () => void; height?: number; live?: boolean }) {
@@ -210,8 +210,9 @@ function SkyCanvas({ place, weather, onFail, height, live = false }: { place: Sk
     };
 
     const coarse = window.matchMedia('(pointer: coarse)').matches;
-    // A moving sky is drawn smaller (it is soft anyway) and made smaller still if the device can't keep up.
-    let liveScale = coarse ? 0.6 : 0.85;
+    // A moving sky: computers at full screen sharpness, phones a little under; if the device can't keep up it
+    // first draws fewer frames, then smaller pictures.
+    let liveScale = coarse ? 0.8 : 1;
     // Where the sun and moon sit changes slowly: worked out once a minute, not every frame.
     let astro: { key: string; at: number; sun: [number, number, number]; moon: [number, number, number]; ill: ReturnType<typeof moonIllumination> } | null = null;
 
@@ -221,7 +222,7 @@ function SkyCanvas({ place, weather, onFail, height, live = false }: { place: Sk
       if (!alive || !g || g.isContextLost() || !p) return;
       // Phones draw at screen size or a little under (the sky is soft anyway); computers a bit over, then smooth down.
       const dpr = window.devicePixelRatio || 1;
-      const scale = live ? liveScale * Math.min(Math.max(dpr, 1), 2) : coarse ? Math.min(dpr, 1.25) * 0.85 : Math.min(Math.max(dpr, 1) * 1.25, 2);
+      const scale = live ? liveScale * Math.min(Math.max(dpr, 1), coarse ? 2 : 1.5) : coarse ? Math.min(dpr, 1.25) * 0.85 : Math.min(Math.max(dpr, 1) * 1.25, 2);
       const cw = canvas.clientWidth;
       const ch = canvas.clientHeight;
       if (!cw || !ch) return;
@@ -279,11 +280,12 @@ function SkyCanvas({ place, weather, onFail, height, live = false }: { place: Sk
       g.disable(g.SCISSOR_TEST);
     };
 
-    // The moving sky: clouds drift, rain and snow fall. About 30 frames a second (20 on phones), only while the
-    // page is shown; if frames come too slowly the picture gets smaller, and in the end it just stays still.
+    // The moving sky: clouds drift and change shape, rain and snow fall, stars twinkle. 60 frames a second on
+    // computers (30 on phones), only while the page is shown. Too slow: 30 frames, then smaller pictures, and in
+    // the end it just stays still.
     let raf = 0;
     const startLive = () => {
-      const gap = coarse ? 50 : 33;
+      let gap = coarse ? 33 : 16;
       const t0 = performance.now() - 40_000 * Math.random();
       let last = 0;
       let sum = 0;
@@ -298,9 +300,10 @@ function SkyCanvas({ place, weather, onFail, height, live = false }: { place: Sk
         if (dt && dt < 1000) {
           sum += dt;
           if (++n === 30) {
-            if (sum / n > gap * 1.5) {
-              liveScale *= 0.8;
-              if (liveScale < 0.3) {
+            if (sum / n > Math.max(gap, 16.7) * 1.4) {
+              if (gap < 33) gap = 33;
+              else liveScale *= 0.85;
+              if (liveScale < 0.4) {
                 cancelAnimationFrame(raf);
                 raf = 0;
               }

@@ -169,9 +169,10 @@ vec3 stars(vec3 rd, float px){
 
 // ---------- clouds ----------
 float cloudShape(vec2 p, float cover, float detail){
-  vec2 q = vec2(fbm4(p * 0.7), fbm4(p * 0.7 + vec2(5.2, 1.3)));
+  // The warp itself drifts, so clouds swell and change shape as they move (still at uTime 0).
+  vec2 q = vec2(fbm4(p * 0.7 + vec2(uTime * 0.012, 0.0)), fbm4(p * 0.7 + vec2(5.2, 1.3) - vec2(0.0, uTime * 0.01)));
   float n = fbm4(p + q * 0.8);
-  n -= (1.0 - n) * fbm4(p * 3.7 + 2.0) * 0.35 * detail;   // erode the edges into wisps
+  n -= (1.0 - n) * fbm4(p * 3.7 + 2.0 + vec2(uTime * 0.045, -uTime * 0.02)) * 0.35 * detail;   // erode the edges into wisps
   return smoothstep(cover, cover + 0.22, n);
 }
 float hg(float mu, float g){ float gg = g * g; return (1.0 - gg) / (4.0 * PI * pow(1.0 + gg - 2.0 * g * mu, 1.5)); }
@@ -331,14 +332,19 @@ void main(){
   col = pow(col, vec3(1.0 / 2.2));
   // rain streaks and snowflakes, drawn on top in screen space
   if (uRain > 0.0) {
-    // Falls (along its slant) as uTime runs: the login screen's moving sky; still at uTime 0.
-    float yy = gl_FragCoord.y / uRes.y + uTime * 0.9;
-    vec2 rp = vec2(gl_FragCoord.x / uRes.y * 110.0 + yy * 22.0, yy * 7.0);
-    vec2 rc = floor(rp);
-    float rh = hash(rc);
-    float fy = fract(rp.y + rh * 7.0);
-    float streak = step(0.9, rh) * smoothstep(0.0, 0.35, fy) * smoothstep(1.0, 0.6, fy) * pow(max(1.0 - abs(fract(rp.x) - 0.5) * 2.0, 0.0), 6.0);
-    col = mix(col, vec3(0.82, 0.86, 0.92), streak * 0.35 * uRain);
+    // Three sheets of rain: near drops longer, brighter and faster, far ones fine and slow. They fall along
+    // their slant as uTime runs; at uTime 0 the nearest sheet is the old still rain.
+    for (int l = 0; l < 3; l++) {
+      float fl = float(l);
+      float sz = 1.0 + fl * 0.75;
+      float yy = gl_FragCoord.y / uRes.y + uTime * (1.15 - fl * 0.3);
+      vec2 rp = vec2(gl_FragCoord.x / uRes.y * 110.0 * sz + yy * 22.0 * sz + fl * 17.0, yy * 7.0 * sz);
+      vec2 rc = floor(rp);
+      float rh = hash(rc + fl * 31.0);
+      float fy = fract(rp.y + rh * 7.0);
+      float streak = step(0.9 + fl * 0.02, rh) * smoothstep(0.0, 0.35, fy) * smoothstep(1.0, 0.6, fy) * pow(max(1.0 - abs(fract(rp.x) - 0.5) * 2.0, 0.0), 6.0);
+      col = mix(col, vec3(0.82, 0.86, 0.92), streak * (0.38 - fl * 0.1) * uRain);
+    }
   }
   if (uSnow > 0.0) {
     for (int l = 0; l < 3; l++) {
@@ -348,6 +354,7 @@ void main(){
       float shh = hash(scell + float(l) * 17.0);
       if (shh > 0.72) {
         vec2 so = vec2(hash(scell + 3.1), hash(scell + 7.3)) - 0.5;
+        so.x += sin(uTime * (0.8 + shh) + shh * 40.0) * 0.25;   // each flake sways on its own
         float sd3 = length((fract(sp) - 0.5 - so * 0.6) / sc) * uRes.y;     // distance in pixels
         float flake = smoothstep(2.4 - float(l) * 0.6, 0.6, sd3);
         col = mix(col, vec3(0.97), flake * 0.85 * uSnow);

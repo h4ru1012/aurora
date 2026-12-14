@@ -1,6 +1,6 @@
 // Live updates: while a page is open and on screen it listens to /api/events, where the server says what kind of
 // thing just changed (files, members, ...). The lists showing that kind are fetched again, so a new upload, a new
-// sign-up or a changed setting shows without reloading. Lists are also checked once a minute, and a page left
+// sign-up or a changed setting shows without reloading. Lists are also checked as each minute turns over, and a page left
 // open across a server update reloads itself into the new version. A hidden tab lets go of the connection (a browser allows
 // only a few at once per site) and catches up once when it is shown again.
 import { useEffect } from 'react';
@@ -33,7 +33,7 @@ function refresh(topics: Topic[]): void {
 const ALL = ['files', ...Object.keys(KEYS)] as Topic[];
 
 /**
- * Lists that are fetched again every minute anyway, for what never passes through the app (files changed on the
+ * Lists that are fetched again as every minute turns over (hh:mm:00) anyway, for what never passes through the app (files changed on the
  * NAS itself, last-seen times, download counts). Forms that are being edited (settings, terms, permissions) are
  * left out so a refetch never resets what someone is typing.
  */
@@ -110,12 +110,17 @@ export function useLiveUpdates(): void {
     if (!document.hidden) open();
     else wasClosed = true;
     document.addEventListener('visibilitychange', onVisible);
-    const poll = window.setInterval(() => {
-      if (document.hidden) return;
-      void queryClient.invalidateQueries({ predicate: (q) => POLLED.has(String(q.queryKey[0])), refetchType: 'active' });
-    }, POLL_MS);
+    // Right as each minute turns over (hh:mm:00), whenever the page was opened.
+    let poll = 0;
+    const nextMinute = () => {
+      poll = window.setTimeout(() => {
+        if (!document.hidden) void queryClient.invalidateQueries({ predicate: (q) => POLLED.has(String(q.queryKey[0])), refetchType: 'active' });
+        nextMinute();
+      }, POLL_MS - (Date.now() % POLL_MS) + 50);
+    };
+    nextMinute();
     return () => {
-      window.clearInterval(poll);
+      window.clearTimeout(poll);
       document.removeEventListener('visibilitychange', onVisible);
       es?.close();
       es = null;
