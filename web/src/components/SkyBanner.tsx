@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '@/lib/api';
 import { moonIllumination, moonPos, placeOnScreen, sunPos, type SkyPos } from '@/lib/sky/astro';
-import { SKY_FRAG, SKY_VERT } from '@/lib/sky/shader';
+import { makeScene, SkyRenderer, type SkyScene } from '@/lib/sky/renderer';
 import { cn } from '@/lib/utils';
 
 export interface SkyPlace {
@@ -159,12 +159,23 @@ function fallbackBackground(hour: number): string {
   return 'linear-gradient(#01030B, #0A1636 60%, #1B2D58)';
 }
 
-const UNIFORMS = ['uRes', 'uTime', 'uPhase', 'uMoonSide', 'uSunDir', 'uMoonDir', 'uCloud', 'uRain', 'uSnow', 'uFog'] as const;
+/**
+ * Quality steps for the moving sky, best first: how big the cloud picture is next to the screen, how many frames a
+ * second, and how sharp the whole picture is. A device that can't keep up steps down; past the last it stays still.
+ */
+const LEVELS = [
+  { cloud: 0.5, gap: 16, sharp: 1 },
+  { cloud: 0.42, gap: 16, sharp: 1 },
+  { cloud: 0.35, gap: 16, sharp: 1 },
+  { cloud: 0.35, gap: 33, sharp: 1 },
+  { cloud: 0.28, gap: 33, sharp: 0.85 },
+  { cloud: 0.22, gap: 33, sharp: 0.7 },
+];
 
 /**
- * The sky picture. Still (drawn once, then every few minutes, on resize and when the tab comes back), or `live`:
- * redrawn up to 60 times a second so clouds drift and change shape, rain and snow fall and stars twinkle, like a phone's weather
- * screen — smaller, and smaller still or stopped if the device can't keep up.
+ * The sky picture (lib/sky/renderer.ts). `live`: redrawn up to 60 times a second, like a phone's weather screen —
+ * clouds drift and change shape, rain and snow fall, stars twinkle. Otherwise (or with reduced motion) still:
+ * drawn once, then every few minutes, on resize and when the tab comes back.
  */
 function SkyCanvas({ place, weather, onFail, height, live = false }: { place: SkyPlace | null; weather: SkyWeather | null; onFail: () => void; height?: number; live?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -175,137 +186,96 @@ function SkyCanvas({ place, weather, onFail, height, live = false }: { place: Sk
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
-    let gl: WebGLRenderingContext | null = null;
-    let u: Partial<Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>> = {};
+    let r: SkyRenderer | null = null;
     let alive = true;
+    const coarse = window.matchMedia('(pointer: coarse)').matches;
+    const moving = live && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let level = coarse ? 3 : 0;
+    // Where the sun and moon sit changes slowly: worked out once a minute, not every frame.
+    let scene: { key: string; at: number; s: SkyScene } | null = null;
 
-    const init = (): boolean => {
-      gl = canvas.getContext('webgl', { antialias: false, alpha: false, preserveDrawingBuffer: false, powerPreference: 'low-power' });
-      if (!gl) return false;
-      const compile = (type: number, src: string) => {
-        const s = gl!.createShader(type);
-        if (!s) return null;
-        gl!.shaderSource(s, src);
-        gl!.compileShader(s);
-        return gl!.getShaderParameter(s, gl!.COMPILE_STATUS) ? s : null;
-      };
-      const vs = compile(gl.VERTEX_SHADER, SKY_VERT);
-      const fs = compile(gl.FRAGMENT_SHADER, SKY_FRAG);
-      const prog = gl.createProgram();
-      if (!vs || !fs || !prog) return false;
-      gl.attachShader(prog, vs);
-      gl.attachShader(prog, fs);
-      gl.linkProgram(prog);
-      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return false;
-      gl.useProgram(prog);
-      const buf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-      const loc = gl.getAttribLocation(prog, 'a');
-      gl.enableVertexAttribArray(loc);
-      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-      u = {};
-      for (const n of UNIFORMS) u[n] = gl.getUniformLocation(prog, n);
-      return true;
+    const start = (): boolean => {
+      try {
+        r = new SkyRenderer(canvas);
+        return true;
+      } catch {
+        r = null;
+        return false;
+      }
     };
 
-    const coarse = window.matchMedia('(pointer: coarse)').matches;
-    // A moving sky: computers at full screen sharpness, phones a little under; if the device can't keep up it
-    // first draws fewer frames, then smaller pictures.
-    let liveScale = coarse ? 0.8 : 1;
-    // Where the sun and moon sit changes slowly: worked out once a minute, not every frame.
-    let astro: { key: string; at: number; sun: [number, number, number]; moon: [number, number, number]; ill: ReturnType<typeof moonIllumination> } | null = null;
-
     const draw = (time = 0) => {
-      const g = gl;
       const { place: p, weather: w0 } = latest.current;
-      if (!alive || !g || g.isContextLost() || !p) return;
-      // Phones draw at screen size or a little under (the sky is soft anyway); computers a bit over, then smooth down.
-      const dpr = window.devicePixelRatio || 1;
-      const scale = live ? liveScale * Math.min(Math.max(dpr, 1), coarse ? 2 : 1.5) : coarse ? Math.min(dpr, 1.25) * 0.85 : Math.min(Math.max(dpr, 1) * 1.25, 2);
+      if (!alive || !r || !p) return;
+      const L = LEVELS[Math.min(level, LEVELS.length - 1)];
+      const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
       const cw = canvas.clientWidth;
       const ch = canvas.clientHeight;
       if (!cw || !ch) return;
-      // Never more than about 2.4 million pixels in one picture: a huge one can take the graphics card so long
-      // that it gives up half way (a picture left half old, half new).
-      const fit = Math.min(1, Math.sqrt(2_400_000 / (cw * scale * ch * scale)));
-      const W = Math.max(1, Math.round(cw * scale * fit));
-      const H = Math.max(1, Math.round(ch * scale * fit));
-      if (canvas.width !== W || canvas.height !== H) {
-        canvas.width = W;
-        canvas.height = H;
-      }
+      // Screen sharpness (a little under on phones), never more than about 3.5 million pixels.
+      const want = dpr * (coarse ? 0.85 : 1) * L.sharp;
+      const fit = Math.min(1, Math.sqrt(3_500_000 / (cw * want * ch * want)));
+      const W = Math.max(1, Math.round(cw * want * fit));
+      const H = Math.max(1, Math.round(ch * want * fit));
+      // A still picture gets sharper clouds: it is drawn once.
+      r.resize(W, H, moving ? L.cloud : 0.75);
       const now = Date.now();
-      const aspect = W / H;
-      const key = `${p.lat},${p.lon},${aspect.toFixed(2)}`;
-      if (!astro || astro.key !== key || now - astro.at > 60_000) {
-        // South of the equator the sun and moon cross the northern sky: the banner looks north there
+      const w = w0 ?? MILD;
+      const key = `${p.lat},${p.lon},${(W / H).toFixed(2)},${w.cloud},${w.rain},${w.snow},${w.fog},${w.name}`;
+      if (!scene || scene.key !== key || now - scene.at > 60_000) {
+        const aspect = W / H;
+        // South of the equator the sun and moon cross the northern sky: the picture looks north there
         // (east on the right), and the moon's lit side is the other way round.
         const south = p.lat < 0;
         const face = (pos: SkyPos): SkyPos => (south ? { az: Math.atan2(Math.sin(pos.az + Math.PI), Math.cos(pos.az + Math.PI)), alt: pos.alt } : pos);
-        astro = {
+        scene = {
           key,
           at: now,
-          sun: placeOnScreen((t) => face(sunPos(t, p.lat, p.lon)), now, aspect),
-          moon: placeOnScreen((t) => face(moonPos(t, p.lat, p.lon)), now, aspect),
-          ill: moonIllumination(now),
+          s: makeScene({
+            sun: placeOnScreen((t) => face(sunPos(t, p.lat, p.lon)), now, aspect),
+            moon: placeOnScreen((t) => face(moonPos(t, p.lat, p.lon)), now, aspect),
+            ill: moonIllumination(now),
+            south,
+            weather: w,
+          }),
         };
       }
-      const { sun, moon, ill } = astro;
-      const south = p.lat < 0;
-      const w = w0 ?? MILD;
-      g.viewport(0, 0, W, H);
-      g.uniform2f(u.uRes!, W, H);
-      g.uniform1f(u.uTime!, time);
-      g.uniform3f(u.uSunDir!, sun[0], sun[1], sun[2]);
-      g.uniform3f(u.uMoonDir!, moon[0], moon[1], moon[2]);
-      g.uniform1f(u.uPhase!, 1 - 2 * ill.fraction);
-      g.uniform1f(u.uMoonSide!, (ill.waxing ? 1 : -1) * (south ? -1 : 1));
-      g.uniform1f(u.uCloud!, w.cloud);
-      g.uniform1f(u.uRain!, w.rain);
-      g.uniform1f(u.uSnow!, w.snow);
-      g.uniform1f(u.uFog!, w.fog);
-      if (live) {
-        g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
-        return;
-      }
-      // A still picture is drawn in strips, each a short job for the graphics card (see the size limit above).
-      g.enable(g.SCISSOR_TEST);
-      const band = 160;
-      for (let y = 0; y < H; y += band) {
-        g.scissor(0, y, W, band);
-        g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
-        g.flush();
-      }
-      g.disable(g.SCISSOR_TEST);
+      r.render(scene.s, time, !moving);
     };
 
-    // The moving sky: clouds drift and change shape, rain and snow fall, stars twinkle. 60 frames a second on
-    // computers (30 on phones), only while the page is shown. Too slow: 30 frames, then smaller pictures, and in
-    // the end it just stays still.
+    // Resizes come in bursts (a window being dragged); a still picture is drawn again once they settle.
+    let timer = 0;
+    const soon = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => draw(), 150);
+    };
+    redraw.current = moving ? () => {} : soon;
+
     let raf = 0;
-    const startLive = () => {
-      let gap = coarse ? 33 : 16;
-      const t0 = performance.now() - 40_000 * Math.random();
+    const startLoop = () => {
+      const t0 = performance.now() - 60_000 * Math.random();
       let last = 0;
       let sum = 0;
       let n = 0;
       const loop = (ts: number) => {
         raf = requestAnimationFrame(loop);
-        if (ts - last < gap - 2) return;
+        const L = LEVELS[level];
+        if (ts - last < L.gap - 2) return;
         const dt = last ? ts - last : 0;
         last = ts;
         draw((ts - t0) / 1000);
         // A long gap (the tab was hidden) says nothing about speed.
         if (dt && dt < 1000) {
           sum += dt;
-          if (++n === 30) {
-            if (sum / n > Math.max(gap, 16.7) * 1.4) {
-              if (gap < 33) gap = 33;
-              else liveScale *= 0.85;
-              if (liveScale < 0.4) {
+          if (++n === 40) {
+            if (sum / n > Math.max(L.gap, 16.7) * 1.35) {
+              level++;
+              if (level >= LEVELS.length) {
+                // Can't keep up even at the lowest step: one still picture, sharp, and no more frames.
                 cancelAnimationFrame(raf);
                 raf = 0;
+                level = LEVELS.length - 1;
+                r?.render(scene!.s, (ts - t0) / 1000, true);
               }
             }
             sum = 0;
@@ -316,28 +286,23 @@ function SkyCanvas({ place, weather, onFail, height, live = false }: { place: Sk
       raf = requestAnimationFrame(loop);
     };
 
-    // Resizes come in bursts (a window being dragged); draw once they settle.
-    let timer = 0;
-    const soon = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(draw, 150);
-    };
-    redraw.current = soon;
-
-    if (!init()) {
+    if (!start()) {
       onFail();
       return;
     }
-    draw();
-    if (live && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) startLive();
-    const ro = new ResizeObserver(soon);
+    if (moving) startLoop();
+    else draw();
+    const ro = new ResizeObserver(() => !moving && soon());
     ro.observe(canvas);
-    // The sun moves about a degree in five minutes: often enough, and the drawing is not free.
-    const tick = window.setInterval(() => !document.hidden && draw(), 5 * 60_000);
-    const onVisible = () => !document.hidden && draw();
+    const tick = window.setInterval(() => !moving && !document.hidden && draw(), 5 * 60_000);
+    const onVisible = () => !moving && !document.hidden && draw();
     document.addEventListener('visibilitychange', onVisible);
     const onLost = (e: Event) => e.preventDefault();
-    const onRestored = () => (init() ? draw() : onFail());
+    const onRestored = () => {
+      if (!start()) return onFail();
+      scene = null;
+      if (!moving) draw();
+    };
     canvas.addEventListener('webglcontextlost', onLost);
     canvas.addEventListener('webglcontextrestored', onRestored);
     return () => {
@@ -349,17 +314,17 @@ function SkyCanvas({ place, weather, onFail, height, live = false }: { place: Sk
       document.removeEventListener('visibilitychange', onVisible);
       canvas.removeEventListener('webglcontextlost', onLost);
       canvas.removeEventListener('webglcontextrestored', onRestored);
-      (gl as WebGLRenderingContext | null)?.getExtension('WEBGL_lose_context')?.loseContext();
+      r?.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // New place or weather: draw again.
+  // New place or weather: draw again (a moving sky picks it up by itself).
   const key = `${place?.lat},${place?.lon},${weather?.cloud},${weather?.rain},${weather?.snow},${weather?.fog}`;
   useEffect(() => redraw.current(), [key]);
 
   // A banner that shrinks while scrolling keeps its full-size picture and slides it (--sky-shift), so the strip
-  // shows the sky just above the ridge; scrolling never makes the sky redraw or stretch.
+  // shows the sky just above the bottom; scrolling never makes the sky redraw or stretch.
   if (height)
     return (
       <canvas
@@ -520,35 +485,13 @@ export const usePublicSky = () => useSky('/api/sky/public');
 
 /**
  * The sky filling a box (the login screen's side): over the visitor when the admin allows it, like inside.
- * It moves: clouds drift and rain falls (SkyCanvas live), it zooms in when it appears, and on computers it
- * leans a little after the mouse.
+ * It moves: clouds drift and change shape, rain and snow fall (SkyCanvas live), and it zooms in when it appears.
  */
 export function SkyPanel({ className, children }: { className?: string; children?: ReactNode }) {
   const { data, isError } = usePublicSky();
   const [failed, setFailed] = useState(false);
   const place = data?.place ?? (isError ? SEOUL : null);
   const hour = placeNow(Date.now(), place?.tz ?? null).hour;
-  const lean = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = lean.current;
-    if (!el || !window.matchMedia('(pointer: fine)').matches || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    let frame = 0;
-    let x = 0;
-    let y = 0;
-    const onMove = (e: PointerEvent) => {
-      x = e.clientX / window.innerWidth - 0.5;
-      y = e.clientY / window.innerHeight - 0.5;
-      frame ||= requestAnimationFrame(() => {
-        frame = 0;
-        el.style.transform = `translate3d(${(-x * 22).toFixed(1)}px, ${(-y * 14).toFixed(1)}px, 0)`;
-      });
-    };
-    window.addEventListener('pointermove', onMove, { passive: true });
-    return () => {
-      window.removeEventListener('pointermove', onMove);
-      cancelAnimationFrame(frame);
-    };
-  }, []);
   return (
     <section
       aria-label="하늘"
@@ -556,11 +499,8 @@ export function SkyPanel({ className, children }: { className?: string; children
       style={failed ? { background: fallbackBackground(hour) } : undefined}
     >
       {!failed && (
-        // The picture is a little larger than the box so the lean never shows an edge.
-        <div ref={lean} aria-hidden="true" className="absolute -inset-[4%] transition-transform duration-700 ease-[var(--ease-out)]">
-          <div className="sky-in absolute inset-0">
-            {place && <SkyCanvas live place={place} weather={data?.weather ?? null} onFail={() => setFailed(true)} />}
-          </div>
+        <div aria-hidden="true" className="sky-in absolute inset-0">
+          {place && <SkyCanvas live place={place} weather={data?.weather ?? null} onFail={() => setFailed(true)} />}
         </div>
       )}
       <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(180deg,rgba(8,12,32,0.32),transparent_30%,transparent_55%,rgba(8,12,32,0.55))]" />

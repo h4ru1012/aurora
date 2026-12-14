@@ -69,10 +69,10 @@ export function moonIllumination(ms: number): { fraction: number; waxing: boolea
  * A real position squeezed into the banner, as a direction (x right, y up, -z ahead):
  * the day's rise and set points land just past the left and right edges, and if the day's highest
  * point is above the picture, every height is scaled down so it sits a little under the top edge.
- * PITCH and FOV must match the shader.
+ * PITCH and FOV must match VIEW in renderer.ts.
  */
-export const PITCH = 0.22;
-export const FOV = 0.42;
+export const PITCH = 0.45;
+export const FOV = 0.44;
 export function placeOnScreen(posAt: (ms: number) => SkyPos, ms: number, aspect: number): [number, number, number] {
   let maxOff = 0.3;
   let maxAlt = 0.05;

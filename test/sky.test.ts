@@ -1,7 +1,7 @@
 // The sky banner's sums: sun and moon from the web code, weather codes from the server.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { moonIllumination, placeOnScreen, sunPos } from '../web/src/lib/sky/astro.ts';
+import { FOV, moonIllumination, PITCH, placeOnScreen, sunPos } from '../web/src/lib/sky/astro.ts';
 import { weatherFromCode } from '../server/skycities.ts';
 
 const deg = (r: number) => (r * 180) / Math.PI;
@@ -30,7 +30,7 @@ test('moon phase and the on-screen path', () => {
   // Whatever the real height, the sun stays inside the picture.
   const d = placeOnScreen((t) => sunPos(t, 37.5665, 126.978), kst('2026-06-21T12:40:00'), 2.3);
   const el = Math.asin(d[1]);
-  assert.ok(el > 0 && el < 0.22 + 0.42, `el ${el}`);
+  assert.ok(el > 0 && el < PITCH + FOV, `el ${el}`);
 });
 
 test('weather codes become sky settings', () => {
