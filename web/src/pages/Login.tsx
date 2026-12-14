@@ -361,9 +361,15 @@ function SignupForm({ onDone, inviteOnly, emailRequired, legalRequired = true }:
         signup.mutate();
       }}
     >
-      <div className="grid gap-1.5">
-        <Label htmlFor="su-id">아이디</Label>
-        <Input id="su-id" placeholder="영문 숫자 4~20자" autoComplete="username" autoCapitalize="none" value={f.username} onChange={set('username')} required className={fieldH} />
+      <div className="grid gap-3.5 md:grid-cols-2 md:gap-3">
+        <div className="grid gap-1.5">
+          <Label htmlFor="su-id">아이디</Label>
+          <Input id="su-id" placeholder="영문 숫자 4~20자" autoComplete="username" autoCapitalize="none" value={f.username} onChange={set('username')} required className={fieldH} />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="su-name">이름</Label>
+          <Input id="su-name" placeholder="관리자가 알아볼 이름" autoComplete="name" value={f.name} onChange={set('name')} required className={fieldH} />
+        </div>
       </div>
       {emailRequired && (
         <div className="grid gap-1.5">
@@ -372,10 +378,6 @@ function SignupForm({ onDone, inviteOnly, emailRequired, legalRequired = true }:
           <p className="text-xs text-muted-foreground">이 주소로 인증 코드를 보내요. 안 오면 스팸함도 확인해 주세요.</p>
         </div>
       )}
-      <div className="grid gap-1.5">
-        <Label htmlFor="su-name">이름</Label>
-        <Input id="su-name" placeholder="관리자가 알아볼 수 있는 이름" autoComplete="name" value={f.name} onChange={set('name')} required className={fieldH} />
-      </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="grid gap-1.5">
           <Label htmlFor="su-pw">비밀번호</Label>
@@ -476,7 +478,7 @@ export function LoginPage() {
   const pad = 'p-[clamp(20px,3.2vw,56px)]';
   return (
     <div className="flex min-h-dvh items-center justify-center bg-glass-strong md:p-[clamp(16px,3vw,48px)]">
-      <div className="anim-rise grid w-full overflow-hidden bg-background max-md:min-h-dvh max-md:grid-rows-[auto_1fr] md:min-h-[clamp(560px,calc(100dvh-2*clamp(16px,3vw,48px)),900px)] md:max-w-[1440px] md:grid-cols-[minmax(0,1fr)_clamp(400px,34vw,540px)] md:rounded-[clamp(16px,1.4vw,26px)] md:border md:border-border md:shadow-float">
+      <div className="anim-rise grid w-full overflow-hidden bg-background max-md:min-h-dvh max-md:grid-rows-[auto_1fr] md:min-h-[clamp(560px,calc(100dvh-2*clamp(16px,3vw,48px)),900px)] md:max-w-[1440px] md:grid-cols-[minmax(0,1fr)_clamp(440px,44vw,760px)] md:rounded-[clamp(16px,1.4vw,26px)] md:border md:border-border md:shadow-float">
         {/* Left (phones: top): the sky, with the site's name and words over it. */}
         <SkyPanel className="force-dark relative text-white max-md:h-[clamp(240px,36dvh,340px)]">
           <div className={cn('flex h-full flex-col max-md:pb-10 max-md:pt-[max(env(safe-area-inset-top),20px)]', pad)}>
@@ -503,7 +505,8 @@ export function LoginPage() {
 
         {/* Right (phones: a sheet over the sky's bottom edge): log in / sign up. */}
         <section className={cn('relative z-10 flex flex-col bg-background max-md:-mt-6 max-md:rounded-t-[24px] max-md:pb-[max(env(safe-area-inset-bottom),24px)] md:justify-center', pad, '[&_[role=tabpanel]]:h-full')}>
-          <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col md:flex-none">
+          {/* Big windows: the whole form a little larger, not just wider. */}
+          <div className="mx-auto flex w-full max-w-[620px] flex-1 flex-col md:flex-none xl:[zoom:1.08] 2xl:[zoom:1.16]">
             <Tabs value={tab} onValueChange={setTab}>
               <TabsList className="anim-fade mb-6" style={{ animationDelay: '150ms' }}>
                 <TabsTrigger value="login">로그인</TabsTrigger>

@@ -15,13 +15,15 @@ export function startRipple(): void {
       const el = (e.target as Element | null)?.closest?.('[data-slot="button"], [data-ripple]') as HTMLElement | null;
       if (!el || el.matches(':disabled')) return;
       const r = el.getBoundingClientRect();
-      const size = Math.max(r.width, r.height) * 2.2;
+      // Inside a CSS zoom (the login form on big windows) the box is measured zoomed but styled unzoomed.
+      const k = el.offsetWidth ? r.width / el.offsetWidth : 1;
+      const size = (Math.max(r.width, r.height) / k) * 2.2;
       const dot = document.createElement('span');
       const filled = el.dataset.variant === 'primary' || el.dataset.variant === 'danger' || el.dataset.variant === 'ok' || el.hasAttribute('data-ripple-light');
       dot.className = filled ? 'ripple' : 'ripple dim';
       dot.style.width = dot.style.height = `${size}px`;
-      dot.style.left = `${e.clientX - r.left - size / 2}px`;
-      dot.style.top = `${e.clientY - r.top - size / 2}px`;
+      dot.style.left = `${(e.clientX - r.left) / k - size / 2}px`;
+      dot.style.top = `${(e.clientY - r.top) / k - size / 2}px`;
       if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
       el.style.overflow = 'hidden';
       el.appendChild(dot);
