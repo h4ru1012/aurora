@@ -298,6 +298,15 @@ export async function skyRoutes(app: FastifyInstance) {
     return { place: out, source, viewer: getSettings().skyViewer, weather, pending };
   });
 
+  // The login screen's sky, for people who aren't logged in: always the admin's place, never the visitor's
+  // (no location question, no lookups for strangers), without its name and only to about 10 km.
+  app.get('/api/sky/public', async () => {
+    const p = serverPlace();
+    const { weather, tz, pending } = await weatherAt(p.lat, p.lon);
+    const r1 = (n: number) => Math.round(n * 10) / 10;
+    return { place: { name: '', lat: r1(p.lat), lon: r1(p.lon), tz: p.tz ?? tz }, source: 'server', viewer: false, weather, pending };
+  });
+
   // 관리 → 설정 → 하늘 배너: find a town anywhere.
   app.get<{ Querystring: { q?: string } }>('/api/admin/sky/search', { preHandler: requireAdmin }, async (req, reply) => {
     const q = (req.query.q ?? '').trim().slice(0, 60);

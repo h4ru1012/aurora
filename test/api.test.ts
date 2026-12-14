@@ -1266,6 +1266,11 @@ test('하늘 배너: place from the settings, no weather call when it is off, ch
   r = await admin.req('GET', '/api/admin/settings');
   assert.ok(r.json.skyCities.some((c: { key: string; name: string }) => c.key === 'gwangju' && c.name === '광주'));
   assert.notEqual((await new Client().req('GET', '/api/sky')).status, 200);
+  // The login screen's sky: anyone, the admin's place without its name and only to about 10 km.
+  r = await new Client().req('GET', '/api/sky/public?lat=48.85&lon=2.35&ip=1');
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json.place, { name: '', lat: 35.1, lon: 126.9, tz: null });
+  assert.equal(r.json.source, 'server');
 });
 
 test('하늘 배너: each viewer own place (device, then IP, then the server), place search, weather', async () => {

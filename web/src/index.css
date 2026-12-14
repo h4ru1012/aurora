@@ -706,6 +706,33 @@ img.img-in[data-loaded] {
   animation: hue-flow 8s ease-in-out infinite;
 }
 
+/*
+ * The login screen's sky: zooms in softly when it is first drawn, then drifts very slowly (computers only;
+ * touch screens keep it still for the battery). Only transform and opacity move, never the drawing itself.
+ */
+@keyframes sky-in {
+  from {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+}
+@keyframes sky-drift {
+  to {
+    transform: translate3d(-2.2%, 1.2%, 0) scale(1.04);
+  }
+}
+.sky-drift {
+  will-change: transform;
+  animation:
+    sky-in 1.8s var(--ease-out) backwards,
+    sky-drift 38s ease-in-out 1.8s infinite alternate;
+}
+@media (hover: none) {
+  .sky-drift {
+    animation: sky-in 1.8s var(--ease-out) backwards;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -445,3 +445,40 @@ export function SkyBanner({ tall, collapse = false, children }: { tall: boolean;
     </>
   );
 }
+
+/** The admin's sky, for people who aren't logged in (the login screen). */
+export function usePublicSky() {
+  return useQuery({
+    queryKey: ['sky', 'public'],
+    queryFn: () => api.get<SkyInfo>('/api/sky/public'),
+    staleTime: 10 * 60_000,
+    refetchInterval: (q) => (q.state.data?.pending ? 20_000 : 30 * 60_000),
+  });
+}
+
+/**
+ * The sky filling a box (the login screen's side): always over the admin's place, asked without logging in,
+ * and never asking the visitor where they are. It comes in with a slow zoom and then drifts very slowly.
+ */
+export function SkyPanel({ className, children }: { className?: string; children?: ReactNode }) {
+  const { data, isError } = usePublicSky();
+  const [failed, setFailed] = useState(false);
+  const place = data?.place ?? (isError ? SEOUL : null);
+  const hour = placeNow(Date.now(), place?.tz ?? null).hour;
+  return (
+    <section
+      aria-label="하늘"
+      className={cn('isolate overflow-hidden bg-[#0B1020]', className)}
+      style={failed ? { background: fallbackBackground(hour) } : undefined}
+    >
+      {!failed && (
+        // The picture is a little larger than the box so the drift never shows an edge.
+        <div aria-hidden="true" className="sky-drift absolute -inset-[4%]">
+          {place && <SkyCanvas place={place} weather={data?.weather ?? null} onFail={() => setFailed(true)} />}
+        </div>
+      )}
+      <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(180deg,rgba(8,12,32,0.38),rgba(8,12,32,0.05)_38%,rgba(8,12,32,0.18)_62%,rgba(8,12,32,0.62))]" />
+      <div className="relative h-full">{children}</div>
+    </section>
+  );
+}

@@ -1,8 +1,9 @@
 import { useMutation } from '@tanstack/react-query';
 import { CheckCircle2, Eye, EyeOff, ShieldCheck, Ticket } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Logo } from '@/components/FileIcon';
+import { placeNow, SkyPanel, usePublicSky } from '@/components/SkyBanner';
 import { errorMessage } from '@/components/dialogs';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -246,7 +247,7 @@ function LoginForm({ onSwitch }: { onSwitch: () => void }) {
 
   return (
     <form
-      className="flex h-full flex-col gap-4"
+      className="stagger flex h-full flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         login.mutate();
@@ -420,84 +421,116 @@ function SignupForm({ onDone, inviteOnly, emailRequired, legalRequired = true }:
   );
 }
 
+const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+const SHADOW = '[text-shadow:0_1px_12px_rgba(8,12,32,0.55)]';
+
+/** The date, time and weather under the sky (the admin's place and time zone), kept current. */
+function SkyLine() {
+  const { data } = usePublicSky();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(t);
+  }, []);
+  const k = placeNow(now, data?.place.tz ?? null);
+  const hh = k.hour === 0 ? '밤 12시' : k.hour < 12 ? `오전 ${k.hour}시` : k.hour === 12 ? '낮 12시' : `오후 ${k.hour - 12}시`;
+  const w = data?.weather;
+  return (
+    <div className={cn('text-[clamp(12.5px,0.95vw,15px)] font-semibold text-white/90', SHADOW)}>
+      {k.month}월 {k.day}일 {DAYS[k.weekday]}요일 · {hh}
+      {k.minute ? ` ${k.minute}분` : ''}
+      {w?.name ? ` · ${w.name}${w.temp != null ? ` ${w.temp}°C` : ''}` : ''}
+    </div>
+  );
+}
+
+function FooterLinks({ className, delay }: { className?: string; delay?: number }) {
+  const host = window.location.host;
+  const secure = window.location.protocol === 'https:';
+  return (
+    <p className={cn('flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs', className)} style={delay ? { animationDelay: `${delay}ms` } : undefined}>
+      {secure && <ShieldCheck className="size-3.5 text-ok" />}
+      {host}
+      {secure && ' · 안전하게 연결됨'}
+      <span className="mx-1">·</span>
+      <Link to="/terms" className="hover:underline">
+        이용약관
+      </Link>
+      <span>·</span>
+      <Link to="/privacy" className="hover:underline">
+        개인정보 처리방침
+      </Link>
+    </p>
+  );
+}
+
+/**
+ * Sky on the left (on phones, across the top), the forms on the right. The card grows with the window
+ * (up to 1440 x 900) and its type with it; the sky zooms in when it is drawn and drifts slowly after.
+ */
 export function LoginPage() {
   const [tab, setTab] = useState('login');
   const { data } = useMe();
   usePageTitle('로그인');
   const loginTitle = data?.loginTitle || '내 스토리지,\n어디서든.';
-  const host = window.location.host;
-  const secure = window.location.protocol === 'https:';
+  const pad = 'p-[clamp(20px,3.2vw,56px)]';
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center bg-glass-strong px-4 py-8 max-md:px-0 max-md:py-0 sm:py-10">
-      <div className="grid w-full max-w-[420px] overflow-hidden rounded-2xl border border-border bg-background shadow-float max-md:min-h-dvh max-md:max-w-none max-md:content-start max-md:rounded-none max-md:border-0 max-md:shadow-none md:max-w-[900px] md:grid-cols-[1fr_420px]">
-        {/* Left: title (like DSM) */}
-        <section className="force-dark relative flex flex-col gap-5 overflow-hidden bg-sidebar p-6 sm:p-8 md:min-h-[560px] md:p-10">
-          <Logo name={data?.siteName} className="relative [&>span:first-child]:size-11 [&>span:first-child]:rounded-[13px] [&>span:last-child]:text-xl" />
-          <div className="relative md:mt-auto">
-            {/* Set in 관리 → 설정; line breaks only on wide screens. */}
-            <h1 className="break-keep text-[24px] font-bold leading-tight tracking-tight md:text-[34px]">
-              <span className="md:hidden">{loginTitle.replace(/\n/g, ' ')}</span>
-              <span className="hidden whitespace-pre-line md:inline">{loginTitle}</span>
-            </h1>
-            <p className="mt-2 max-w-[320px] whitespace-pre-line text-sm leading-relaxed text-muted-foreground md:mt-3 md:text-[15px]">
-              {data?.loginNotice || '사진, 영상, 문서를 어디서든 보고 내려받으세요. 관리자가 승인한 사람만 들어올 수 있어요.'}
-            </p>
-          </div>
-          <p className="relative hidden items-center gap-1.5 text-xs text-muted-foreground md:flex">
-            {secure && <ShieldCheck className="size-3.5 text-ok" />}
-            {host}
-            {secure && ' · 안전하게 연결됨'}
-            <span className="mx-1">·</span>
-            <Link to="/terms" className="hover:text-foreground hover:underline">
-              이용약관
-            </Link>
-            <span>·</span>
-            <Link to="/privacy" className="hover:text-foreground hover:underline">
-              개인정보 처리방침
-            </Link>
-          </p>
-        </section>
-
-        {/* Right: login / sign up */}
-        <section className="p-6 sm:p-8 md:flex md:flex-col md:justify-center md:p-10 [&_[role=tabpanel]]:h-full">
-          <Tabs value={tab} onValueChange={setTab}>
-            <TabsList className="mb-6">
-              <TabsTrigger value="login">로그인</TabsTrigger>
-              <TabsTrigger value="signup">회원가입</TabsTrigger>
-            </TabsList>
-            <div className="grid">
-              {(
-                [
-                  ['login', <LoginForm key="l" onSwitch={() => setTab('signup')} />],
-                  ['signup', <SignupForm key="s" inviteOnly={data?.signupOpen === false} emailRequired={data?.emailRequired} legalRequired={data?.legalRequired !== false} onDone={() => setTab('login')} />],
-                ] as const
-              ).map(([value, form]) => (
-                <TabsContent
-                  key={value}
-                  value={value}
-                  forceMount
-                  className="outline-none transition-[opacity,translate] duration-200 [grid-area:1/1] data-[state=inactive]:pointer-events-none data-[state=inactive]:invisible data-[state=inactive]:translate-y-1 data-[state=inactive]:opacity-0"
-                >
-                  {form}
-                </TabsContent>
-              ))}
+    <div className="flex min-h-dvh items-center justify-center bg-glass-strong md:p-[clamp(16px,3vw,48px)]">
+      <div className="anim-rise grid w-full overflow-hidden bg-background max-md:min-h-dvh max-md:grid-rows-[auto_1fr] md:min-h-[clamp(560px,calc(100dvh-2*clamp(16px,3vw,48px)),900px)] md:max-w-[1440px] md:grid-cols-[minmax(0,1fr)_clamp(400px,34vw,540px)] md:rounded-[clamp(16px,1.4vw,26px)] md:border md:border-border md:shadow-float">
+        {/* Left (phones: top): the sky, with the site's name and words over it. */}
+        <SkyPanel className="force-dark relative text-white max-md:h-[clamp(240px,36dvh,340px)]">
+          <div className={cn('flex h-full flex-col max-md:pb-10 max-md:pt-[max(env(safe-area-inset-top),20px)]', pad)}>
+            <Logo
+              name={data?.siteName}
+              className={cn('anim-slide [&>span:first-child]:size-[clamp(40px,3vw,52px)] [&>span:first-child]:rounded-[clamp(12px,0.9vw,15px)] [&>span:last-child]:text-[clamp(18px,1.45vw,24px)]', SHADOW)}
+            />
+            <div className="mt-auto min-w-0">
+              <div className="anim-rise" style={{ animationDelay: '220ms' }}>
+                <SkyLine />
+              </div>
+              {/* Set in 관리 → 설정; line breaks only on wide screens. */}
+              <h1 style={{ animationDelay: '300ms' }} className={cn('anim-rise mt-1.5 break-keep text-[clamp(26px,3vw,54px)] font-black leading-[1.12] tracking-[-0.02em] md:mt-2', SHADOW)}>
+                <span className="md:hidden">{loginTitle.replace(/\n/g, ' ')}</span>
+                <span className="hidden whitespace-pre-line md:inline">{loginTitle}</span>
+              </h1>
+              <p style={{ animationDelay: '380ms' }} className={cn('anim-rise mt-2 max-w-[min(520px,90%)] whitespace-pre-line text-[clamp(13.5px,1.05vw,17px)] font-medium leading-relaxed text-white/85 max-md:line-clamp-3 md:mt-3', SHADOW)}>
+                {data?.loginNotice || '사진, 영상, 문서를 어디서든 보고 내려받으세요. 관리자가 승인한 사람만 들어올 수 있어요.'}
+              </p>
             </div>
-          </Tabs>
+            <FooterLinks delay={480} className={cn('anim-fade mt-[clamp(20px,2.4vw,40px)] text-white/75 max-md:hidden', SHADOW)} />
+          </div>
+        </SkyPanel>
+
+        {/* Right (phones: a sheet over the sky's bottom edge): log in / sign up. */}
+        <section className={cn('relative z-10 flex flex-col bg-background max-md:-mt-6 max-md:rounded-t-[24px] max-md:pb-[max(env(safe-area-inset-bottom),24px)] md:justify-center', pad, '[&_[role=tabpanel]]:h-full')}>
+          <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col md:flex-none">
+            <Tabs value={tab} onValueChange={setTab}>
+              <TabsList className="anim-fade mb-6" style={{ animationDelay: '150ms' }}>
+                <TabsTrigger value="login">로그인</TabsTrigger>
+                <TabsTrigger value="signup">회원가입</TabsTrigger>
+              </TabsList>
+              <div className="grid">
+                {(
+                  [
+                    ['login', <LoginForm key="l" onSwitch={() => setTab('signup')} />],
+                    ['signup', <SignupForm key="s" inviteOnly={data?.signupOpen === false} emailRequired={data?.emailRequired} legalRequired={data?.legalRequired !== false} onDone={() => setTab('login')} />],
+                  ] as const
+                ).map(([value, form]) => (
+                  <TabsContent
+                    key={value}
+                    value={value}
+                    forceMount
+                    className="outline-none transition-[opacity,translate] duration-300 ease-[var(--ease-out)] [grid-area:1/1] data-[state=inactive]:pointer-events-none data-[state=inactive]:invisible data-[state=inactive]:max-h-0 data-[state=inactive]:translate-y-2 data-[state=inactive]:overflow-hidden data-[state=inactive]:opacity-0"
+                  >
+                    {form}
+                  </TabsContent>
+                ))}
+              </div>
+            </Tabs>
+            <FooterLinks className="mt-8 justify-center text-muted-foreground md:hidden" />
+          </div>
         </section>
       </div>
-      <p className="mt-6 flex flex-wrap items-center justify-center gap-1.5 text-xs text-muted-foreground md:hidden">
-        {secure && <ShieldCheck className="size-3.5 text-ok" />}
-        {host}
-        {secure && ' · 안전하게 연결됨'}
-        <span>·</span>
-        <Link to="/terms" className="hover:underline">
-          이용약관
-        </Link>
-        <span>·</span>
-        <Link to="/privacy" className="hover:underline">
-          개인정보 처리방침
-        </Link>
-      </p>
     </div>
   );
 }
