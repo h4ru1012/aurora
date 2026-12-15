@@ -206,6 +206,11 @@ export class FailureLimiter {
     return this.recent(key).length >= this.max;
   }
 
+  /** Forget everything (tests). */
+  reset(): void {
+    this.failures.clear();
+  }
+
   recordFailure(key: string): void {
     if (this.failures.size > 10_000) this.failures.clear();
     const list = this.recent(key);

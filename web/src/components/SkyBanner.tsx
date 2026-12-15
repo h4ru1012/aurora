@@ -169,13 +169,20 @@ function fallbackBackground(hour: number): string {
  * second, and how sharp the whole picture is. A device that can't keep up steps down; past the last it stays still.
  */
 const LEVELS = [
-  { cloud: 0.5, gap: 16, sharp: 1 },
-  { cloud: 0.42, gap: 16, sharp: 1 },
-  { cloud: 0.35, gap: 16, sharp: 1 },
-  { cloud: 0.35, gap: 33, sharp: 1 },
-  { cloud: 0.28, gap: 33, sharp: 0.85 },
-  { cloud: 0.22, gap: 33, sharp: 0.7 },
+  { cloud: 0.5, gap: 16, sharp: 1, steps: 48 },
+  // First fewer frames (clouds move slowly; a screen held at 30 a second lands here at once), then softer clouds
+  // with fewer steps through them, then fewer frames again. Only past the last does the sky stand still.
+  { cloud: 0.5, gap: 33, sharp: 1, steps: 48 },
+  { cloud: 0.42, gap: 33, sharp: 1, steps: 40 },
+  { cloud: 0.35, gap: 33, sharp: 1, steps: 34 },
+  { cloud: 0.3, gap: 33, sharp: 0.85, steps: 28 },
+  { cloud: 0.25, gap: 50, sharp: 0.75, steps: 24 },
+  { cloud: 0.2, gap: 66, sharp: 0.65, steps: 18 },
 ];
+/** A still picture is drawn once: as many steps as there are. */
+const STILL_STEPS = 64;
+/** Phones start here (30 frames a second). */
+const PHONE_LEVEL = 1;
 
 /**
  * The sky picture (lib/sky/renderer.ts). `live`: redrawn up to 60 times a second, like a phone's weather screen —
@@ -194,8 +201,9 @@ function SkyCanvas({ place, weather, onFail, height, live = false }: { place: Sk
     let r: SkyRenderer | null = null;
     let alive = true;
     const coarse = window.matchMedia('(pointer: coarse)').matches;
-    const moving = live && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let level = coarse ? 3 : 0;
+    // A moving sky that can't keep up turns into a still one (and then behaves exactly like one).
+    let moving = live && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let level = coarse ? PHONE_LEVEL : 0;
     // Where the sun and moon sit changes slowly: worked out once a minute, not every frame.
     let scene: { key: string; at: number; s: SkyScene } | null = null;
 
@@ -218,11 +226,11 @@ function SkyCanvas({ place, weather, onFail, height, live = false }: { place: Sk
       const ch = canvas.clientHeight;
       if (!cw || !ch) return;
       // Screen sharpness (a little under on phones), never more than about 3.5 million pixels.
-      const want = dpr * (coarse ? 0.85 : 1) * L.sharp;
+      const want = dpr * (coarse ? 0.85 : 1) * (moving ? L.sharp : 1);
       const fit = Math.min(1, Math.sqrt(3_500_000 / (cw * want * ch * want)));
       const W = Math.max(1, Math.round(cw * want * fit));
       const H = Math.max(1, Math.round(ch * want * fit));
-      // A still picture gets sharper clouds: it is drawn once.
+      // A still picture gets sharper clouds (it is drawn once) and full sharpness.
       r.resize(W, H, moving ? L.cloud : 0.75);
       const now = skyClock();
       const w = w0 ?? MILD;
@@ -253,7 +261,7 @@ function SkyCanvas({ place, weather, onFail, height, live = false }: { place: Sk
           }),
         };
       }
-      r.render(scene.s, time, !moving);
+      r.render(scene.s, time, !moving, moving ? L.steps : STILL_STEPS);
     };
 
     // Resizes come in bursts (a window being dragged); a still picture is drawn again once they settle.
@@ -270,6 +278,15 @@ function SkyCanvas({ place, weather, onFail, height, live = false }: { place: Sk
       let last = 0;
       let sum = 0;
       let n = 0;
+      // The first frames are slow anyway (the graphics card is still preparing the programs), and so are the
+      // first after the tab comes back: speed is only judged after this.
+      let warmUntil = performance.now() + 2000;
+      let hopeless = 0;
+      // After a calm while at a lower level, try one level up again (a slow spell may have passed); waits
+      // longer each time a try fails.
+      const topLevel = level;
+      let calmSince = performance.now();
+      let upAfter = 30_000;
       const loop = (ts: number) => {
         raf = requestAnimationFrame(loop);
         const L = LEVELS[level];
@@ -277,24 +294,39 @@ function SkyCanvas({ place, weather, onFail, height, live = false }: { place: Sk
         const dt = last ? ts - last : 0;
         last = ts;
         draw((ts - t0) / 1000);
-        // A long gap (the tab was hidden) says nothing about speed.
-        if (dt && dt < 1000) {
-          sum += dt;
-          if (++n === 40) {
-            if (sum / n > Math.max(L.gap, 16.7) * 1.35) {
-              level++;
-              if (level >= LEVELS.length) {
-                // Can't keep up even at the lowest step: one still picture, sharp, and no more frames.
-                cancelAnimationFrame(raf);
-                raf = 0;
-                level = LEVELS.length - 1;
-                r?.render(scene!.s, (ts - t0) / 1000, true);
-              }
-            }
-            sum = 0;
-            n = 0;
+        // A long gap (the tab was hidden) says nothing about speed, and starts a new warm-up.
+        if (dt >= 1000) warmUntil = ts + 1000;
+        if (!dt || dt >= 1000 || ts < warmUntil) return;
+        sum += dt;
+        // Judged every 40 frames, or every 2 seconds when frames are slow.
+        if (++n < 40 && !(sum >= 2000 && n >= 4)) return;
+        const avg = sum / n;
+        const target = Math.max(L.gap, 16.7);
+        sum = 0;
+        n = 0;
+        if (avg <= target * 1.35) {
+          hopeless = 0;
+          if (level > topLevel && ts - calmSince > upAfter) {
+            level--;
+            calmSince = ts;
+            upAfter = Math.min(upAfter * 2, 300_000);
+            warmUntil = ts + 500;
           }
+          return;
         }
+        calmSince = ts;
+        // Hopelessly slow twice in a row (software graphics, a tired old device): straight to a still sky.
+        hopeless = avg > target * 4 ? hopeless + 1 : 0;
+        level = hopeless >= 2 ? LEVELS.length : level + 1;
+        if (level < LEVELS.length) return;
+        // Can't keep up even at the lowest step: no more frames. From here it is a still sky — drawn once now,
+        // sharp, and again on resize, every few minutes and when the tab comes back.
+        cancelAnimationFrame(raf);
+        raf = 0;
+        level = LEVELS.length - 1;
+        moving = false;
+        redraw.current = soon;
+        draw();
       };
       raf = requestAnimationFrame(loop);
     };

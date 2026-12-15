@@ -8,7 +8,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { isIP } from 'node:net';
 import { clientInfo } from './audit.ts';
-import { requireAdmin, requireUser } from './auth.ts';
+import { FailureLimiter, requireAdmin, requireUser } from './auth.ts';
 import { config } from './config.ts';
 import { getSettings } from './settings.ts';
 import { SKY_CITIES, weatherFromCode } from './skycities.ts';
@@ -257,8 +257,12 @@ async function weatherAt(lat: number, lon: number): Promise<{ weather: SkyWeathe
   return { weather: now?.w ?? null, tz: now?.tz ?? null, pending: inflight.has(key) };
 }
 
+/** Login-screen sky asks with coordinates, per address (see /api/sky/public). */
+const publicCoords = new FailureLimiter(20, 10 * 60_000);
+
 /** For tests. */
 export function resetSkyCache(): void {
+  publicCoords.reset();
   newAsks = [];
   weather.clear();
   ips.clear();
@@ -274,10 +278,13 @@ const num = (v: unknown, lim: number) => {
 
 type Source = 'device' | 'ip' | 'server';
 
-async function pickPlace(req: FastifyRequest<{ Querystring: { lat?: string; lon?: string; ip?: string } }>): Promise<{ place: SkyPlace; source: Source }> {
+async function pickPlace(
+  req: FastifyRequest<{ Querystring: { lat?: string; lon?: string; ip?: string } }>,
+  coords = true,
+): Promise<{ place: SkyPlace; source: Source }> {
   if (getSettings().skyViewer) {
-    const lat = num(req.query.lat, 90);
-    const lon = num(req.query.lon, 180);
+    const lat = coords ? num(req.query.lat, 90) : null;
+    const lon = coords ? num(req.query.lon, 180) : null;
     // Slow outside services don't hold the banner up: what isn't known in 2.5 s is used next time.
     if (lat !== null && lon !== null) return { place: { name: (await within(nameAt(lat, lon), 2500, null)) ?? '현재 위치', lat, lon, tz: null }, source: 'device' };
     if (req.query.ip === '1') {
@@ -303,7 +310,13 @@ export async function skyRoutes(app: FastifyInstance) {
   // without its name and only to about 10 km. Outside services stay bounded as inside: new weather places are
   // limited per minute, map names once a second, and an address can only ask about itself.
   app.get<{ Querystring: { lat?: string; lon?: string; ip?: string } }>('/api/sky/public', async (req) => {
-    const { place, source } = await pickPlace(req);
+    // Anyone can ask here, so one address gets only so many places a while (a page asks a few times an hour):
+    // past that its coordinates are ignored, and nobody can use up the weather and map lookups everyone shares.
+    const ip = clientInfo(req).ip;
+    const asksPlace = req.query.lat !== undefined || req.query.lon !== undefined;
+    const coords = !asksPlace || !publicCoords.isBlocked(ip);
+    if (asksPlace && coords) publicCoords.recordFailure(ip);
+    const { place, source } = await pickPlace(req, coords);
     const { weather, tz, pending } = await weatherAt(place.lat, place.lon);
     const r1 = (n: number) => Math.round(n * 10) / 10;
     const out =

@@ -1298,6 +1298,13 @@ test('하늘 배너: each viewer own place (device, then IP, then the server), p
   assert.equal(r.json.source, 'device');
   assert.deepEqual(r.json.place, { name: '파리', lat: 48.86, lon: 2.35, tz: null });
   assert.equal((await new Client().req('GET', '/api/sky/public?ip=1')).json.source, 'ip');
+  // One address gets only so many coordinate asks (20 in ten minutes, counting the ones above); after that the
+  // coordinates are ignored and the admin's place is shown.
+  const sources: string[] = [];
+  for (let i = 0; i < 22; i++) sources.push((await new Client().req('GET', `/api/sky/public?lat=${10 + i}&lon=20`)).json.source);
+  assert.equal(sources[0], 'device');
+  assert.equal(sources.at(-1), 'server');
+  assert.ok(sources.filter((x) => x === 'device').length <= 20);
   // Turned off: everyone gets the server's place.
   await admin.req('PATCH', '/api/admin/settings', { skyViewer: false });
   r = await new Client().req('GET', '/api/sky/public?lat=48.85&lon=2.35');

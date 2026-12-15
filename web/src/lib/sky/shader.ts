@@ -12,7 +12,11 @@
 // Values passed between passes are light already multiplied by the exposure, stored as sqrt(x / 4).
 
 const COMMON = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
+#else
+precision mediump float;   // older phones: a little coarser, but still a sky
+#endif
 #define PI 3.14159265
 uniform vec2 uRes;
 uniform vec2 uView;        // x: how high the middle of the picture looks (radians), y: half the picture's height
@@ -147,6 +151,7 @@ uniform float uRain;
 uniform float uSnow;
 uniform float uAurora;     // 0..1, clear nights only
 uniform vec2 uWind;        // km per second, east and north
+uniform float uSteps;      // steps through the cloud layer (fewer on slower devices, more for a still picture)
 
 float cBase, cTop;
 
@@ -237,8 +242,8 @@ void main(){
     float t0 = cBase / rd.y;
     float t1 = min(cTop / rd.y, far);
     if (t0 < far) {
-      const int N = 48;
-      float dt = (t1 - t0) / float(N);
+      const int N = 64;
+      float dt = (t1 - t0) / uSteps;
       // Interleaved gradient noise: an even spread of starting points that smooths out when scaled up.
       float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
       float t = t0 + dt * ign;
@@ -248,6 +253,7 @@ void main(){
       vec3 sun = uLightCol * uExposure;
       float wet = max(uRain, uSnow * 0.5);
       for (int i = 0; i < N; i++) {
+        if (float(i) >= uSteps) break;
         vec3 p = rd * t;
         float d = density(p, false);
         if (d > 0.003) {

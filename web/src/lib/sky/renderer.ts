@@ -198,7 +198,7 @@ export class SkyRenderer {
   }
 
   /** One picture: the sky only when the scene changed, the clouds and the screen every time. */
-  render(s: SkyScene, time: number, still: boolean): void {
+  render(s: SkyScene, time: number, still: boolean, steps = 48): void {
     const gl = this.gl;
     if (gl.isContextLost() || !this.skyT || !this.cloudT) return;
     const key = JSON.stringify([s.sunDir, s.moonDir, s.moonUp, s.night, s.exposure, s.cloud, s.rain, this.W, this.H]);
@@ -233,7 +233,8 @@ export class SkyRenderer {
       .set('uRain', s.rain)
       .set('uSnow', s.snow)
       .set('uAurora', s.aurora)
-      .set('uWind', s.wind);
+      .set('uWind', s.wind)
+      .set('uSteps', Math.max(8, Math.min(64, Math.round(steps))));
     this.pass(this.cloudT, still);
     this.frame
       .use()
@@ -261,8 +262,21 @@ export class SkyRenderer {
     this.pass(null, still);
   }
 
+  /**
+   * Free what this made. The context itself is left alone: React may set the same canvas up again right away
+   * (development mode does), and a context lost on purpose would leave it with nothing to draw with.
+   */
   dispose(): void {
-    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    const gl = this.gl;
+    if (gl.isContextLost()) return;
+    for (const t of [this.skyT, this.cloudT]) {
+      if (!t) continue;
+      gl.deleteTexture(t.tex);
+      gl.deleteFramebuffer(t.fb);
+    }
+    this.skyT = this.cloudT = null;
+    gl.deleteTexture(this.noise);
+    for (const p of [this.sky, this.cloud, this.frame]) gl.deleteProgram(p.p);
   }
 }
 
