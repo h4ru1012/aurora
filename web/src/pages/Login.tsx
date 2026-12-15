@@ -476,7 +476,7 @@ function SkyLine() {
     <Sun className="animate-[spin_14s_linear_infinite]" />
   );
   return (
-    <div className={cn('flex items-center gap-2 text-[clamp(12.5px,0.95vw,15px)] font-semibold text-white/90 [&_svg]:size-[1.35em] [&_svg]:shrink-0', SHADOW)}>
+    <div className={cn('flex items-center gap-2 text-[clamp(12.5px,0.85vw,14px)] font-semibold text-white/90 [&_svg]:size-[1.35em] [&_svg]:shrink-0', SHADOW)}>
       {icon}
       <span className="min-w-0">
       {k.month}월 {k.day}일 {DAYS[k.weekday]}요일 · {hh}
@@ -517,29 +517,29 @@ export function LoginPage() {
   const { data } = useMe();
   usePageTitle('로그인');
   const loginTitle = data?.loginTitle || '내 스토리지,\n어디서든.';
-  const pad = 'p-[clamp(20px,3.2vw,56px)]';
+  const pad = 'p-[clamp(20px,2.6vw,44px)]';
   return (
-    <div className="login-fx relative isolate flex min-h-dvh items-center justify-center overflow-hidden bg-glass-strong md:p-[clamp(16px,3vw,48px)]">
+    <div className="login-fx relative isolate flex min-h-dvh items-center justify-center overflow-hidden bg-glass-strong md:p-[clamp(24px,6vw,120px)]">
       {/* Soft lights drifting behind the card. */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 max-md:hidden">
         <span className="login-glow left-[-8%] top-[-12%] size-[42vw] bg-primary/50" />
         <span className="login-glow bottom-[-18%] right-[-6%] size-[38vw] bg-[#14b8a6]/30 [animation-delay:-8s] [animation-duration:28s]" />
         <span className="login-glow left-[35%] top-[40%] size-[26vw] bg-[#a855f7]/30 [animation-delay:-15s] [animation-duration:34s]" />
       </div>
-      <div className="anim-page grid w-full overflow-hidden bg-background max-md:min-h-dvh max-md:grid-rows-[auto_1fr] md:min-h-[clamp(560px,calc(100dvh-2*clamp(16px,3vw,48px)),900px)] md:max-w-[1440px] md:grid-cols-[minmax(0,1fr)_clamp(420px,36vw,600px)] md:rounded-[clamp(16px,1.4vw,26px)] md:border md:border-border md:shadow-float">
+      <div className="anim-page grid w-full overflow-hidden bg-background max-md:min-h-dvh max-md:grid-rows-[auto_1fr] md:min-h-[clamp(520px,calc(100dvh-2*clamp(24px,6vw,120px)),720px)] md:max-w-[1160px] md:grid-cols-[minmax(0,1fr)_clamp(400px,34vw,500px)] md:rounded-[clamp(16px,1.4vw,26px)] md:border md:border-border md:shadow-float">
         {/* Left (phones: top): the sky, with the site's name and words over it. */}
         <SkyPanel className="force-dark relative text-white max-md:h-[clamp(240px,36dvh,340px)]">
           <div className={cn('flex h-full flex-col max-md:pb-10 max-md:pt-[max(env(safe-area-inset-top),20px)]', pad)}>
             <Logo
               name={data?.siteName}
-              className={cn('anim-slide [&>span:first-child]:anim-float [&>span:first-child]:size-[clamp(40px,3vw,52px)] [&>span:first-child]:rounded-[clamp(12px,0.9vw,15px)] [&>span:last-child]:text-[clamp(18px,1.45vw,24px)]', SHADOW)}
+              className={cn('anim-slide [&>span:first-child]:anim-float [&>span:first-child]:size-[clamp(38px,2.6vw,46px)] [&>span:first-child]:rounded-[clamp(12px,0.9vw,15px)] [&>span:last-child]:text-[clamp(17px,1.25vw,21px)]', SHADOW)}
             />
             <div className="mt-auto min-w-0">
               <div className="anim-rise" style={{ animationDelay: '220ms' }}>
                 <SkyLine />
               </div>
               {/* Set in 관리 → 설정; line breaks only on wide screens. */}
-              <h1 aria-label={loginTitle.replace(/\n/g, ' ')} className={cn('mt-1.5 text-[clamp(26px,3vw,54px)] font-black leading-[1.12] tracking-[-0.02em] md:mt-2', SHADOW)}>
+              <h1 aria-label={loginTitle.replace(/\n/g, ' ')} className={cn('mt-1.5 text-[clamp(26px,2.5vw,42px)] font-black leading-[1.12] tracking-[-0.02em] md:mt-2', SHADOW)}>
                 <span aria-hidden="true" className="md:hidden">
                   <Letters text={loginTitle.replace(/\n/g, ' ')} start={300} />
                 </span>
@@ -547,7 +547,7 @@ export function LoginPage() {
                   <Letters text={loginTitle} start={300} />
                 </span>
               </h1>
-              <p style={{ animationDelay: '380ms' }} className={cn('anim-rise mt-2 max-w-[min(520px,90%)] whitespace-pre-line text-[clamp(13.5px,1.05vw,17px)] font-medium leading-relaxed text-white/85 max-md:line-clamp-3 md:mt-3', SHADOW)}>
+              <p style={{ animationDelay: '380ms' }} className={cn('anim-rise mt-2 max-w-[min(520px,90%)] whitespace-pre-line text-[clamp(13.5px,0.95vw,15.5px)] font-medium leading-relaxed text-white/85 max-md:line-clamp-3 md:mt-3', SHADOW)}>
                 {data?.loginNotice || '사진, 영상, 문서를 어디서든 보고 내려받으세요. 관리자가 승인한 사람만 들어올 수 있어요.'}
               </p>
             </div>
@@ -558,7 +558,7 @@ export function LoginPage() {
         {/* Right (phones: a sheet over the sky's bottom edge): log in / sign up. */}
         <section className={cn('relative z-10 flex flex-col bg-background max-md:anim-sheet max-md:-mt-6 max-md:rounded-t-[24px] max-md:pb-[max(env(safe-area-inset-bottom),24px)] md:justify-center', pad, '[&_[role=tabpanel]]:h-full')}>
           {/* Big windows: the whole form a little larger, not just wider. */}
-          <div className="mx-auto flex w-full max-w-[400px] flex-1 flex-col md:flex-none xl:[zoom:1.08] 2xl:[zoom:1.16]">
+          <div className="mx-auto flex w-full max-w-[400px] flex-1 flex-col md:flex-none 2xl:[zoom:1.06]">
             <Tabs value={tab} onValueChange={setTab}>
               <TabsList className="anim-fade mb-6" style={{ animationDelay: '150ms' }}>
                 <TabsTrigger value="login">로그인</TabsTrigger>
