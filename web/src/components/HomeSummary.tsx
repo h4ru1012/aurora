@@ -47,7 +47,8 @@ export function HomeSummary() {
 
   return (
     <div className={cn('stagger mb-6 grid gap-3', canShare ? 'sm:grid-cols-[1.1fr_1.5fr_1fr]' : 'sm:grid-cols-[1fr_1.6fr]')}>
-      <Link to="/storage" className={cn(card, 'block max-sm:hidden')}>
+      {/* Opens the 저장 공간 tab, which is the admin's only; members just see the card. */}
+      <Link to={user.role === 'admin' ? '/storage' : '#'} onClick={(e) => user.role !== 'admin' && e.preventDefault()} className={cn(card, 'block max-sm:hidden', user.role !== 'admin' && 'cursor-default')}>
         <div className={label}>
           <HardDrive /> 저장 공간
         </div>

@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { currentUser, requireUser } from './auth.ts';
+import { currentUser, requireAdmin } from './auth.ts';
 import { config } from './config.ts';
 import type { User } from './db.ts';
 import { absPath, allowedRoots, canAccess, cleanRel, internalPath, isHiddenName, kindOf, PathError } from './files.ts';
@@ -355,7 +355,8 @@ function countLoose(s: Scan, rel: string): number {
 }
 
 export async function storageRoutes(app: FastifyInstance): Promise<void> {
-  app.get<{ Querystring: { path?: string } }>('/api/storage', { preHandler: requireUser }, async (req, reply) => {
+  // 저장 공간 is for the admin only (members don't see the tab either).
+  app.get<{ Querystring: { path?: string } }>('/api/storage', { preHandler: requireAdmin }, async (req, reply) => {
     const user = currentUser(req)!;
     let rel: string;
     try {
@@ -388,7 +389,7 @@ export async function storageRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // "다시 세기": walk again now instead of waiting for the next refresh.
-  app.post('/api/storage/rescan', { preHandler: requireUser }, async (req) => {
+  app.post('/api/storage/rescan', { preHandler: requireAdmin }, async (req) => {
     const gap = currentUser(req)!.role === 'admin' ? RESCAN_GAP : RESCAN_GAP_MEMBER;
     if (!running && (!scan || Date.now() - scan.at > gap)) void refresh();
     return { scanning: running !== null };

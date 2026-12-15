@@ -71,7 +71,7 @@ export function App() {
         <Route path="/container/*" element={<RequireUser><FilesPage box /></RequireUser>} />
         <Route path="/search" element={<RequireUser><SearchPage /></RequireUser>} />
         <Route path="/recent" element={<RequireUser><RecentPage /></RequireUser>} />
-        <Route path="/storage" element={<RequireUser><StoragePage /></RequireUser>} />
+        <Route path="/storage" element={<RequireUser admin><StoragePage /></RequireUser>} />
         <Route path="/me" element={<RequireUser><MePage /></RequireUser>} />
         <Route path="/shares" element={<RequireUser><SharesPage /></RequireUser>} />
         <Route path="/trash" element={<RequireUser><TrashPage /></RequireUser>} />

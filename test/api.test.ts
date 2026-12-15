@@ -1336,7 +1336,7 @@ test('하늘 배너: each viewer own place (device, then IP, then the server), p
   await admin.req('PATCH', '/api/admin/settings', { skyWeather: false, skyCity: 'seoul' });
 });
 
-test('저장 공간: disk, folder sizes and biggest files, members only see their own folders', async () => {
+test('저장 공간: disk, folder sizes and biggest files; the admin only', async () => {
   fs.mkdirSync(path.join(files, '용량시험', '큰폴더'), { recursive: true });
   fs.mkdirSync(path.join(files, '용량시험', '작은폴더'), { recursive: true });
   fs.mkdirSync(path.join(files, '용량비밀'), { recursive: true });
@@ -1384,36 +1384,10 @@ test('저장 공간: disk, folder sizes and biggest files, members only see thei
   await admin.req('PATCH', `/api/admin/users/${u.id}`, { status: 'active', folders: [{ path: '용량시험/큰폴더', perms: ['list', 'open'] }, { path: '용량시험/큰폴더/숨김', perms: [] }] });
   await m.req('POST', '/api/auth/login', { username: 'store1', password: 'store1-pass' });
 
-  r = await m.req('GET', '/api/storage');
-  assert.equal(r.status, 200);
-  assert.equal(r.json.byKind, null);
-  assert.equal(r.json.totalFiles, null);
-  assert.equal(r.json.app, null);
-  assert.equal(r.json.disk.mount, null);
-  assert.equal(r.json.disk.device, null);
-  assert.ok(r.json.disk.total > 0);
-  assert.equal((await m.req('POST', '/api/storage/rescan', {})).status, 200);
-  const paths = r.json.folder.slices.map((s: { path: string }) => s.path);
-  assert.ok(paths.includes('용량시험/큰폴더'));
-  assert.ok(!paths.some((p: string) => p.startsWith('용량비밀') || p === '용량시험'));
-  assert.ok(r.json.folder.largest.every((x: { path: string }) => !x.path.startsWith('용량비밀') && !x.path.startsWith('용량시험/작은폴더')));
-  assert.ok(r.json.folder.largest.some((x: { name: string }) => x.name === 'a.bin'));
-  // A sub-folder the member may not see: not listed, and not counted in any total.
-  const mine = r.json.folder.slices.find((s: { path: string }) => s.path === '용량시험/큰폴더');
-  assert.equal(mine.size, 305_000);
-  assert.deepEqual(mine.kids, [{ name: '보임', size: 5_000 }]);
-  assert.equal(r.json.folder.folders, 2);
-  assert.ok(!r.json.folder.largest.some((x: { name: string }) => x.name === 'h.bin'));
-  const inner = (await m.req('GET', '/api/storage?path=' + encodeURIComponent('용량시험/큰폴더'))).json.folder;
-  assert.deepEqual(inner.slices.map((s: { name: string }) => s.name), ['보임']);
-  assert.equal(inner.size, 305_000);
-  assert.equal(inner.files, 2);
-  const only = (await m.req('GET', '/api/storage?path=' + encodeURIComponent('용량시험/큰폴더/보임'))).json.folder;
-  assert.deepEqual(only.looseFiles.map((x: { name: string }) => x.name), ['v.bin']);
-  assert.deepEqual(r.json.folder.looseFiles, []); // a member's top level is a list, not a folder
-  assert.equal((await m.req('GET', '/api/storage?path=' + encodeURIComponent('용량시험/큰폴더/숨김'))).status, 404);
-  assert.equal((await m.req('GET', '/api/storage?path=' + encodeURIComponent('용량비밀'))).status, 404);
-  assert.equal((await m.req('GET', '/api/storage?path=' + encodeURIComponent('용량시험/작은폴더'))).status, 404);
+  // 저장 공간 is the admin's only: a member is refused (and doesn't see the tab).
+  assert.equal((await m.req('GET', '/api/storage')).status, 403);
+  assert.equal((await m.req('GET', '/api/storage?path=' + encodeURIComponent('용량시험/큰폴더'))).status, 403);
+  assert.equal((await m.req('POST', '/api/storage/rescan', {})).status, 403);
   assert.equal((await admin.req('GET', '/api/storage?path=' + encodeURIComponent('../x'))).status, 400);
   assert.notEqual((await new Client().req('GET', '/api/storage')).status, 200);
 });
