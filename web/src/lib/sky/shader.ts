@@ -159,10 +159,17 @@ float cBase, cTop;
 float density(vec3 p, bool lite){
   float h = (p.y - cBase) / (cTop - cBase);
   if (h <= 0.0 || h >= 1.0) return 0.0;
-  vec3 q = p * 0.55 + vec3(uWind.x, 0.0, -uWind.y) * uTime * 0.55;
+  // Seen from below, far clouds pile up along the horizon while the sky overhead covers so little ground that a
+  // few big clouds leave it empty. With few clouds, the near ones come in smaller and a little more often, so they
+  // spread over the whole sky (a gentle cheat on perspective, like a phone's weather screen).
+  float away = length(p.xz);
+  float few = 1.0 - smoothstep(0.35, 0.8, uCover);
+  float zoom = 1.0 + 1.4 * few * (1.0 - smoothstep(2.0, 9.0, away));
+  vec3 q = p * 0.55 * zoom + vec3(uWind.x, 0.0, -uWind.y) * uTime * 0.55;
   // Big shapes: two octaves, made to swell and change as they go.
   float s = noise3(q * 0.5 + vec3(0.0, uTime * 0.004, 0.0)) * 0.6 + noise3(q * 1.25 - vec3(uTime * 0.01, 0.0, 0.0)) * 0.4;
   float cov = mix(0.9, 0.2, pow(uCover, 0.8));
+  cov += few * (0.16 * smoothstep(4.0, 18.0, away) - 0.1 * (1.0 - smoothstep(2.0, 8.0, away)));
   // Broken cloud (heaps): flat bottoms, rounded tops.
   float g = smoothstep(0.0, 0.12, h) * smoothstep(1.0, 0.45, h);
   // Below about 10% there are no clouds at all (no stray scraps to glow next to the sun or moon).
