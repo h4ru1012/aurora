@@ -526,7 +526,7 @@ export function LoginPage() {
         <span className="login-glow bottom-[-18%] right-[-6%] size-[38vw] bg-[#14b8a6]/30 [animation-delay:-8s] [animation-duration:28s]" />
         <span className="login-glow left-[35%] top-[40%] size-[26vw] bg-[#a855f7]/30 [animation-delay:-15s] [animation-duration:34s]" />
       </div>
-      <div className="anim-page grid w-full overflow-hidden bg-background max-md:min-h-dvh max-md:grid-rows-[auto_1fr] md:min-h-[clamp(520px,calc(100dvh-2*clamp(20px,4vw,72px)),720px)] md:max-w-[1440px] md:grid-cols-[minmax(0,6fr)_minmax(380px,4fr)] md:rounded-[clamp(16px,1.4vw,26px)] md:border md:border-border md:shadow-float">
+      <div className="anim-page grid w-full overflow-hidden bg-background max-md:min-h-dvh max-md:grid-rows-[auto_1fr] md:h-[clamp(520px,calc(100dvh-2*clamp(20px,4vw,72px)),720px)] md:max-w-[1440px] md:grid-cols-[minmax(0,6fr)_minmax(380px,4fr)] md:rounded-[clamp(16px,1.4vw,26px)] md:border md:border-border md:shadow-float">
         {/* Left (phones: top): the sky, with the site's name and words over it. */}
         <SkyPanel className="force-dark relative text-white max-md:h-[clamp(240px,36dvh,340px)]">
           <div className={cn('flex h-full flex-col max-md:pb-10 max-md:pt-[max(env(safe-area-inset-top),20px)]', pad)}>
@@ -556,7 +556,7 @@ export function LoginPage() {
         </SkyPanel>
 
         {/* Right (phones: a sheet over the sky's bottom edge): log in / sign up. */}
-        <section className={cn('relative z-10 flex flex-col bg-background max-md:anim-sheet max-md:-mt-6 max-md:rounded-t-[24px] max-md:pb-[max(env(safe-area-inset-bottom),24px)] md:justify-center', pad, '[&_[role=tabpanel]]:h-full')}>
+        <section className={cn('relative z-10 flex flex-col bg-background max-md:anim-sheet max-md:-mt-6 max-md:rounded-t-[24px] max-md:pb-[max(env(safe-area-inset-bottom),24px)] md:min-h-0 md:overflow-y-auto md:py-[clamp(16px,2vw,30px)] md:[justify-content:safe_center] md:[scrollbar-width:thin]', pad, '[&_[role=tabpanel]]:h-full')}>
           {/* Big windows: the whole form a little larger, not just wider. */}
           <div className="mx-auto flex w-full max-w-[400px] flex-1 flex-col md:flex-none 2xl:[zoom:1.06]">
             <Tabs value={tab} onValueChange={setTab}>
