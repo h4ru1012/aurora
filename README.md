@@ -633,7 +633,7 @@ MAIL_FROM=aurora@example.com
    DISCORD_CLIENT_ID=...
    DISCORD_CLIENT_SECRET=...
    ```
-4. Aurora를 다시 켜면 회원 화면에 "디스코드 연결" 이 생겨요. 자세한 건 [docs/discord-link-guide.md](docs/discord-link-guide.md).
+4. Aurora를 다시 켜면 회원 화면에 "디스코드 연결" 이 생겨요.
 
 디스코드 **알림**(가입 신청·로그인 차단 등을 채널로)은 `.env` 가 아니라 **관리 → 설정** 에서 웹훅 주소를 넣어요.
 
