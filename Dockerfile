@@ -1,7 +1,7 @@
 # Build the web app
 FROM node:26-bookworm-slim AS web
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json LICENSE ./
 RUN npm ci
 COPY web ./web
 RUN npm run build
@@ -12,7 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certi
 WORKDIR /app
 # TZ: "today" (daily download amounts, logs) starts at Korean midnight.
 ENV NODE_ENV=production DATA_DIR=/data/db FILES_ROOT=/data/files PORT=3000 TZ=Asia/Seoul
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json LICENSE ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY server ./server
 COPY --from=web /app/web/dist ./web/dist

@@ -27,7 +27,7 @@ import { StorageHero } from '@/pages/Storage';
 import { greetingLine, weatherNote } from '@/lib/greeting';
 import { useSkyTest } from '@/lib/sky/test';
 import { useNow } from './Ago';
-import { placeNow, SkyBanner, useSky } from './SkyBanner';
+import { placeNow, SkyBanner, SkyCredit, useSky } from './SkyBanner';
 import { UploadPanel } from './UploadPanel';
 import { UpdateBanner } from './UpdateNotice';
 import { Button } from './ui/button';
@@ -111,7 +111,12 @@ function ServerStats() {
       <Meter label="CPU" pct={data.cpu} />
       <Meter label="메모리" pct={mem} />
       <div className="text-[11px] text-muted-foreground">사이트를 다시 켠 지 {span(data.uptime)}</div>
-      <div className="tabular border-t border-border pt-2 text-[11px] text-muted-foreground" title={data.version}>{versionLabel(data.version)}</div>
+      <div className="tabular border-t border-border pt-2 text-[11px] text-muted-foreground" title={data.version}>
+        {versionLabel(data.version)} ·{' '}
+        <a href="/licenses.txt" target="_blank" rel="noreferrer" className="hover:text-link hover:underline">
+          라이선스
+        </a>
+      </div>
     </div>
   );
 }
@@ -551,6 +556,7 @@ function SkyHeader({ onMenu }: { onMenu: () => void }) {
               <div data-sky-fade>
                 <p className={cn('mt-1 break-keep text-[26px] font-black leading-tight tracking-[-0.02em] sm:text-[34px] lg:text-[40px]', SHADOW)}>{greetingLine(g)}</p>
                 {!!notes.length && <div className={cn('mt-1.5 text-[13.5px] font-semibold sm:text-[15px]', SHADOW)}>{notes.join(' · ')}</div>}
+                <SkyCredit sky={sky} className="mt-1" />
               </div>
             </div>
           </div>

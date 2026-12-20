@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'node:fs';
 import { defineConfig } from 'vite';
+import { licenses } from './licenses.ts';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 // The version this page was built from: a page left open across a server update reloads itself (lib/live.ts).
@@ -12,7 +13,7 @@ const api = `http://localhost:${process.env.PORT || 3000}`;
 
 export default defineConfig({
   root,
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), licenses(path.join(root, '..'))],
   define: { __APP_VERSION__: JSON.stringify(version) },
   resolve: { alias: { '@': path.join(root, 'src') } },
   server: {

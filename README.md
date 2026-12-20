@@ -19,6 +19,7 @@
 - [Aurora가 바깥에 연결하는 곳](#aurora가-바깥에-연결하는-곳)
 - [문제 해결](#문제-해결)
 - [개발](#개발)
+- [라이선스](#라이선스)
 
 ---
 
@@ -701,8 +702,8 @@ MAIL_FROM=aurora@example.com
 
 | 어디 | 왜 | 끄는 방법 |
 |---|---|---|
-| `api.open-meteo.com`, `geocoding-api.open-meteo.com` | 하늘에 보여 줄 날씨, 도시 이름 찾기 | — |
-| `nominatim.openstreetmap.org` | 좌표로 동네 이름 찾기(하늘에 보이는 장소 이름) | — |
+| `api.open-meteo.com`, `geocoding-api.open-meteo.com` | 하늘에 보여 줄 날씨(CC BY 4.0), 도시 이름 찾기. 무료 API 라 비상업용으로만 쓸 수 있어요 | 날씨는 관리 → 설정 → 날씨 반영 |
+| `nominatim.openstreetmap.org` | 좌표로 동네 이름 찾기(하늘에 보이는 장소 이름, © OpenStreetMap 기여자, ODbL) | 관리 → 설정 → 보는 사람 위치 따라가기 |
 | `ipwho.is` | 활동 기록의 나라·도시, 방문자 근처 하늘 | — |
 | `ghcr.io` | 새 버전 확인 (버전 목록만) | 관리 → 설정 → 새 버전 알림 |
 | `discord.com` | 디스코드 계정 연결·웹훅 알림 | 설정 안 하면 안 해요 |
@@ -756,3 +757,25 @@ npm run typecheck      # 타입 검사
 - 서버: Node.js 24+ (TypeScript 를 바로 실행), Fastify, `node:sqlite`, sharp, ffmpeg
 - 화면: React 19, Vite, Tailwind CSS 4, TanStack Query, 글꼴 Noto Sans KR
 - `main` 에 push 하면 GitHub Actions 가 amd64·arm64 이미지를 만들어요. `vX.Y.Z` 태그를 push 하면 그 버전 태그가 붙어요.
+
+---
+
+## 라이선스
+
+Aurora는 **[PolyForm Strict License 1.0.0](LICENSE)** 으로 공개해요. 소스를 볼 수 있지만 오픈소스는 아니에요.
+아래는 쉽게 풀어 쓴 요약이고, 정확한 내용은 [LICENSE](LICENSE) 원문을 따라요.
+
+**돼요**
+- 개인이 집이나 취미로 설치해서 쓰기
+- 학교·자선단체·공공기관 같은 비영리 단체에서 쓰기
+- 설정 바꾸기, 이 저장소의 소스를 그대로 빌드해서 설치하기
+
+**허락 없이는 안 돼요**
+- 돈을 버는 데 쓰기 (팔기, 유료 서비스로 운영하기 등)
+- 코드 고치기, 일부를 가져다 다른 프로그램 만들기
+- 복사본을 다른 곳에 올리거나 나눠 주기 (대신 이 저장소 주소를 알려 주세요)
+
+회사에서 쓰고 싶거나, 고치거나 나눠 주고 싶다면 먼저 [이슈](https://github.com/h4ru1012/aurora/issues)로 물어봐 주세요.
+
+Aurora 안에 들어 있는 다른 사람들의 소프트웨어와 글꼴(React, Fastify, sharp, Noto Sans KR 등)은 위 조건이 아니라 **각자의 라이선스**를 따라요.
+전체 목록과 원문은 설치한 사이트의 `/licenses.txt` 에 있어요.

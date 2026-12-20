@@ -659,6 +659,19 @@ function SkyPlacePicker({
           ))}
         </ul>
       )}
+      {!!hits?.length && (
+        <p className="text-[11.5px] text-muted-foreground">
+          도시 이름:{' '}
+          <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="hover:underline">
+            Open-Meteo
+          </a>
+          ,{' '}
+          <a href="https://www.geonames.org/" target="_blank" rel="noreferrer" className="hover:underline">
+            GeoNames
+          </a>{' '}
+          (CC BY 4.0)
+        </p>
+      )}
       <button type="button" onClick={() => setManual(!manual)} className="justify-self-start text-[12.5px] text-link hover:underline">
         {manual ? '위도·경도 닫기' : '위도·경도로 직접 넣기'}
       </button>

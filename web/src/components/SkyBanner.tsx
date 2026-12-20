@@ -526,6 +526,31 @@ export function SkyBanner({ tall, collapse = false, children }: { tall: boolean;
   );
 }
 
+/**
+ * Where the weather and the place's name come from. Open-Meteo asks for a link next to its weather and
+ * OpenStreetMap for a visible credit; the name is from the map only when the place is this device's.
+ */
+export function SkyCredit({ sky, className }: { sky: SkyInfo | undefined; className?: string }) {
+  const map = sky?.source === 'device';
+  if (!sky?.weather && !map) return null;
+  const link = 'underline decoration-white/30 underline-offset-2 hover:text-white hover:decoration-white';
+  return (
+    <p className={cn('text-[11px] font-medium text-white/75 [text-shadow:0_1px_10px_rgba(8,12,32,0.6)]', className)}>
+      {sky.weather && (
+        <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className={link}>
+          날씨 Open-Meteo
+        </a>
+      )}
+      {sky.weather && map && ' · '}
+      {map && (
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className={link}>
+          지명 © OpenStreetMap
+        </a>
+      )}
+    </p>
+  );
+}
+
 /** The login screen's sky: the same order as inside (device, address, the admin's place), without logging in. */
 export const usePublicSky = () => useSky('/api/sky/public');
 

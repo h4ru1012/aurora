@@ -3,6 +3,7 @@ import { ChevronRight, FolderOpen, HardDrive, Layers, PieChart, RefreshCw, Serve
 import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { FileIcon } from '@/components/FileIcon';
+import { SkyCredit, useSky } from '@/components/SkyBanner';
 import { Skeleton } from '@/components/ui/misc';
 import { api, type Entry } from '@/lib/api';
 import { usePageTitle, useUser } from '@/lib/query';
@@ -103,6 +104,7 @@ const SHADOW = '[text-shadow:0_1px_10px_rgba(8,12,32,0.6)]';
 export function StorageHero({ when }: { when: string }) {
   const user = useUser();
   const { rel, data } = useStorage();
+  const { data: sky } = useSky();
   const d = data?.disk;
   const f = data?.folder;
   const admin = user?.role === 'admin';
@@ -141,6 +143,7 @@ export function StorageHero({ when }: { when: string }) {
             ))}
           </div>
         )}
+        <SkyCredit sky={sky} className="mt-2" />
         </div>
       </div>
       {d && (

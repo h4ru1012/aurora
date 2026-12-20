@@ -5,7 +5,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Logo } from '@/components/FileIcon';
 import { useNow } from '@/components/Ago';
 import { useSkyTest } from '@/lib/sky/test';
-import { placeNow, SkyPanel, usePublicSky } from '@/components/SkyBanner';
+import { placeNow, SkyCredit, SkyPanel, usePublicSky } from '@/components/SkyBanner';
 import { errorMessage } from '@/components/dialogs';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -504,6 +504,10 @@ function FooterLinks({ className, delay }: { className?: string; delay?: number 
       <Link to="/privacy" className="hover:underline">
         개인정보 처리방침
       </Link>
+      <span>·</span>
+      <a href="/licenses.txt" target="_blank" rel="noreferrer" className="hover:underline">
+        라이선스
+      </a>
     </p>
   );
 }
@@ -515,6 +519,7 @@ function FooterLinks({ className, delay }: { className?: string; delay?: number 
 export function LoginPage() {
   const [tab, setTab] = useState('login');
   const { data } = useMe();
+  const { data: sky } = usePublicSky();
   usePageTitle('로그인');
   const loginTitle = data?.loginTitle || '내 스토리지,\n어디서든.';
   const pad = 'p-[clamp(20px,2.6vw,44px)]';
@@ -537,6 +542,7 @@ export function LoginPage() {
             <div className="mt-auto min-w-0">
               <div className="anim-rise" style={{ animationDelay: '220ms' }}>
                 <SkyLine />
+                <SkyCredit sky={sky} className="mt-1" />
               </div>
               {/* Set in 관리 → 설정; line breaks only on wide screens. */}
               <h1 aria-label={loginTitle.replace(/\n/g, ' ')} className={cn('mt-1.5 text-[clamp(26px,2.5vw,42px)] font-black leading-[1.12] tracking-[-0.02em] md:mt-2', SHADOW)}>
