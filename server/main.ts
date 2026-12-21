@@ -126,6 +126,26 @@ export async function buildApp() {
   await app.register(eventRoutes);
 
   app.get('/healthz', async () => ({ ok: true }));
+  // Lets phones and computers install the site like an app (home screen icon, its own window), under the site's name.
+  app.get('/manifest.webmanifest', async (_req, reply) =>
+    reply
+      .type('application/manifest+json; charset=utf-8')
+      .header('cache-control', 'no-cache')
+      .send({
+        name: config.siteName,
+        short_name: config.siteName.slice(0, 12),
+        lang: 'ko',
+        start_url: '/files',
+        scope: '/',
+        display: 'standalone',
+        background_color: '#0e0f16',
+        theme_color: '#1e1b4b',
+        icons: [
+          { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+        ],
+      }),
+  );
   // The static plugin answers "/" (a folder) with 403; the app decides where to go.
   app.get('/', async (_req, reply) => reply.redirect('/files'));
 

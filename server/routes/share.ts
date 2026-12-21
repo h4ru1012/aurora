@@ -30,6 +30,8 @@ function publicShare(s: Share) {
     expiresAt: s.expires_at,
     hasPassword: !!s.password_hash,
     downloads: s.downloads,
+    maxDownloads: s.max_downloads ?? null,
+    used: !!s.max_downloads && s.downloads >= s.max_downloads,
     url: `${config.publicUrl}/s/${s.id}`,
   };
 }
@@ -53,9 +55,16 @@ function linkAllows(s: Share, rel: string): boolean {
   return canAccess(maker, rel) && can(maker, rel, 'share');
 }
 
-/** Not expired, its maker is still let in (a suspended member's links stop until they are let back in), and still allowed. */
+/** How many downloads a link may have: a whole number 1~10000, or null for no limit (anything else: undefined = bad). */
+function maxDownloadsOf(v: unknown): number | null | undefined {
+  if (v === null || v === undefined || v === 0) return null;
+  return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 10_000 ? v : undefined;
+}
+
+/** Not expired, not downloaded as many times as it allows, its maker is still let in (a suspended member's links stop until they are let back in), and still allowed. */
 const alive = (s: Share | undefined): s is Share => {
   if (!s || (s.expires_at && s.expires_at <= Date.now())) return false;
+  if (s.max_downloads && s.downloads >= s.max_downloads) return false;
   const maker = s.created_by ? users.byId(s.created_by) : undefined;
   return (!maker || maker.status === 'active') && linkAllows(s, s.path);
 };
@@ -102,7 +111,7 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
     return { shares: rows.map(publicShare) };
   });
 
-  app.post<{ Body: { path?: unknown; days?: unknown; password?: unknown } }>('/api/shares', { preHandler: requireUser }, async (req, reply) => {
+  app.post<{ Body: { path?: unknown; days?: unknown; password?: unknown; maxDownloads?: unknown } }>('/api/shares', { preHandler: requireUser }, async (req, reply) => {
     try {
       const rel = cleanRel(req.body?.path);
       if (!rel) throw new PathError(400, '최상위 전체는 공유할 수 없어요.');
@@ -117,23 +126,30 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
       const d = typeof days === 'number' && days > 0 ? Math.min(days, 3650) : null;
       const pw = typeof req.body?.password === 'string' && req.body.password ? req.body.password : null;
       if (pw && pw.length < 4) throw new PathError(400, '링크 비밀번호는 4자 이상으로 해 주세요.');
+      const max = maxDownloadsOf(req.body?.maxDownloads);
+      if (max === undefined) throw new PathError(400, '내려받기 횟수는 1~10000번으로 정해 주세요.');
       const id = randomId(10);
       const now = Date.now();
-      db.prepare('INSERT INTO shares (id, path, is_dir, created_by, created_at, expires_at, password_hash) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
-        id, rel, st.isDirectory() ? 1 : 0, currentUser(req)!.id, now, d ? now + d * 86_400_000 : null, pw ? hashPassword(pw) : null,
+      db.prepare('INSERT INTO shares (id, path, is_dir, created_by, created_at, expires_at, password_hash, max_downloads) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
+        id, rel, st.isDirectory() ? 1 : 0, currentUser(req)!.id, now, d ? now + d * 86_400_000 : null, pw ? hashPassword(pw) : null, max,
       );
       rememberFolders();
-      audit(req, 'share', { path: rel, detail: `/s/${id} · ${d ? `${d}일` : '무기한'}${pw ? ' · 비밀번호' : ''}` });
+      audit(req, 'share', { path: rel, detail: `/s/${id} · ${d ? `${d}일` : '무기한'}${pw ? ' · 비밀번호' : ''}${max ? ` · ${max}번까지` : ''}` });
       return reply.code(201).send({ share: publicShare(getShare(id)!) });
     } catch (err) {
       return handleFsError(reply, err);
     }
   });
 
-  app.patch<{ Params: { id: string }; Body: { days?: unknown; password?: unknown } }>('/api/shares/:id', { preHandler: requireUser }, async (req, reply) => {
+  app.patch<{ Params: { id: string }; Body: { days?: unknown; password?: unknown; maxDownloads?: unknown } }>('/api/shares/:id', { preHandler: requireUser }, async (req, reply) => {
     const s = getShare(req.params.id);
     if (!s || !mayManage(req, s)) return fail(reply, 404, '공유 링크를 찾을 수 없어요.');
-    const { days, password } = req.body ?? {};
+    const { days, password, maxDownloads } = req.body ?? {};
+    if (maxDownloads !== undefined) {
+      const max = maxDownloadsOf(maxDownloads);
+      if (max === undefined) return fail(reply, 400, '내려받기 횟수는 1~10000번으로 정해 주세요.');
+      db.prepare('UPDATE shares SET max_downloads = ? WHERE id = ?').run(max, s.id);
+    }
     if (days !== undefined) {
       const d = typeof days === 'number' && days > 0 ? Math.min(days, 3650) : null;
       db.prepare('UPDATE shares SET expires_at = ? WHERE id = ?').run(d ? Date.now() + d * 86_400_000 : null, s.id);

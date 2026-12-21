@@ -1,8 +1,17 @@
 @import "tailwindcss";
 @import "@fontsource-variable/noto-sans-kr";
 
-/* Light or dark follows the device (no switch of our own: the CSP allows no inline script). */
-@custom-variant dark (@media (prefers-color-scheme: dark));
+/* Light or dark follows the device, unless 계정 메뉴 → 화면 picked one (<html data-theme>, lib/theme.ts). */
+@custom-variant dark {
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme='light']), :root:not([data-theme='light']) *) {
+      @slot;
+    }
+  }
+  &:where([data-theme='dark'], [data-theme='dark'] *) {
+    @slot;
+  }
+}
 
 /*
  * Design tokens: the indigo design (docs/design/screens-indigo.html). Light values here, dark values below.
@@ -62,7 +71,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     color-scheme: dark;
     --background: #0e0f16;
     --foreground: #e8e8f2;
@@ -104,7 +113,8 @@
   }
 }
 
-/* Always-dark places (the photo viewer), whatever the device theme. */
+/* Picked dark, and always-dark places (the photo viewer) whatever the theme. */
+:root[data-theme='dark'],
 .force-dark {
     color-scheme: dark;
     --background: #0e0f16;

@@ -1,6 +1,6 @@
 {
   "name": "aurora",
-  "version": "3.22.1",
+  "version": "3.23.0",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "description": "Web NAS + CDN on a Synology NAS",

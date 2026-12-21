@@ -58,7 +58,7 @@ export function SharesPage() {
       ) : (
         <ul className="stagger glass divide-y divide-border/60 overflow-hidden rounded-2xl">
           {data.shares.map((s) => {
-            const expired = !!s.expiresAt && s.expiresAt < Date.now();
+            const expired = (!!s.expiresAt && s.expiresAt < Date.now()) || s.used;
             return (
               <li key={s.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                 <FileIcon kind={s.kind} name={s.name} />
@@ -66,8 +66,8 @@ export function SharesPage() {
                   <div className="truncate text-sm font-semibold">{s.name}</div>
                   <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                     <span className="truncate">/{s.path}</span>
-                    <span>· {expired ? '만료됨' : s.expiresAt ? `${formatDate(s.expiresAt)}까지` : '기한 없음'}</span>
-                    <span>· 다운로드 {s.downloads}번</span>
+                    <span>· {s.used ? '횟수를 다 씀' : expired ? '만료됨' : s.expiresAt ? `${formatDate(s.expiresAt)}까지` : '기한 없음'}</span>
+                    <span>· 다운로드 {s.downloads}{s.maxDownloads ? `/${s.maxDownloads}` : ''}번</span>
                   </div>
                 </div>
                 {s.hasPassword && (

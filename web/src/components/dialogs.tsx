@@ -385,6 +385,13 @@ const EXPIRY = [
   { label: '무기한', days: null },
 ] as const;
 
+const TIMES = [
+  { label: '제한 없음', n: null },
+  { label: '1번', n: 1 },
+  { label: '5번', n: 5 },
+  { label: '10번', n: 10 },
+] as const;
+
 /** Share link settings: expiry + optional password, then copy the link. */
 export function SharePanel({ path, compact }: { path: string; compact?: boolean }) {
   const { data: me } = useMe();
@@ -392,15 +399,17 @@ export function SharePanel({ path, compact }: { path: string; compact?: boolean 
   const [days, setDays] = useState<number | null>(def || null);
   const [usePw, setUsePw] = useState(false);
   const [pw, setPw] = useState('');
+  const [times, setTimes] = useState<number | null>(null);
   const [share, setShare] = useState<Share | null>(null);
   useEffect(() => {
     setShare(null);
     setDays(def || null);
     setPw('');
     setUsePw(false);
+    setTimes(null);
   }, [path]);
   const create = useMutation({
-    mutationFn: () => api.post<{ share: Share }>('/api/shares', { path, days, password: usePw ? pw : null }),
+    mutationFn: () => api.post<{ share: Share }>('/api/shares', { path, days, password: usePw ? pw : null, maxDownloads: times }),
     onSuccess: (r) => {
       setShare(r.share);
       void copyText(r.share.url);
@@ -429,6 +438,23 @@ export function SharePanel({ path, compact }: { path: string; compact?: boolean 
           ))}
         </div>
       </div>
+      <div className="grid gap-2">
+        <span className="text-xs text-muted-foreground">내려받기 횟수 (다 쓰면 링크가 꺼져요)</span>
+        <div className="grid grid-cols-4 gap-1.5">
+          {TIMES.map((e) => (
+            <button
+              key={e.label}
+              onClick={() => setTimes(e.n)}
+              className={cn(
+                'h-10 rounded-lg border border-border text-[13px] font-semibold text-text-2 hover:bg-hover',
+                times === e.n && 'border-primary/50 bg-selected text-foreground',
+              )}
+            >
+              {e.label}
+            </button>
+          ))}
+        </div>
+      </div>
       <label className="flex items-center justify-between gap-3">
         <span className="flex items-center gap-2 text-sm text-text-2">
           <Lock className="size-4 text-muted-foreground" /> 비밀번호 걸기
@@ -447,6 +473,7 @@ export function SharePanel({ path, compact }: { path: string; compact?: boolean 
           </div>
           <p className="flex items-center gap-1.5 text-xs text-ok-soft">
             <Check className="size-3.5" /> 링크를 만들고 복사했어요{share.expiresAt ? ` · ${formatDate(share.expiresAt)}까지` : ' · 기한 없음'}
+            {share.maxDownloads ? ` · ${share.maxDownloads}번까지` : ''}
           </p>
         </div>
       ) : (

@@ -96,6 +96,9 @@ export interface Share {
   expiresAt: number | null;
   hasPassword: boolean;
   downloads: number;
+  /** Stops after this many downloads (null = no limit); used = it has reached it. */
+  maxDownloads: number | null;
+  used: boolean;
   url: string;
 }
 

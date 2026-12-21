@@ -259,6 +259,8 @@ addColumn('user_folders', 'until', 'INTEGER');
 // Who uploaded / created what (for "edit and delete only your own files").
 db.exec(`CREATE TABLE IF NOT EXISTS file_owners (path TEXT PRIMARY KEY, user_id INTEGER NOT NULL, at INTEGER NOT NULL)`);
 addColumn('file_owners', 'size', 'INTEGER NOT NULL DEFAULT 0');
+// Share links that stop after so many downloads (NULL = no limit).
+addColumn('shares', 'max_downloads', 'INTEGER');
 addColumn('invite_uses', 'outcome', 'TEXT'); // 'rejected' | 'deleted' once the account is gone
 // Audit log: where and from what device.
 addColumn('activity', 'ip', 'TEXT');
@@ -281,6 +283,8 @@ export interface Share {
   expires_at: number | null;
   password_hash: string | null;
   downloads: number;
+  /** The link stops once it was downloaded this many times (null = no limit). */
+  max_downloads: number | null;
 }
 
 export interface TrashItem {

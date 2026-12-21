@@ -209,6 +209,22 @@ test('members see only their folders; signup needs approval or an invite', async
 });
 
 test('share links: expiry, password, no escape from the shared folder', async () => {
+  // A link that stops after so many downloads: viewing doesn't count, the 2nd download ends it.
+  assert.equal((await admin.req('POST', '/api/shares', { path: 'CDN/a.css', maxDownloads: 0.5 })).status, 400);
+  const twice = (await admin.req('POST', '/api/shares', { path: 'CDN/a.css', maxDownloads: 2 })).json.share;
+  assert.equal(twice.maxDownloads, 2);
+  const guest = new Client();
+  assert.equal((await guest.req('GET', `/api/s/${twice.id}/file`)).status, 200);
+  assert.equal((await guest.req('GET', `/api/s/${twice.id}/file?dl=1`)).status, 200);
+  assert.equal((await guest.req('GET', `/api/s/${twice.id}/file?dl=1`)).status, 200);
+  assert.equal((await guest.req('GET', `/api/s/${twice.id}`)).status, 404);
+  assert.equal((await guest.req('GET', `/api/s/${twice.id}/file?dl=1`)).status, 404);
+  const mine = (await admin.req('GET', '/api/shares')).json.shares.find((x: { id: string }) => x.id === twice.id);
+  assert.equal(mine.used, true);
+  // Raising the limit opens it again.
+  assert.equal((await admin.req('PATCH', `/api/shares/${twice.id}`, { maxDownloads: 3 })).status, 200);
+  assert.equal((await guest.req('GET', `/api/s/${twice.id}`)).status, 200);
+  await admin.req('DELETE', `/api/shares/${twice.id}`);
   const s = await admin.req('POST', '/api/shares', { path: '사진', days: 1, password: 'pw12' });
   const id = s.json.share.id;
   const visitor = new Client();
@@ -312,6 +328,32 @@ test('a separate CDN address serves CDN files only, and links use it', async () 
   assert.equal((await fetch(`${base}/cdn/a.css`)).status, 200);
   await admin.req('PATCH', '/api/admin/settings', { cdnSitePath: true });
   assert.equal((await onCdn('/api/me')).status, 200); // the site again (not signed in)
+});
+
+test('subtitles beside a video: found by name, SRT in EUC-KR turned into WebVTT', async () => {
+  const dir = path.join(files, '사진', '여행');
+  fs.writeFileSync(path.join(dir, '바다.mp4'), Buffer.alloc(10));
+  // "안녕" in EUC-KR, the way old Korean subtitle files are saved.
+  fs.writeFileSync(path.join(dir, '바다.ko.srt'), Buffer.concat([Buffer.from('1\r\n00:00:01,500 --> 00:00:03,000\r\n'), Buffer.from([0xbe, 0xc8, 0xb3, 0xe7]), Buffer.from('\r\n')]));
+  fs.writeFileSync(path.join(dir, '바다.en.vtt'), 'WEBVTT\n\n00:00.000 --> 00:01.000\nHi\n');
+  fs.writeFileSync(path.join(dir, '다른.srt'), 'x');
+  const list = (await admin.req('GET', `/api/fs/subtitles?path=${encodeURIComponent('사진/여행/바다.mp4')}`)).json.tracks;
+  assert.deepEqual(list.map((t: { label: string }) => t.label).sort(), ['English', '한국어']);
+  const vtt = await admin.req('GET', `/api/fs/subtitle?path=${encodeURIComponent('사진/여행/바다.ko.srt')}`);
+  assert.match(vtt.headers.get('content-type') ?? '', /text\/vtt/);
+  assert.match(vtt.json, /^WEBVTT\n\n1\n00:00:01\.500 --> 00:00:03\.000\n안녕/);
+  assert.equal((await admin.req('GET', `/api/fs/subtitle?path=${encodeURIComponent('사진/여행/메모.txt')}`)).status, 400);
+  for (const f of ['바다.mp4', '바다.ko.srt', '바다.en.vtt', '다른.srt']) fs.rmSync(path.join(dir, f));
+});
+
+test('the site can be installed like an app: manifest under the site name', async () => {
+  const r = await fetch(base + '/manifest.webmanifest');
+  assert.match(r.headers.get('content-type') ?? '', /manifest\+json/);
+  const m = (await r.json()) as { name: string; start_url: string; display: string; icons: unknown[] };
+  assert.equal(m.start_url, '/files');
+  assert.equal(m.display, 'standalone');
+  assert.equal(m.icons.length, 2);
+  assert.ok(m.name);
 });
 
 test('Range requests and HTML served as text', async () => {

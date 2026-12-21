@@ -13,6 +13,10 @@ import {
   PieChart,
   Settings,
   X,
+  Check,
+  Monitor,
+  MoonStar,
+  SunMedium,
 } from 'lucide-react';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
@@ -31,6 +35,7 @@ import { placeNow, SkyBanner, SkyCredit, useSky } from './SkyBanner';
 import { UploadPanel } from './UploadPanel';
 import { UpdateBanner } from './UpdateNotice';
 import { Button } from './ui/button';
+import { setTheme, useTheme, type Theme } from '@/lib/theme';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu';
 import { hasAnywhere } from '@/lib/perms';
 
@@ -267,8 +272,15 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
+const THEMES: [Theme, string, ReactNode][] = [
+  ['system', '기기 설정 따라가기', <Monitor key="m" />],
+  ['light', '밝게', <SunMedium key="s" />],
+  ['dark', '어둡게', <MoonStar key="d" />],
+];
+
 function UserMenu() {
   const user = useUser();
+  const theme = useTheme();
   const navigate = useNavigate();
   const logout = async () => {
     await api.post('/api/auth/logout').catch(() => {});
@@ -300,6 +312,14 @@ function UserMenu() {
               <Settings /> 관리
             </DropdownMenuItem>
           )}
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel>화면</DropdownMenuLabel>
+          {THEMES.map(([value, label, icon]) => (
+            <DropdownMenuItem key={value} onSelect={() => setTheme(value)} aria-checked={theme === value} role="menuitemradio">
+              {icon} {label}
+              {theme === value && <Check className="ml-auto !text-link" />}
+            </DropdownMenuItem>
+          ))}
           <DropdownMenuSeparator />
           <DropdownMenuItem danger onSelect={() => void logout()}>
             <LogOut /> 로그아웃

@@ -9,6 +9,7 @@ import { App } from './App';
 import './index.css';
 import { startRipple } from '@/lib/motion';
 import { startSmoothScroll } from '@/lib/smoothScroll';
+import { applyTheme, useTheme } from '@/lib/theme';
 
 // Renamed from "alpha": keep this browser's saved view, sort and unfinished uploads.
 try {
@@ -21,7 +22,26 @@ try {
   // storage blocked
 }
 
+// Before the first paint of the app: a picked theme shows right away.
+applyTheme();
 startRipple();
+
+/** Pop-up notices in the same light or dark as the page. */
+function Toasts() {
+  const t = useTheme();
+  return (
+    <Toaster
+      theme={t}
+      position="top-center"
+      toastOptions={{
+        classNames: {
+          toast: '!bg-[var(--floating)] !border-[var(--border-strong)] !text-foreground !rounded-xl !shadow-float',
+          description: '!text-muted-foreground',
+        },
+      }}
+    />
+  );
+}
 startSmoothScroll();
 
 createRoot(document.getElementById('root')!).render(
@@ -31,16 +51,7 @@ createRoot(document.getElementById('root')!).render(
         <BrowserRouter>
           <App />
         </BrowserRouter>
-        <Toaster
-          theme="system"
-          position="top-center"
-          toastOptions={{
-            classNames: {
-              toast: '!bg-[var(--floating)] !border-[var(--border-strong)] !text-foreground !rounded-xl !shadow-float',
-              description: '!text-muted-foreground',
-            },
-          }}
-        />
+        <Toasts />
       </TooltipProvider>
     </QueryClientProvider>
   </StrictMode>,

@@ -11,6 +11,9 @@ export interface PreviewSource {
   file: (rel: string, download?: boolean) => string;
   thumb: (rel: string, size?: number) => string;
   info: (rel: string) => Promise<{ media: MediaInfo }>;
+  /** Subtitle files beside a video (logged-in pages only). */
+  subtitles?: (rel: string) => Promise<{ tracks: { path: string; label: string; lang: string }[] }>;
+  subtitle?: (rel: string) => string;
 }
 
 function TextView({ url }: { url: string }) {
@@ -44,6 +47,12 @@ function TextView({ url }: { url: string }) {
 
 function Stage({ entry, src, download }: { entry: Entry; src: PreviewSource; download: boolean }) {
   const [failed, setFailed] = useState(false);
+  const subs = useQuery({
+    queryKey: ['subtitles', entry.path],
+    queryFn: () => src.subtitles!(entry.path),
+    enabled: entry.kind === 'video' && !!src.subtitles,
+    staleTime: 60_000,
+  });
   const [useThumb, setUseThumb] = useState(false);
   useEffect(() => {
     setFailed(false);
@@ -80,6 +89,8 @@ function Stage({ entry, src, download }: { entry: Entry; src: PreviewSource; dow
       );
     case 'video':
       if (failed) return cantPlay;
+      // A moment for the subtitle list: a track added after the video starts isn't turned on by itself.
+      if (subs.isLoading) return <Spinner />;
       return (
         <video
           key={entry.path}
@@ -90,7 +101,11 @@ function Stage({ entry, src, download }: { entry: Entry; src: PreviewSource; dow
           playsInline
           className="max-h-full max-w-full rounded-lg bg-black shadow-[0_30px_80px_rgba(0,0,0,0.5)]"
           onError={() => setFailed(true)}
-        />
+        >
+          {/* The first subtitle shows by default; the player's menu switches or hides them. */}
+          {src.subtitle &&
+            subs.data?.tracks.map((t, i) => <track key={t.path} kind="subtitles" src={src.subtitle!(t.path)} srcLang={t.lang} label={t.label} default={i === 0} />)}
+        </video>
       );
     case 'audio':
       return (

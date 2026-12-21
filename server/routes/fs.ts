@@ -299,6 +299,30 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
+  // Subtitles: files next to a video with the same name ("영화.srt", "영화.ko.vtt"), as WebVTT for the player.
+  app.get<{ Querystring: { path?: string } }>('/api/fs/subtitles', { preHandler: requireUser }, async (req, reply) => {
+    try {
+      const rel = cleanRel(req.query.path);
+      const u = user(req);
+      assertCan(u, rel, 'open');
+      return { tracks: subtitlesFor(rel).filter((t) => can(u, t.path, 'open')) };
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+  app.get<{ Querystring: { path?: string } }>('/api/fs/subtitle', { preHandler: requireUser }, async (req, reply) => {
+    try {
+      const rel = cleanRel(req.query.path);
+      if (!/\.(srt|vtt)$/i.test(rel)) throw new PathError(400, '자막 파일이 아니에요.');
+      assertCan(user(req), rel, 'open');
+      const st = fs.statSync(absPath(rel));
+      if (st.size > 5 * 1024 * 1024) throw new PathError(413, '자막 파일이 너무 커요.');
+      reply.header('cache-control', 'private, max-age=60');
+      return reply.type('text/vtt; charset=utf-8').send(toVtt(fs.readFileSync(absPath(rel)), rel));
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
   app.get('/api/server/stats', { preHandler: requireUser }, async () => serverStats());
 
   app.get('/api/fs/usage', { preHandler: requireUser }, async () => {
@@ -711,4 +735,38 @@ function existsSafe(rel: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Subtitle files beside a video: "<name>.srt" / "<name>.vtt", or with a language in between ("<name>.ko.srt"). */
+export function subtitlesFor(rel: string): { path: string; label: string; lang: string }[] {
+  const parent = rel.split('/').slice(0, -1).join('/');
+  const file = rel.split('/').pop() ?? '';
+  const stem = file.replace(/\.[^.]+$/, '').normalize('NFC').toLowerCase();
+  let names: string[];
+  try {
+    names = fs.readdirSync(absPath(parent));
+  } catch {
+    return [];
+  }
+  const out: { path: string; label: string; lang: string }[] = [];
+  for (const n of names) {
+    const m = /^(.*?)(?:\.([a-z]{2,3}(?:[-_][a-z]{2,4})?))?\.(srt|vtt)$/i.exec(n.normalize('NFC'));
+    if (!m || m[1].toLowerCase() !== stem) continue;
+    const lang = (m[2] ?? '').toLowerCase();
+    const label = LANGS[lang.slice(0, 2)] ?? (lang ? lang.toUpperCase() : '자막');
+    out.push({ path: parent ? `${parent}/${n}` : n, label, lang: lang || 'ko' });
+  }
+  return out.slice(0, 20);
+}
+
+const LANGS: Record<string, string> = { ko: '한국어', en: 'English', ja: '日本語', zh: '中文', es: 'Español', fr: 'Français', de: 'Deutsch' };
+
+/** SRT (or VTT) bytes as WebVTT text. Korean subtitles are often saved in the old EUC-KR (CP949) encoding. */
+export function toVtt(buf: Buffer, name: string): string {
+  let text = new TextDecoder('utf-8').decode(buf);
+  if (text.includes('\uFFFD')) text = new TextDecoder('euc-kr').decode(buf);
+  text = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  if (/\.vtt$/i.test(name)) return text.startsWith('WEBVTT') ? text : `WEBVTT\n\n${text}`;
+  // SRT: the times use a comma before the milliseconds; the cue numbers may stay (VTT reads them as ids).
+  return `WEBVTT\n\n${text.replace(/(\d{1,2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2').trim()}\n`;
 }
