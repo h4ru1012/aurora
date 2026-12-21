@@ -146,6 +146,9 @@ test('screens: a member on a phone sees no 저장 공간 tab and cannot open it'
     await page.getByRole('button', { name: '메뉴', exact: true }).click();
     await page.getByRole('link', { name: '최근 파일' }).first().waitFor();
     assert.equal(await page.getByRole('link', { name: '저장 공간' }).count(), 0);
+    // Of the server only how long it has been up.
+    await page.getByText('켜진 지').last().waitFor({ timeout: 10_000 });
+    for (const gone of ['저장 공간', 'CPU', '메모리', '비어 있어요']) assert.equal(await page.getByText(gone).count(), 0, gone);
     await page.goto(base + '/storage');
     await page.waitForURL(/\/files/);
     assert.deepEqual(errors, []);

@@ -29,11 +29,13 @@ const KINDS = [
 const card = 'hover-lift rounded-xl border border-border bg-background p-4';
 const label = 'flex items-center gap-2 text-[12.5px] font-semibold text-muted-foreground [&_svg]:size-4 [&_svg]:text-link';
 
-/** The 스토리지 home: three cards above the folders (storage, latest files, links being shared). Phones keep the latest files only. */
+/** The 스토리지 home: cards above the folders (storage for admins, latest files, links being shared). Phones keep the latest files only. */
 export function HomeSummary() {
   const user = useUser();
+  // The whole disk is the admins' to see.
+  const admin = user.role === 'admin';
   const canShare = hasAnywhere(user, 'share');
-  const usage = useQuery({ queryKey: ['usage'], queryFn: () => api.get<Usage>('/api/fs/usage'), staleTime: 60_000 });
+  const usage = useQuery({ queryKey: ['usage'], queryFn: () => api.get<Usage>('/api/fs/usage'), staleTime: 60_000, enabled: admin });
   const recent = useQuery({ queryKey: ['recent', 'home'], queryFn: () => api.get<{ entries: Entry[] }>('/api/fs/recent?limit=3') });
   const shares = useQuery({ queryKey: ['shares'], queryFn: () => api.get<{ shares: Share[] }>('/api/shares'), enabled: canShare });
 
@@ -46,32 +48,33 @@ export function HomeSummary() {
   const daysLeft = next?.expiresAt ? Math.max(0, Math.ceil((next.expiresAt - now) / 86_400_000)) : null;
 
   return (
-    <div className={cn('stagger mb-6 grid gap-3', canShare ? 'sm:grid-cols-[1.1fr_1.5fr_1fr]' : 'sm:grid-cols-[1fr_1.6fr]')}>
-      {/* Opens the 저장 공간 tab, which is the admin's only; members just see the card. */}
-      <Link to={user.role === 'admin' ? '/storage' : '#'} onClick={(e) => user.role !== 'admin' && e.preventDefault()} className={cn(card, 'block max-sm:hidden', user.role !== 'admin' && 'cursor-default')}>
-        <div className={label}>
-          <HardDrive /> 저장 공간
-        </div>
-        <div className="mt-2 text-[22px] font-bold tracking-tight">
-          {u ? <CountUp value={used} format={(n) => formatBytes(n)} /> : '–'}
-          <span className="ml-1.5 text-[12.5px] font-medium text-muted-foreground">/ {u ? formatBytes(u.total) : '–'}</span>
-        </div>
-        <div className="anim-fill mt-3 flex h-2 overflow-hidden rounded-full bg-tint/[0.07] [animation-delay:200ms]">
-          {u?.byKind
-            ? KINDS.map(({ k, c }) => <div key={k} style={{ width: `${u.total ? ((u.byKind?.[k] ?? 0) / u.total) * 100 : 0}%`, background: c }} />)
-            : u && <div className="bg-primary" style={{ width: `${u.total ? (used / u.total) * 100 : 0}%` }} />}
-          {u?.byKind && (
-            <div
-              className="bg-tint/20"
-              style={{ width: `${u.total ? (Math.max(0, used - KINDS.reduce((n, { k }) => n + (u.byKind?.[k] ?? 0), 0)) / u.total) * 100 : 0}%` }}
-            />
-          )}
-        </div>
-        <div className="tabular mt-2 flex justify-between text-[12px] text-muted-foreground">
-          <span>{u ? `${Math.round((used / (u.total || 1)) * 100)}% 사용` : ''}</span>
-          <span>{u ? `남은 공간 ${formatBytes(u.free)}` : ''}</span>
-        </div>
-      </Link>
+    <div className={cn('stagger mb-6 grid gap-3', admin ? 'sm:grid-cols-[1.1fr_1.5fr_1fr]' : canShare && 'sm:grid-cols-[1.6fr_1fr]')}>
+      {admin && (
+        <Link to="/storage" className={cn(card, 'block max-sm:hidden')}>
+          <div className={label}>
+            <HardDrive /> 저장 공간
+          </div>
+          <div className="mt-2 text-[22px] font-bold tracking-tight">
+            {u ? <CountUp value={used} format={(n) => formatBytes(n)} /> : '–'}
+            <span className="ml-1.5 text-[12.5px] font-medium text-muted-foreground">/ {u ? formatBytes(u.total) : '–'}</span>
+          </div>
+          <div className="anim-fill mt-3 flex h-2 overflow-hidden rounded-full bg-tint/[0.07] [animation-delay:200ms]">
+            {u?.byKind
+              ? KINDS.map(({ k, c }) => <div key={k} style={{ width: `${u.total ? ((u.byKind?.[k] ?? 0) / u.total) * 100 : 0}%`, background: c }} />)
+              : u && <div className="bg-primary" style={{ width: `${u.total ? (used / u.total) * 100 : 0}%` }} />}
+            {u?.byKind && (
+              <div
+                className="bg-tint/20"
+                style={{ width: `${u.total ? (Math.max(0, used - KINDS.reduce((n, { k }) => n + (u.byKind?.[k] ?? 0), 0)) / u.total) * 100 : 0}%` }}
+              />
+            )}
+          </div>
+          <div className="tabular mt-2 flex justify-between text-[12px] text-muted-foreground">
+            <span>{u ? `${Math.round((used / (u.total || 1)) * 100)}% 사용` : ''}</span>
+            <span>{u ? `남은 공간 ${formatBytes(u.free)}` : ''}</span>
+          </div>
+        </Link>
+      )}
 
       <div className={card}>
         <div className={label}>

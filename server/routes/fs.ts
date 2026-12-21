@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { currentUser, requireUser, users } from '../auth.ts';
+import { currentUser, requireAdmin, requireUser, users } from '../auth.ts';
 import { appVersion, config } from '../config.ts';
 import { db, type User } from '../db.ts';
 import {
@@ -86,15 +86,14 @@ setInterval(() => {
   cpuLast = now;
 }, 5000).unref();
 
-function serverStats() {
+/** Members only learn how long it has been up; CPU and memory are the admins'. */
+function serverStats(admin: boolean) {
   return {
     /** ms since this site (re)started, and since the machine booted. */
     uptime: Date.now() - startedAt,
     osUptime: Math.round(os.uptime() * 1000),
-    cpu: Math.round(cpuPct),
-    memTotal: os.totalmem(),
-    memFree: os.freemem(),
     version: appVersion,
+    ...(admin ? { cpu: Math.round(cpuPct), memTotal: os.totalmem(), memFree: os.freemem() } : {}),
   };
 }
 
@@ -353,9 +352,10 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       return handleFsError(reply, err);
     }
   });
-  app.get('/api/server/stats', { preHandler: requireUser }, async () => serverStats());
+  app.get('/api/server/stats', { preHandler: requireUser }, async (req) => serverStats(user(req).role === 'admin'));
 
-  app.get('/api/fs/usage', { preHandler: requireUser }, async () => {
+  // The whole disk: admins only (a member's own amounts are in /api/me/usage).
+  app.get('/api/fs/usage', { preHandler: requireAdmin }, async () => {
     if (!usageCache || Date.now() - usageCache.at > 10 * 60_000) refreshUsage();
     if (!usageCache) {
       const disk = fs.statfsSync(config.filesRoot);

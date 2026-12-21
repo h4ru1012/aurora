@@ -990,7 +990,12 @@ test('컨테이너: own folder with a size cap, private to its member, kept when
   assert.deepEqual(await find(a, 'a*a.log'), ['컨테이너/boxa/' + 'a'.repeat(150) + '.log']);
   assert.equal((await a.req('POST', '/api/fs/delete', { paths: ['컨테이너/boxa/' + 'a'.repeat(150) + '.log'] })).status, 200);
   const stats = (await a.req('GET', '/api/server/stats')).json;
-  assert.ok(stats.uptime >= 0 && stats.osUptime > 0 && stats.memTotal > 0);
+  // Members learn only how long it has been up; the disk, CPU and memory are the admins'.
+  assert.ok(stats.uptime >= 0 && stats.osUptime > 0);
+  assert.deepEqual(Object.keys(stats).sort(), ['osUptime', 'uptime', 'version']);
+  assert.equal((await a.req('GET', '/api/fs/usage')).status, 403);
+  assert.ok((await admin.req('GET', '/api/server/stats')).json.memTotal > 0);
+  assert.ok((await admin.req('GET', '/api/fs/usage')).json.total > 0);
 
   // Not the container itself, not anyone else's, and the other member can't see in.
   assert.equal((await a.req('POST', '/api/fs/rename', { path: '컨테이너/boxa', name: 'x' })).status, 403);

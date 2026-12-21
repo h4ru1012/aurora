@@ -57,10 +57,11 @@ interface Usage {
 interface ServerStatsData {
   uptime: number;
   osUptime: number;
-  cpu: number;
-  memTotal: number;
-  memFree: number;
   version: string;
+  /** Admins only. */
+  cpu?: number;
+  memTotal?: number;
+  memFree?: number;
 }
 
 export function Avatar({ name, className }: { name: string; className?: string }) {
@@ -103,9 +104,8 @@ function Meter({ label, pct }: { label: string; pct: number }) {
 function ServerStats() {
   const { data } = useQuery({ queryKey: ['server-stats'], queryFn: () => api.get<ServerStatsData>('/api/server/stats'), refetchInterval: 15_000 });
   if (!data) return null;
-  const mem = data.memTotal ? ((data.memTotal - data.memFree) / data.memTotal) * 100 : 0;
   return (
-    <div className="mt-3 grid gap-1.5 border-t border-border pt-3">
+    <div className="grid gap-1.5">
       <div className="flex items-baseline justify-between">
         <span className="text-[13px] font-semibold">서버</span>
         <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -113,8 +113,8 @@ function ServerStats() {
           켜진 지 {span(data.osUptime)}
         </span>
       </div>
-      <Meter label="CPU" pct={data.cpu} />
-      <Meter label="메모리" pct={mem} />
+      {data.cpu !== undefined && <Meter label="CPU" pct={data.cpu} />}
+      {!!data.memTotal && <Meter label="메모리" pct={((data.memTotal - (data.memFree ?? 0)) / data.memTotal) * 100} />}
       <div className="text-[11px] text-muted-foreground">사이트를 다시 켠 지 {span(data.uptime)}</div>
       <div className="tabular border-t border-border pt-2 text-[11px] text-muted-foreground" title={data.version}>
         {versionLabel(data.version)} ·{' '}
@@ -126,8 +126,17 @@ function ServerStats() {
   );
 }
 
+/** Under the menu: the disk and the server for admins; for members only how long the server has been up. */
+function SideCard() {
+  if (useUser().role === 'admin') return <StorageCard />;
+  return (
+    <div className="rounded-xl border border-border bg-glass-strong p-3">
+      <ServerStats />
+    </div>
+  );
+}
+
 function StorageCard() {
-  const admin = useUser().role === 'admin';
   const { data } = useQuery({ queryKey: ['usage'], queryFn: () => api.get<Usage>('/api/fs/usage'), staleTime: 60_000, refetchInterval: (q) => (q.state.data?.byKind ? false : 15_000) });
   if (!data) return null;
   const used = data.total - data.free;
@@ -148,14 +157,9 @@ function StorageCard() {
   return (
     <div className="rounded-xl border border-border bg-glass-strong p-3">
       <div className="flex items-baseline justify-between">
-        {/* The 저장 공간 tab is the admin's only. */}
-        {admin ? (
-          <Link to="/storage" className="text-[13px] font-semibold hover:text-link hover:underline">
-            저장 공간
-          </Link>
-        ) : (
-          <span className="text-[13px] font-semibold">저장 공간</span>
-        )}
+        <Link to="/storage" className="text-[13px] font-semibold hover:text-link hover:underline">
+          저장 공간
+        </Link>
         <span className="tabular text-xs text-muted-foreground">{pct.toFixed(0)}%</span>
       </div>
       <div className="tabular mt-1 text-xs text-muted-foreground">
@@ -183,7 +187,9 @@ function StorageCard() {
           ))}
         </div>
       )}
-      <ServerStats />
+      <div className="mt-3 border-t border-border pt-3">
+        <ServerStats />
+      </div>
     </div>
   );
 }
@@ -266,7 +272,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       )}
       <div className="anim-rise mt-auto [animation-delay:250ms]">
-        <StorageCard />
+        <SideCard />
       </div>
     </div>
   );
@@ -532,7 +538,7 @@ function SkyHeader({ onMenu }: { onMenu: () => void }) {
   const location = useLocation();
   const user = useUser();
   const { data: sky } = useSky();
-  const { data: usage } = useQuery({ queryKey: ['usage'], queryFn: () => api.get<Usage>('/api/fs/usage'), staleTime: 60_000 });
+  const { data: usage } = useQuery({ queryKey: ['usage'], queryFn: () => api.get<Usage>('/api/fs/usage'), staleTime: 60_000, enabled: user.role === 'admin' });
   // Turns over with the wall clock's minute (the same clock as every "N분 전").
   const now = useNow() + useSkyTest().shift;
   const storage = /^\/storage\/?$/.test(location.pathname);
@@ -543,7 +549,7 @@ function SkyHeader({ onMenu }: { onMenu: () => void }) {
   const when = `${k.month}월 ${k.day}일 ${DAYS[k.weekday]}요일 · ${hh}${k.minute ? ` ${k.minute}분` : ''}${where}`;
   // Many greetings and notes by time, weather and day (lib/greeting.ts); the same within an hour.
   const g = { name: user.name, month: k.month, day: k.day, weekday: k.weekday, hour: k.hour, weather: w };
-  const notes = [weatherNote(g), usage ? `${formatBytes(usage.free)} 비어 있어요` : ''].filter(Boolean);
+  const notes = [weatherNote(g), user.role === 'admin' && usage ? `${formatBytes(usage.free)} 비어 있어요` : ''].filter(Boolean);
   return (
     // Every tab starts with the tall sky and shrinks it into a strip that stays at the top as the page scrolls.
     <SkyBanner tall collapse>
