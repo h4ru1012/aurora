@@ -2,12 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { currentUser, requireUser, users } from '../auth.ts';
+import type { User } from '../db.ts';
 import { config } from '../config.ts';
 import { absPath, assertCan, cleanName, cleanRel, freeName, internalPath, PathError, setOwner, statEntry } from '../files.ts';
 import { moveFs } from '../ops.ts';
 import { fail, randomId } from '../util.ts';
+import { countReceived, receiveLink } from './share.ts';
+import { BLOCKED_MESSAGE, isBlockedReq } from '../blocks.ts';
 import { handleFsError, invalidateUsage } from './fs.ts';
 import { audit } from '../audit.ts';
 import { addFolderSize, assertUploadAllowed } from '../limits.ts';
@@ -33,6 +36,9 @@ interface UploadState {
   done: number[];
   createdAt: number;
   mtime?: number;
+  /** Sent by a visitor through this 받기 링크 (userId is then the link's maker), and the name they gave. */
+  via?: string;
+  from?: string;
 }
 
 const ID_RE = /^[A-Za-z0-9]{16}$/;
@@ -40,11 +46,12 @@ const dataPath = (id: string) => path.join(UPLOADS, `${id}.part`);
 const statePath = (id: string) => path.join(UPLOADS, `${id}.json`);
 const states = new Map<string, UploadState & { doneSet: Set<number> }>();
 
-/** The upload, if this user started it (admins may touch any). */
-function loadFor(req: FastifyRequest, id: string) {
+/** The upload, if this user started it (admins may touch any); through a 받기 링크, if it came through that link. */
+function loadFor(req: FastifyRequest, id: string, via?: string) {
   const s = load(id);
+  if (via) return s && s.via === via ? s : null;
   const u = currentUser(req);
-  return s && u && (u.role === 'admin' || s.userId === u.id) ? s : null;
+  return s && u && !s.via && (u.role === 'admin' || s.userId === u.id) ? s : null;
 }
 
 function load(id: string) {
@@ -120,13 +127,14 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
   const finishing = new Map<string, Promise<unknown>>();
   // Uploads finished in the last 10 minutes: if the browser missed the answer and asks (or sends the last piece) again,
   // it is told "done" instead of "not found", so it doesn't sit at 100% or show an error for a file that arrived.
-  const finished = new Map<string, { userId: number; size: number; entry: unknown; at: number }>();
-  const finishedFor = (req: FastifyRequest, id: string) => {
+  const finished = new Map<string, { userId: number; via?: string; size: number; entry: unknown; at: number }>();
+  const finishedFor = (req: FastifyRequest, id: string, via?: string) => {
     const now = Date.now();
     for (const [k, v] of finished) if (now - v.at > 10 * 60_000) finished.delete(k);
     const f = finished.get(id);
+    if (via) return f && f.via === via ? f : null;
     const u = currentUser(req);
-    return f && u && (u.role === 'admin' || f.userId === u.id) ? f : null;
+    return f && u && !f.via && (u.role === 'admin' || f.userId === u.id) ? f : null;
   };
 
   function finalize(s: UploadState & { doneSet: Set<number> }, req: FastifyRequest) {
@@ -135,6 +143,8 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
     try {
       const owner = users.byId(s.userId);
       if (!owner) throw new PathError(404, '업로드를 찾을 수 없어요. 처음부터 다시 올려 주세요.');
+      // Through a 받기 링크: the link must still be open (not switched off or expired on the way).
+      if (s.via && !receiveLink(req, s.via)) throw new PathError(404, '받기 링크가 꺼졌거나 만료됐어요.');
       const finalDir = [s.dir, ...s.sub].filter(Boolean).join('/');
       assertCan(owner, finalDir, 'upload');
       assertUploadAllowed(owner, finalDir, s.size);
@@ -168,7 +178,10 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
     const rel = dirRel ? `${dirRel}/${name}` : name;
     setOwner(rel, s.userId, s.size);
     addFolderSize(rel, s.size);
-    audit(req, 'upload', { userId: s.userId, path: rel, bytes: s.size });
+    if (s.via) {
+      countReceived(s.via);
+      audit(req, 'share-upload', { userId: null, path: rel, bytes: s.size, detail: `/s/${s.via}${s.from ? ` · 보낸 사람: ${s.from}` : ''}` });
+    } else audit(req, 'upload', { userId: s.userId, path: rel, bytes: s.size });
     invalidateUsage();
     return statEntry(rel, name);
   }
@@ -179,7 +192,7 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
     const p = Promise.resolve()
       .then(() => finalize(s, req))
       .then((entry) => {
-        finished.set(s.id, { userId: s.userId, size: s.size, entry, at: Date.now() });
+        finished.set(s.id, { userId: s.userId, via: s.via, size: s.size, entry, at: Date.now() });
         return entry;
       })
       .finally(() => finishing.delete(s.id));
@@ -187,68 +200,84 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
     return p;
   }
 
-  app.addHook('preHandler', requireUser);
+  // Visitors of a 받기 링크 (/api/r/…) have no account: the link is their permission.
+  app.addHook('preHandler', async (req, reply) => (req.url.startsWith('/api/r/') ? undefined : requireUser(req, reply)));
   app.addContentTypeParser('application/octet-stream', (_req, payload, done) => done(null, payload));
 
   app.get('/api/uploads/config', async () => ({ chunkSize: config.chunkSize, parallel: config.uploadParallel, maxSize: config.maxUploadSize }));
 
+  /** Starts one upload into dirRel/sub… for `owner` (who must be allowed to upload there). */
+  async function start(
+    req: FastifyRequest,
+    reply: FastifyReply,
+    o: { owner: User; dirRel: string; sub: string[]; name: string; size: unknown; mtime: unknown; via?: string; from?: string },
+  ) {
+    const { owner, dirRel, sub: subParts, size, mtime } = o;
+    if (subParts.length > 20) throw new PathError(400, '폴더가 너무 깊어요.');
+    if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0) throw new PathError(400, '파일 크기가 올바르지 않아요.');
+    if (size > config.maxUploadSize) throw new PathError(413, '파일이 너무 커요.');
+    assertCan(owner, dirRel, 'upload');
+    // A dropped folder lands in sub-folders: permissions and size limits are those of where the file really ends up.
+    const finalDir = [dirRel, ...subParts].filter(Boolean).join('/');
+    if (finalDir !== dirRel) assertCan(owner, finalDir, 'upload');
+    assertUploadAllowed(owner, finalDir, size);
+    const dirAbs = absPath(dirRel);
+    if (!fs.statSync(dirAbs).isDirectory()) throw new PathError(400, '올릴 곳이 폴더가 아니에요.');
+    const disk = fs.statfsSync(config.filesRoot);
+    if (disk.bavail * disk.bsize < size + 512 * 1024 ** 2) throw new PathError(507, 'NAS 저장 공간이 부족해요.');
+
+    // Unfinished uploads per person (or per 받기 링크) are capped (each is a file on the NAS): the oldest left-behind ones go first.
+    const mine = (x: UploadState) => (o.via ? x.via === o.via : !x.via && x.userId === owner.id);
+    const open = [...states.values()].filter(mine).sort((a, b) => a.createdAt - b.createdAt);
+    for (const old of open.slice(0, Math.max(0, open.length - OPEN_UPLOADS_PER_USER + 1))) if (!finishing.has(old.id)) forget(old.id);
+
+    const id = randomId(16);
+    fs.closeSync(fs.openSync(dataPath(id), 'w'));
+    fs.truncateSync(dataPath(id), size); // chunks can land in any order
+    const s = {
+      id,
+      userId: owner.id,
+      dir: dirRel,
+      sub: subParts,
+      name: o.name,
+      size,
+      chunkSize: config.chunkSize,
+      done: [],
+      createdAt: Date.now(),
+      mtime: typeof mtime === 'number' && mtime > 0 ? mtime : undefined,
+      ...(o.via ? { via: o.via, from: o.from } : {}),
+      doneSet: new Set<number>(),
+    };
+    states.set(id, s);
+    save(s);
+    // Empty file: nothing to send.
+    if (size === 0) {
+      const entry = await finishOnce(s, req);
+      return reply.code(201).send({ id, chunkSize: s.chunkSize, done: [0], received: 0, complete: true, entry });
+    }
+    return reply.code(201).send({ id, chunkSize: s.chunkSize, done: [], received: 0, complete: false });
+  }
+
   app.post<{ Body: { dir?: unknown; name?: unknown; size?: unknown; sub?: unknown; mtime?: unknown } }>('/api/uploads', async (req, reply) => {
     try {
       const { dir, name, size, sub, mtime } = req.body ?? {};
-      const dirRel = cleanRel(dir);
-      const fileName = cleanName(name);
-      const subParts = Array.isArray(sub) ? sub.map((p) => cleanName(p)) : [];
-      if (subParts.length > 20) throw new PathError(400, '폴더가 너무 깊어요.');
-      if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0) throw new PathError(400, '파일 크기가 올바르지 않아요.');
-      if (size > config.maxUploadSize) throw new PathError(413, '파일이 너무 커요.');
-      assertCan(currentUser(req)!, dirRel, 'upload');
-      // A dropped folder lands in sub-folders: permissions and size limits are those of where the file really ends up.
-      const finalDir = [dirRel, ...subParts].filter(Boolean).join('/');
-      if (finalDir !== dirRel) assertCan(currentUser(req)!, finalDir, 'upload');
-      assertUploadAllowed(currentUser(req)!, finalDir, size as number);
-      const dirAbs = absPath(dirRel);
-      if (!fs.statSync(dirAbs).isDirectory()) throw new PathError(400, '올릴 곳이 폴더가 아니에요.');
-      const disk = fs.statfsSync(config.filesRoot);
-      if (disk.bavail * disk.bsize < size + 512 * 1024 ** 2) throw new PathError(507, 'NAS 저장 공간이 부족해요.');
-
-      // Unfinished uploads per person are capped (each is a file on the NAS): the oldest left-behind ones go first.
-      const userId = currentUser(req)!.id;
-      const open = [...states.values()].filter((x) => x.userId === userId).sort((a, b) => a.createdAt - b.createdAt);
-      for (const old of open.slice(0, Math.max(0, open.length - OPEN_UPLOADS_PER_USER + 1))) if (!finishing.has(old.id)) forget(old.id);
-
-      const id = randomId(16);
-      fs.closeSync(fs.openSync(dataPath(id), 'w'));
-      fs.truncateSync(dataPath(id), size); // chunks can land in any order
-      const s = {
-        id,
-        userId: currentUser(req)!.id,
-        dir: dirRel,
-        sub: subParts,
-        name: fileName,
+      return await start(req, reply, {
+        owner: currentUser(req)!,
+        dirRel: cleanRel(dir),
+        name: cleanName(name),
+        sub: Array.isArray(sub) ? sub.map((p) => cleanName(p)) : [],
         size,
-        chunkSize: config.chunkSize,
-        done: [],
-        createdAt: Date.now(),
-        mtime: typeof mtime === 'number' && mtime > 0 ? mtime : undefined,
-        doneSet: new Set<number>(),
-      };
-      states.set(id, s);
-      save(s);
-      // Empty file: nothing to send.
-      if (size === 0) {
-        const entry = await finishOnce(s, req);
-        return reply.code(201).send({ id, chunkSize: s.chunkSize, done: [0], received: 0, complete: true, entry });
-      }
-      return reply.code(201).send({ id, chunkSize: s.chunkSize, done: [], received: 0, complete: false });
+        mtime,
+      });
     } catch (err) {
       return handleFsError(reply, err);
     }
   });
 
-  app.get<{ Params: { id: string } }>('/api/uploads/:id', async (req, reply) => {
-    const s = loadFor(req, req.params.id);
-    const f = s ? null : finishedFor(req, req.params.id);
-    if (f) return { id: req.params.id, size: f.size, received: f.size, complete: true, entry: f.entry };
+  async function status(req: FastifyRequest, reply: FastifyReply, uploadId: string, via?: string) {
+    const s = loadFor(req, uploadId, via);
+    const f = s ? null : finishedFor(req, uploadId, via);
+    if (f) return { id: uploadId, size: f.size, received: f.size, complete: true, entry: f.entry };
     if (!s) return fail(reply, 404, '업로드를 찾을 수 없어요. 처음부터 다시 올려 주세요.');
     const complete = s.doneSet.size === chunkCount(s);
     const body = { id: s.id, size: s.size, chunkSize: s.chunkSize, done: [...s.doneSet], received: received(s), complete };
@@ -260,11 +289,12 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
       }
     }
     return body;
-  });
+  }
+  app.get<{ Params: { id: string } }>('/api/uploads/:id', async (req, reply) => status(req, reply, req.params.id));
 
-  app.put<{ Params: { id: string }; Querystring: { offset?: string } }>('/api/uploads/:id', async (req, reply) => {
-    const s = loadFor(req, req.params.id);
-    const f = s ? null : finishedFor(req, req.params.id);
+  async function chunk(req: FastifyRequest<{ Querystring: { offset?: string } }>, reply: FastifyReply, uploadId: string, via?: string) {
+    const s = loadFor(req, uploadId, via);
+    const f = s ? null : finishedFor(req, uploadId, via);
     if (f) return { received: f.size, complete: true, entry: f.entry };
     if (!s) return fail(reply, 404, '업로드를 찾을 수 없어요. 처음부터 다시 올려 주세요.');
     const offset = Number(req.query.offset);
@@ -297,7 +327,8 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
     try {
       const sink = fs.createWriteStream(dataPath(s.id), { flags: 'r+', start: offset, highWaterMark: WRITE_BUFFER });
       // Reading slower makes the browser send slower (TCP backpressure); all chunks share one limit.
-      const limit = memberThrottle(currentUser(req)!, 'up');
+      const owner = users.byId(s.userId);
+      const limit = owner ? memberThrottle(owner, 'up') : null;
       await (limit ? pipeline(req.body as Readable, limit, guard, sink) : pipeline(req.body as Readable, guard, sink));
     } catch (err) {
       req.log.warn({ err: (err as Error).message }, `업로드 조각 중단: ${s.id} #${index}`);
@@ -317,12 +348,61 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
     } catch (err) {
       return handleFsError(reply, err);
     }
-  });
+  }
+  app.put<{ Params: { id: string }; Querystring: { offset?: string } }>('/api/uploads/:id', async (req, reply) => chunk(req, reply, req.params.id));
 
   app.delete<{ Params: { id: string } }>('/api/uploads/:id', async (req, reply) => {
     if (!loadFor(req, req.params.id)) return fail(reply, 404, '업로드를 찾을 수 없어요.');
     forget(req.params.id);
     audit(req, 'upload-cancel');
+    return { ok: true };
+  });
+
+  // ------------------------------------------------------------ 받기 링크
+  // A visitor sends files into the link's folder (or a sub-folder with their name). They never see what is there.
+  const viaLink = (req: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    if (isBlockedReq(req)) {
+      fail(reply, 403, BLOCKED_MESSAGE);
+      return null;
+    }
+    const link = receiveLink(req, req.params.id);
+    if (!link) fail(reply, 404, '없거나 만료된 링크예요.');
+    return link;
+  };
+  app.post<{ Params: { id: string }; Body: { name?: unknown; size?: unknown; mtime?: unknown; from?: unknown } }>('/api/r/:id/uploads', async (req, reply) => {
+    const link = viaLink(req, reply);
+    if (!link) return reply;
+    try {
+      const owner = link.created_by ? users.byId(link.created_by) : undefined;
+      if (!owner) throw new PathError(404, '없거나 만료된 링크예요.');
+      const from = typeof req.body?.from === 'string' ? req.body.from.trim().slice(0, 40) : '';
+      return await start(req, reply, {
+        owner,
+        dirRel: link.path,
+        sub: from ? [cleanName(from)] : [],
+        name: cleanName(req.body?.name),
+        size: req.body?.size,
+        mtime: req.body?.mtime,
+        via: link.id,
+        from: from || undefined,
+      });
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+  app.get<{ Params: { id: string; upload: string } }>('/api/r/:id/uploads/:upload', async (req, reply) => {
+    const link = viaLink(req, reply);
+    return link ? status(req, reply, req.params.upload, link.id) : reply;
+  });
+  app.put<{ Params: { id: string; upload: string }; Querystring: { offset?: string } }>('/api/r/:id/uploads/:upload', async (req, reply) => {
+    const link = viaLink(req, reply);
+    return link ? chunk(req, reply, req.params.upload, link.id) : reply;
+  });
+  app.delete<{ Params: { id: string; upload: string } }>('/api/r/:id/uploads/:upload', async (req, reply) => {
+    const link = viaLink(req, reply);
+    if (!link) return reply;
+    if (!loadFor(req, req.params.upload, link.id)) return fail(reply, 404, '업로드를 찾을 수 없어요.');
+    forget(req.params.upload);
     return { ok: true };
   });
 }

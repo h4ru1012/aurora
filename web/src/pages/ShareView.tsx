@@ -6,6 +6,7 @@ import { useParams } from 'react-router-dom';
 import { FileIcon, Logo } from '@/components/FileIcon';
 import { errorMessage } from '@/components/dialogs';
 import { Preview, type PreviewSource } from '@/components/Preview';
+import { ReceiveBox } from '@/components/ReceiveBox';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { EmptyState, Spinner } from '@/components/ui/misc';
@@ -23,6 +24,8 @@ interface ShareInfo {
   siteName: string;
   locked: boolean;
   entry?: Entry;
+  /** 받기 링크: only a box to send files in. */
+  receive?: boolean;
 }
 
 function Unlock({ id, onDone }: { id: string; onDone: () => void }) {
@@ -72,7 +75,7 @@ export function ShareViewPage() {
   const list = useQuery({
     queryKey: ['share-list', id, sub],
     queryFn: () => api.get<{ entries: Entry[] }>(`/api/s/${id}/list?path=${encodeURIComponent(sub)}`),
-    enabled: !!s && !s.locked && s.isDir,
+    enabled: !!s && !s.locked && s.isDir && !s.receive,
     // Files added to a shared folder show up for visitors too.
     refetchInterval: 60_000,
   });
@@ -112,6 +115,7 @@ export function ShareViewPage() {
       </div>
     );
   else if (s.locked) body = <Unlock id={id} onDone={() => void queryClient.invalidateQueries({ queryKey: ['share', id] })} />;
+  else if (s.receive) body = <ReceiveBox id={id} name={s.name ?? ''} />;
   else
     body = (
       <>

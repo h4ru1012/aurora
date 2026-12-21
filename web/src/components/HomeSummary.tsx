@@ -41,7 +41,7 @@ export function HomeSummary() {
   const used = u ? u.total - u.free : 0;
   const now = Date.now();
   const live = (shares.data?.shares ?? []).filter((s) => !s.expiresAt || s.expiresAt > now);
-  const downloads = live.reduce((n, s) => n + s.downloads, 0);
+  const downloads = live.reduce((n, s) => n + (s.receive ? 0 : s.downloads), 0);
   const next = live.filter((s) => s.expiresAt).sort((a, b) => a.expiresAt! - b.expiresAt!)[0];
   const daysLeft = next?.expiresAt ? Math.max(0, Math.ceil((next.expiresAt - now) / 86_400_000)) : null;
 

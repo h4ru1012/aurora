@@ -270,6 +270,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS file_owners (path TEXT PRIMARY KEY, user_id 
 addColumn('file_owners', 'size', 'INTEGER NOT NULL DEFAULT 0');
 // Share links that stop after so many downloads (NULL = no limit).
 addColumn('shares', 'max_downloads', 'INTEGER');
+addColumn('shares', 'mode', 'TEXT');
 addColumn('invite_uses', 'outcome', 'TEXT'); // 'rejected' | 'deleted' once the account is gone
 // Audit log: where and from what device.
 addColumn('activity', 'ip', 'TEXT');
@@ -294,6 +295,8 @@ export interface Share {
   downloads: number;
   /** The link stops once it was downloaded this many times (null = no limit). */
   max_downloads: number | null;
+  /** 'receive' = a 받기 링크: visitors may only send files into the folder (downloads counts files received). */
+  mode: string | null;
 }
 
 export interface TrashItem {

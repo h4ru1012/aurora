@@ -31,7 +31,9 @@ function publicShare(s: Share) {
     hasPassword: !!s.password_hash,
     downloads: s.downloads,
     maxDownloads: s.max_downloads ?? null,
-    used: !!s.max_downloads && s.downloads >= s.max_downloads,
+    used: s.mode !== 'receive' && !!s.max_downloads && s.downloads >= s.max_downloads,
+    /** 받기 링크: visitors send files into the folder; downloads = files received. */
+    receive: s.mode === 'receive',
     url: `${config.publicUrl}/s/${s.id}`,
   };
 }
@@ -64,10 +66,22 @@ function maxDownloadsOf(v: unknown): number | null | undefined {
 /** Not expired, not downloaded as many times as it allows, its maker is still let in (a suspended member's links stop until they are let back in), and still allowed. */
 const alive = (s: Share | undefined): s is Share => {
   if (!s || (s.expires_at && s.expires_at <= Date.now())) return false;
-  if (s.max_downloads && s.downloads >= s.max_downloads) return false;
+  if (s.mode !== 'receive' && s.max_downloads && s.downloads >= s.max_downloads) return false;
   const maker = s.created_by ? users.byId(s.created_by) : undefined;
-  return (!maker || maker.status === 'active') && linkAllows(s, s.path);
+  if (maker && maker.status !== 'active') return false;
+  // A 받기 링크 also needs its maker to still be allowed to upload there.
+  if (s.mode === 'receive' && maker && maker.role !== 'admin' && !can(maker, s.path, 'upload')) return false;
+  return linkAllows(s, s.path);
 };
+
+/** A 받기 링크 a visitor may send into right now (alive, the password typed if it has one), or null. */
+export function receiveLink(req: FastifyRequest, id: string): Share | null {
+  const s = getShare(id);
+  return alive(s) && s.mode === 'receive' && s.is_dir === 1 && unlocked(req, s) ? s : null;
+}
+
+/** One more file arrived through a 받기 링크. */
+export const countReceived = (id: string) => db.prepare('UPDATE shares SET downloads = downloads + 1 WHERE id = ?').run(id);
 
 /** The link as visitors get it right now (null: unknown, expired, its maker suspended, or no longer allowed). */
 export function liveShare(id: string): Share | null {
@@ -111,30 +125,35 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
     return { shares: rows.map(publicShare) };
   });
 
-  app.post<{ Body: { path?: unknown; days?: unknown; password?: unknown; maxDownloads?: unknown } }>('/api/shares', { preHandler: requireUser }, async (req, reply) => {
+  app.post<{ Body: { path?: unknown; days?: unknown; password?: unknown; maxDownloads?: unknown; receive?: unknown } }>('/api/shares', { preHandler: requireUser }, async (req, reply) => {
     try {
       const rel = cleanRel(req.body?.path);
       if (!rel) throw new PathError(400, '최상위 전체는 공유할 수 없어요.');
       const me = currentUser(req)!;
       assertCan(me, rel, 'share');
       const st = fs.statSync(absPath(rel));
+      const receive = req.body?.receive === true;
+      if (receive) {
+        if (!st.isDirectory()) throw new PathError(400, '받기 링크는 폴더에만 만들 수 있어요.');
+        assertCan(me, rel, 'upload');
+      }
       // A folder link shows everything inside, so it can't hold a folder this member may not share.
-      if (me.role !== 'admin' && st.isDirectory() && effectiveGrants(me.id).some((g) => g.path.startsWith(rel + '/') && !g.perms.includes('share'))) {
+      if (!receive && me.role !== 'admin' && st.isDirectory() && effectiveGrants(me.id).some((g) => g.path.startsWith(rel + '/') && !g.perms.includes('share'))) {
         throw new PathError(403, '안에 공유할 수 없는 폴더가 있어서 링크를 만들 수 없어요.');
       }
       const days = req.body?.days;
       const d = typeof days === 'number' && days > 0 ? Math.min(days, 3650) : null;
       const pw = typeof req.body?.password === 'string' && req.body.password ? req.body.password : null;
       if (pw && pw.length < 4) throw new PathError(400, '링크 비밀번호는 4자 이상으로 해 주세요.');
-      const max = maxDownloadsOf(req.body?.maxDownloads);
+      const max = receive ? null : maxDownloadsOf(req.body?.maxDownloads);
       if (max === undefined) throw new PathError(400, '내려받기 횟수는 1~10000번으로 정해 주세요.');
       const id = randomId(10);
       const now = Date.now();
-      db.prepare('INSERT INTO shares (id, path, is_dir, created_by, created_at, expires_at, password_hash, max_downloads) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
-        id, rel, st.isDirectory() ? 1 : 0, currentUser(req)!.id, now, d ? now + d * 86_400_000 : null, pw ? hashPassword(pw) : null, max,
+      db.prepare('INSERT INTO shares (id, path, is_dir, created_by, created_at, expires_at, password_hash, max_downloads, mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+        id, rel, st.isDirectory() ? 1 : 0, currentUser(req)!.id, now, d ? now + d * 86_400_000 : null, pw ? hashPassword(pw) : null, max, receive ? 'receive' : null,
       );
       rememberFolders();
-      audit(req, 'share', { path: rel, detail: `/s/${id} · ${d ? `${d}일` : '무기한'}${pw ? ' · 비밀번호' : ''}${max ? ` · ${max}번까지` : ''}` });
+      audit(req, 'share', { path: rel, detail: `/s/${id}${receive ? ' · 받기' : ''} · ${d ? `${d}일` : '무기한'}${pw ? ' · 비밀번호' : ''}${max ? ` · ${max}번까지` : ''}` });
       return reply.code(201).send({ share: publicShare(getShare(id)!) });
     } catch (err) {
       return handleFsError(reply, err);
@@ -175,7 +194,8 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
 
   const open = (req: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply): Share | null => {
     const s = getShare(req.params.id);
-    if (!alive(s)) {
+    // A 받기 링크 never shows what is in its folder.
+    if (!alive(s) || s.mode === 'receive') {
       fail(reply, 404, '없거나 만료된 링크예요.');
       return null;
     }
@@ -193,6 +213,7 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
     if (!currentUser(req) && req.query.refresh !== '1') auditBrowse(req, `s/${s.id}`);
     // Behind a password nothing about what is shared shows: not its name, not whether it is a folder.
     if (!unlocked(req, s)) return { id: s.id, name: null, isDir: false, expiresAt: s.expires_at, siteName: config.siteName, locked: true };
+    if (s.mode === 'receive') return { ...base, locked: false, receive: true };
     try {
       const entry = statEntry(s.path, base.name!);
       if (!entry) throw new PathError(404, '공유된 파일이 지금은 없어요.');

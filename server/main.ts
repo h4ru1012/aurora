@@ -208,6 +208,7 @@ function sharedTitle(pathOnly: string): string | null {
   if (!s) return null;
   if (s.password_hash) return '비밀번호가 걸린 공유 링크';
   const leaf = s.path.split('/').filter(Boolean).pop();
+  if (s.mode === 'receive') return leaf ? `${esc(leaf)} · 파일 보내기` : '파일 보내기';
   return leaf ? esc(leaf) : null;
 }
 

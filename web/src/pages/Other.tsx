@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Copy, Link2, Lock, LogOut, RotateCcw, Trash2, X } from 'lucide-react';
+import { Copy, Link2, Lock, LogOut, RotateCcw, Trash2, Upload, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -68,9 +68,14 @@ export function SharesPage() {
                   <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                     <span className="truncate">/{s.path}</span>
                     <span>· {s.used ? '횟수를 다 씀' : expired ? '만료됨' : s.expiresAt ? `${formatDate(s.expiresAt)}까지` : '기한 없음'}</span>
-                    <span>· 다운로드 {s.downloads}{s.maxDownloads ? `/${s.maxDownloads}` : ''}번</span>
+                    <span>· {s.receive ? `받은 파일 ${s.downloads}개` : `다운로드 ${s.downloads}${s.maxDownloads ? `/${s.maxDownloads}` : ''}번`}</span>
                   </div>
                 </div>
+                {s.receive && (
+                  <Badge tone="violet">
+                    <Upload className="size-3" /> 받기
+                  </Badge>
+                )}
                 {s.hasPassword && (
                   <Badge tone="warn">
                     <Lock className="size-3" /> 비밀번호

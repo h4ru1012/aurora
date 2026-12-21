@@ -102,6 +102,8 @@ export interface Share {
   /** Stops after this many downloads (null = no limit); used = it has reached it. */
   maxDownloads: number | null;
   used: boolean;
+  /** 받기 링크: visitors send files in; downloads = files received. */
+  receive: boolean;
   url: string;
 }
 

@@ -393,13 +393,14 @@ const TIMES = [
 ] as const;
 
 /** Share link settings: expiry + optional password, then copy the link. */
-export function SharePanel({ path, compact }: { path: string; compact?: boolean }) {
+export function SharePanel({ path, compact, isDir }: { path: string; compact?: boolean; isDir?: boolean }) {
   const { data: me } = useMe();
   const def = me?.shareDefaultDays ?? 7;
   const [days, setDays] = useState<number | null>(def || null);
   const [usePw, setUsePw] = useState(false);
   const [pw, setPw] = useState('');
   const [times, setTimes] = useState<number | null>(null);
+  const [receive, setReceive] = useState(false);
   const [share, setShare] = useState<Share | null>(null);
   useEffect(() => {
     setShare(null);
@@ -407,9 +408,10 @@ export function SharePanel({ path, compact }: { path: string; compact?: boolean 
     setPw('');
     setUsePw(false);
     setTimes(null);
+    setReceive(false);
   }, [path]);
   const create = useMutation({
-    mutationFn: () => api.post<{ share: Share }>('/api/shares', { path, days, password: usePw ? pw : null, maxDownloads: times }),
+    mutationFn: () => api.post<{ share: Share }>('/api/shares', { path, days, password: usePw ? pw : null, maxDownloads: receive ? null : times, receive }),
     onSuccess: (r) => {
       setShare(r.share);
       void copyText(r.share.url);
@@ -421,6 +423,29 @@ export function SharePanel({ path, compact }: { path: string; compact?: boolean 
       <div className="flex items-center gap-2 text-sm font-semibold">
         <Link2 className="size-4 text-link" /> 공유 링크
       </div>
+      {isDir && (
+        <div className="grid gap-2">
+          <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="링크 종류">
+            {([false, true] as const).map((r) => (
+              <button
+                key={String(r)}
+                role="radio"
+                aria-checked={receive === r}
+                onClick={() => (setReceive(r), setShare(null))}
+                className={cn(
+                  'h-10 rounded-lg border border-border text-[13px] font-semibold text-text-2 hover:bg-hover',
+                  receive === r && 'border-primary/50 bg-selected text-foreground',
+                )}
+              >
+                {r ? '받기 링크' : '보기 링크'}
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {receive ? '받은 사람은 이 폴더에 파일을 보내기만 할 수 있어요. 안에 있는 파일은 못 봐요.' : '받은 사람은 로그인 없이 폴더 안을 보고 내려받을 수 있어요.'}
+          </p>
+        </div>
+      )}
       <div className="grid gap-2">
         <span className="text-xs text-muted-foreground">유효 기간</span>
         <div className="grid grid-cols-4 gap-1.5">
@@ -438,7 +463,7 @@ export function SharePanel({ path, compact }: { path: string; compact?: boolean 
           ))}
         </div>
       </div>
-      <div className="grid gap-2">
+      <div className={cn('grid gap-2', receive && 'hidden')}>
         <span className="text-xs text-muted-foreground">내려받기 횟수 (다 쓰면 링크가 꺼져요)</span>
         <div className="grid grid-cols-4 gap-1.5">
           {TIMES.map((e) => (
@@ -491,9 +516,9 @@ export function ShareDialog({ open, onOpenChange, entry }: { open: boolean; onOp
       <DialogContent>
         <DialogHeader>
           <DialogTitle className="truncate">{entry?.name}</DialogTitle>
-          <DialogDescription>링크를 받은 사람은 로그인 없이 보고 내려받을 수 있어요.</DialogDescription>
+          <DialogDescription>로그인 없이 쓸 수 있는 링크를 만들어요.</DialogDescription>
         </DialogHeader>
-        {entry && <SharePanel path={entry.path} />}
+        {entry && <SharePanel path={entry.path} isDir={entry.kind === 'folder'} />}
       </DialogContent>
     </Dialog>
   );

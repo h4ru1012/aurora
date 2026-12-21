@@ -430,6 +430,40 @@ test('2단계 인증: on with a code from the app; login asks for it; codes and 
   assert.ok((await new Client().req('POST', '/api/auth/login', { username: 'otp1', password: 'otp1-password' })).json.user);
 });
 
+test('받기 링크: visitors send files into the folder (in pieces), never see inside, and it stops when switched off', async () => {
+  // Only folders, and the folder itself is never listed or downloaded through it.
+  assert.equal((await admin.req('POST', '/api/shares', { path: 'CDN/a.css', receive: true })).status, 400);
+  const link = (await admin.req('POST', '/api/shares', { path: '사진', receive: true, password: 'give' })).json.share;
+  assert.equal(link.receive, true);
+  const v = new Client();
+  assert.equal((await v.req('POST', `/api/r/${link.id}/uploads`, { name: 'a.txt', size: 3 })).status, 404); // password first
+  await v.req('POST', `/api/s/${link.id}/unlock`, { password: 'give' });
+  const info = (await v.req('GET', `/api/s/${link.id}`)).json;
+  assert.equal(info.receive, true);
+  assert.equal(info.entry, undefined);
+  assert.equal((await v.req('GET', `/api/s/${link.id}/list`)).status, 404);
+  assert.equal((await v.req('GET', `/api/s/${link.id}/zip`)).status, 404);
+  // Send a file in two pieces, with a name: it lands in a folder with that name, owned by the link's maker.
+  const big = Buffer.alloc(1_500_000, 7);
+  const st = (await v.req('POST', `/api/r/${link.id}/uploads`, { name: '받은.bin', size: big.length, from: '친구' })).json;
+  const piece = st.chunkSize as number;
+  for (let off = 0; off < big.length; off += piece) {
+    const r = await v.req('PUT', `/api/r/${link.id}/uploads/${st.id}?offset=${off}`, undefined, big.subarray(off, off + piece));
+    assert.equal(r.status, 200);
+  }
+  assert.ok(fs.existsSync(path.join(files, '사진', '친구', '받은.bin')));
+  // Somebody else's upload id doesn't work through the link, nor the link's ids through the member route.
+  assert.equal((await admin.req('GET', `/api/uploads/${st.id}`)).status, 404);
+  const mine = (await admin.req('GET', '/api/shares')).json.shares.find((x: { id: string }) => x.id === link.id);
+  assert.equal(mine.downloads, 1);
+  const log = (await admin.req('GET', '/api/admin/activity?limit=20')).json.activity as { action: string; detail: string | null }[];
+  assert.ok(log.some((r) => r.action === 'share-upload' && r.detail?.includes('친구')));
+  // Switched off: no more.
+  await admin.req('DELETE', `/api/shares/${link.id}`);
+  assert.equal((await v.req('POST', `/api/r/${link.id}/uploads`, { name: 'b.txt', size: 1 })).status, 404);
+  fs.rmSync(path.join(files, '사진', '친구'), { recursive: true });
+});
+
 test('the site can be installed like an app: manifest under the site name', async () => {
   const r = await fetch(base + '/manifest.webmanifest');
   assert.match(r.headers.get('content-type') ?? '', /manifest\+json/);

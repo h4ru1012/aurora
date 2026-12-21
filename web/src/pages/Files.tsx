@@ -629,7 +629,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
           onIndex={setPreview}
           onClose={() => setPreview(null)}
           src={fsPreviewSource}
-          extra={(e) => (capsOf(e).share ? <SharePanel path={e.path} compact /> : null)}
+          extra={(e) => (capsOf(e).share ? <SharePanel path={e.path} compact isDir={e.kind === 'folder'} /> : null)}
           canDownload={(e) => capsOf(e).download}
         />
       )}

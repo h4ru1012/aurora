@@ -82,6 +82,7 @@ const ACTIONS: Record<string, { label: string; icon: ReactNode; tone: Tone }> = 
   'share-view': { label: '공유 링크로 열어 보기', icon: <Eye />, tone: 'share' },
   'share-download': { label: '공유 링크로 내려받기', icon: <Download />, tone: 'share' },
   'share-zip': { label: '공유 링크 zip', icon: <FileArchive />, tone: 'share' },
+  'share-upload': { label: '받기 링크로 받음', icon: <Upload />, tone: 'share' },
   'share-unlock': { label: '공유 링크 비밀번호 통과', icon: <ShieldCheck />, tone: 'share' },
   'share-unlock-fail': { label: '공유 링크 비밀번호 틀림', icon: <ShieldAlert />, tone: 'fail' },
   'member-approve': { label: '가입 승인', icon: <UserCheck />, tone: 'admin' },
