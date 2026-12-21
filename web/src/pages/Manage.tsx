@@ -25,6 +25,7 @@ import {
   XCircle,
   Globe,
   Upload,
+  DatabaseBackup,
 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -37,7 +38,8 @@ import { Badge, Progress, Skeleton } from '@/components/ui/misc';
 import { Switch } from '@/components/ui/switch';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { api } from '@/lib/api';
+import { api, startDownload } from '@/lib/api';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { queryClient, useMe, usePageTitle, useUser } from '@/lib/query';
 import { MembersPanel } from '@/pages/Admin';
 import { cn, formatBytes, formatDate, versionLabel } from '@/lib/utils';
@@ -272,9 +274,51 @@ function WeekChart({ week }: { week: System['week'] }) {
   );
 }
 
+/** 백업 내려받기: the 최고관리자 types their password again, then the zip downloads. */
+function BackupDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  const [pw, setPw] = useState('');
+  const make = useMutation({
+    mutationFn: () => api.post<{ url: string }>('/api/admin/backup', { password: pw }),
+    onSuccess: (r) => {
+      startDownload(r.url);
+      toast.success('백업을 내려받고 있어요. 안전한 곳에 보관해 주세요.');
+      onOpenChange(false);
+    },
+    onError: (err) => toast.error(errorMessage(err)),
+  });
+  useEffect(() => {
+    if (!open) setPw('');
+  }, [open]);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>백업 내려받기</DialogTitle>
+          <DialogDescription>
+            회원·권한·공유 링크·설정·활동 기록이 든 데이터베이스와 되살리는 방법을 zip 으로 받아요. 실제 파일은 들어 있지 않아요. 회원 메일 주소 같은 개인정보가 들어 있어서, 비밀번호를 한 번 더 넣어 주세요.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            make.mutate();
+          }}
+        >
+          <Input type="password" autoComplete="current-password" placeholder="내 비밀번호" value={pw} onChange={(e) => setPw(e.target.value)} className="h-11" autoFocus />
+          <Button type="submit" variant="primary" disabled={!pw || make.isPending}>
+            <DatabaseBackup /> 백업 받기
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function Overview() {
   const { data: s, isLoading, refetch, isFetching } = useQuery({ queryKey: ['admin-system'], queryFn: () => api.get<System>('/api/admin/system'), refetchInterval: 30_000 });
   const [confirm, setConfirm] = useState<null | { action: string; title: string; description: string; label: string }>(null);
+  const [backup, setBackup] = useState(false);
   const me = useUser();
   const run = async (action: string) => {
     const r = await api.post<{ message: string }>('/api/admin/maintenance', { action });
@@ -390,9 +434,25 @@ function Overview() {
                 </Button>
               </li>
             ))}
+            {/* Only the 최고관리자 may take the whole database home (the server refuses anyone else). */}
+            {me.top && (
+              <li className="flex items-center gap-3 rounded-xl px-1 py-2">
+                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-tint/[0.05] text-muted-foreground [&_svg]:size-4">
+                  <DatabaseBackup />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-medium">백업 내려받기</div>
+                  <div className="text-xs leading-snug text-muted-foreground">회원·설정·기록이 든 데이터베이스를 zip 으로 받아요. 옮기거나 되살릴 때 써요.</div>
+                </div>
+                <Button variant="glass" size="sm" onClick={() => setBackup(true)}>
+                  받기
+                </Button>
+              </li>
+            )}
           </ul>
         </Card>
       </div>
+      <BackupDialog open={backup} onOpenChange={setBackup} />
       <ConfirmDialog
         open={!!confirm}
         onOpenChange={(o) => !o && setConfirm(null)}

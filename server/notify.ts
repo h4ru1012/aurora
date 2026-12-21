@@ -14,7 +14,7 @@ export const NOTIFY_GROUPS: Record<string, string[]> = {
   share: ['share', 'share-edit', 'share-delete', 'share-view', 'share-download', 'share-zip', 'share-unlock'],
   admin: [
     'member-approve', 'member-reject', 'member-role', 'member-status', 'member-edit', 'member-folders', 'member-password', 'member-discord',
-    'member-delete', 'member-groups', 'member-limits', 'group-create', 'group-edit', 'group-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'setup', 'ip-unblock',
+    'member-delete', 'member-groups', 'member-limits', 'group-create', 'group-edit', 'group-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'backup', 'setup', 'ip-unblock',
   ],
 };
 
@@ -28,7 +28,7 @@ const LABEL: Record<string, string> = {
   'member-approve': '가입 승인', 'member-reject': '가입 거절', 'member-role': '권한 변경', 'member-status': '정지/해제', 'member-edit': '회원 정보 변경',
   'member-folders': '볼 수 있는 폴더 변경', 'member-password': '비밀번호 새로 정함', 'member-discord': '디스코드 연결 끊음', 'member-delete': '계정 삭제',
   'member-groups': '그룹 변경', 'member-limits': '용량 제한 변경', 'group-create': '그룹 만들기', 'group-edit': '그룹 수정', 'group-delete': '그룹 지우기', 'invite-create': '초대 코드 만들기', 'invite-delete': '초대 코드 지우기', settings: '설정 변경', 'session-end': '기기 로그아웃시킴',
-  'session-end-all': '모든 기기 로그아웃', 'server-start': '사이트 켜짐', 'server-stop': '사이트 꺼짐', 'server-crash': '사이트가 제대로 꺼지지 않았어요', maintenance: '유지보수 실행', setup: '설치 마법사 완료', 'ip-blocked': 'IP 차단', 'ip-unblock': 'IP 차단 풀기',
+  'session-end-all': '모든 기기 로그아웃', backup: '백업 내려받기', 'server-start': '사이트 켜짐', 'server-stop': '사이트 꺼짐', 'server-crash': '사이트가 제대로 꺼지지 않았어요', maintenance: '유지보수 실행', setup: '설치 마법사 완료', 'ip-blocked': 'IP 차단', 'ip-unblock': 'IP 차단 풀기',
 };
 
 // One hue per group so a glance at the channel tells them apart; a few actions inside a group get their own shade.

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import http from 'node:http';
+import zlib from 'node:zlib';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -344,6 +345,28 @@ test('subtitles beside a video: found by name, SRT in EUC-KR turned into WebVTT'
   assert.match(vtt.json, /^WEBVTT\n\n1\n00:00:01\.500 --> 00:00:03\.000\n안녕/);
   assert.equal((await admin.req('GET', `/api/fs/subtitle?path=${encodeURIComponent('사진/여행/메모.txt')}`)).status, 400);
   for (const f of ['바다.mp4', '바다.ko.srt', '바다.en.vtt', '다른.srt']) fs.rmSync(path.join(dir, f));
+});
+
+test('backup: the 최고관리자 only, password again, a one-time zip with the database and how to restore it', async () => {
+  assert.equal((await admin.req('POST', '/api/admin/backup', { password: 'wrong-one' })).status, 400);
+  const r = await admin.req('POST', '/api/admin/backup', { password: 'boss-password' });
+  assert.equal(r.status, 200);
+  const res = await fetch(base + r.json.url, { headers: { cookie: admin.cookie } });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-disposition') ?? '', /aurora-backup-\d{4}-\d{2}-\d{2}\.zip/);
+  const zip = Buffer.from(await res.arrayBuffer());
+  assert.equal(zip.subarray(0, 2).toString(), 'PK');
+  assert.ok(zip.includes(Buffer.from('aurora.db')));
+  // The first entry is the database (deflated): it unpacks to a SQLite file.
+  const start = 30 + zip.readUInt16LE(26) + zip.readUInt16LE(28);
+  assert.equal(zip.subarray(30, 30 + zip.readUInt16LE(26)).toString(), 'aurora.db');
+  assert.equal(zlib.inflateRawSync(zip.subarray(start)).subarray(0, 15).toString(), 'SQLite format 3');
+  // Once only, and the copy is gone from the data folder.
+  assert.equal((await fetch(base + r.json.url, { headers: { cookie: admin.cookie } })).status, 404);
+  await new Promise((ok) => setTimeout(ok, 200));
+  assert.deepEqual(fs.readdirSync(path.join(tmp, 'db')).filter((n) => n.startsWith('backup-')), []);
+  // Not logged in: no. (Members never reach admin routes; other admins are refused by the 최고관리자 check.)
+  assert.equal((await new Client().req('POST', '/api/admin/backup', { password: 'boss-password' })).status, 401);
 });
 
 test('the site can be installed like an app: manifest under the site name', async () => {

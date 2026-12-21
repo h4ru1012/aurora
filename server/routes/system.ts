@@ -3,14 +3,15 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { currentUser, purgeExpiredSessions, requireAdmin, sessionToken } from '../auth.ts';
+import yazl from 'yazl';
+import { currentUser, FailureLimiter, purgeExpiredSessions, requireAdmin, sessionToken, verifyPassword } from '../auth.ts';
 import { appVersion as version, config } from '../config.ts';
 import { db, topAdminId } from '../db.ts';
 import { internalPath } from '../files.ts';
 import { purgeOldTrash } from '../ops.ts';
 import { cleanCdnDomain, getSettings, updateSettings } from '../settings.ts';
 import { SKY_CITIES } from '../skycities.ts';
-import { fail, sha256 } from '../util.ts';
+import { contentDisposition, fail, localDate, randomId, sha256 } from '../util.ts';
 import { invalidateUsage } from './fs.ts';
 import { purgeStaleUploads } from './upload.ts';
 import { audit } from '../audit.ts';
@@ -23,6 +24,49 @@ import { cdnBase } from './cdn.ts';
 import { updateInfo } from '../update.ts';
 
 const startedAt = Date.now();
+
+// ------------------------------------------------------------ backup
+/** One-time links to a backup copy just made (5 minutes each). */
+const backups = new Map<string, { file: string; expires: number }>();
+const backupTries = new FailureLimiter(5, 15 * 60_000);
+const BACKUP_PREFIX = 'backup-';
+
+/** Copies left behind (a link never opened, a stop in between): gone after 10 minutes. */
+function dropOldBackups(): void {
+  const now = Date.now();
+  for (const [k, v] of backups) if (v.expires < now) backups.delete(k);
+  let names: string[] = [];
+  try {
+    names = fs.readdirSync(config.dataDir);
+  } catch {
+    return;
+  }
+  for (const n of names) {
+    if (!n.startsWith(BACKUP_PREFIX) || !n.endsWith('.db')) continue;
+    const p = path.join(config.dataDir, n);
+    try {
+      if (now - fs.statSync(p).mtimeMs > 10 * 60_000 && ![...backups.values()].some((b) => b.file === p)) fs.rmSync(p, { force: true });
+    } catch {
+      // gone already
+    }
+  }
+}
+
+const RESTORE_GUIDE = `Aurora 백업 (${'{{date}}'}, 버전 ${'{{version}}'})
+
+이 zip 에 든 것
+- aurora.db: 회원·권한·공유 링크·설정·활동 기록 등 Aurora 의 모든 정보예요.
+  비밀번호는 원래 글자가 아닌 해시로만 들어 있지만, 메일 주소 같은 개인정보가 있으니 안전한 곳에 두세요.
+- 실제 파일(사진·영상 등)은 들어 있지 않아요. NAS 의 백업 기능(예: 시놀로지 Hyper Backup)으로 따로 지켜 주세요.
+- 썸네일은 없어도 돼요. 다시 볼 때 새로 만들어요.
+
+되살리는 방법
+1. Aurora 를 멈춰요. (Docker: docker stop aurora, 시놀로지: Container Manager 에서 정지)
+2. 데이터 폴더(DATA_DIR, Docker 예시에서는 ./db)에 있는 aurora.db, aurora.db-wal, aurora.db-shm 을 다른 곳으로 옮겨 둬요.
+3. 이 zip 의 aurora.db 를 그 폴더에 넣어요.
+4. Aurora 를 다시 켜요. 더 새 버전의 Aurora 로 켜도 돼요(데이터베이스는 켜질 때 알아서 맞춰져요).
+`;
+
 
 const CDN_KEYS = ['cdnEnabled', 'cdnFolder', 'cdnDomain', 'cdnSitePath'] as const;
 /** Would this settings patch change anything about the CDN? (Values compared the way they would be saved.) */
@@ -153,6 +197,43 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
   }));
 
   app.get('/api/admin/mail', async () => mailInfo());
+
+  // 백업: a consistent copy of the database (VACUUM INTO, safe while the site runs), for the 최고관리자 only,
+  // who types their password again (it holds every member's e-mail and password hash). POST makes it, GET fetches once.
+  app.post<{ Body: { password?: unknown } }>('/api/admin/backup', async (req, reply) => {
+    const me = currentUser(req)!;
+    if (me.id !== topAdminId()) return fail(reply, 403, '백업은 최고관리자만 받을 수 있어요.');
+    const key = `u${me.id}`;
+    if (backupTries.isBlocked(key)) return fail(reply, 429, '비밀번호를 여러 번 틀렸어요. 15분 뒤에 다시 해 주세요.');
+    if (typeof req.body?.password !== 'string' || !verifyPassword(req.body.password, me.password_hash)) {
+      backupTries.recordFailure(key);
+      return fail(reply, 400, '비밀번호가 맞지 않아요.');
+    }
+    dropOldBackups();
+    const token = randomId(24);
+    const file = path.join(config.dataDir, `${BACKUP_PREFIX}${token}.db`);
+    db.prepare('VACUUM INTO ?').run(file);
+    backups.set(token, { file, expires: Date.now() + 5 * 60_000 });
+    audit(req, 'backup', { detail: `데이터베이스 ${Math.round(fs.statSync(file).size / 1024)} KB` });
+    return { url: `/api/admin/backup/${token}` };
+  });
+  app.get<{ Params: { token: string } }>('/api/admin/backup/:token', async (req, reply) => {
+    const b = backups.get(req.params.token);
+    if (!b || b.expires < Date.now() || currentUser(req)!.id !== topAdminId()) return fail(reply, 404, '백업 링크가 만료됐어요. 다시 받아 주세요.');
+    backups.delete(req.params.token);
+    const zip = new yazl.ZipFile();
+    zip.addFile(b.file, 'aurora.db');
+    zip.addBuffer(Buffer.from(RESTORE_GUIDE.replace('{{date}}', localDate()).replace('{{version}}', version)), '되살리는 방법.txt');
+    zip.end();
+    const out = zip.outputStream;
+    // The copy is only for this download.
+    const drop = () => fs.rm(b.file, { force: true }, () => {});
+    out.on('end', drop);
+    reply.raw.on('close', drop);
+    reply.header('content-disposition', contentDisposition('attachment', `aurora-backup-${localDate()}.zip`));
+    reply.header('cache-control', 'no-store');
+    return reply.type('application/zip').send(out);
+  });
 
   // 새 버전 알림: only the 최고관리자 (the one who runs the server and can update it).
   app.get<{ Querystring: { fresh?: string } }>('/api/admin/update', async (req, reply) => {

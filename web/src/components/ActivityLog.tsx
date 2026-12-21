@@ -31,6 +31,7 @@ import {
   FileArchive,
   Laptop,
   MessageCircle,
+  Database,
 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Avatar } from './AppShell';
@@ -102,6 +103,7 @@ const ACTIONS: Record<string, { label: string; icon: ReactNode; tone: Tone }> = 
   'session-end': { label: '기기 로그아웃시킴', icon: <Laptop />, tone: 'admin' },
   'session-end-all': { label: '모든 기기 로그아웃', icon: <Laptop />, tone: 'admin' },
   maintenance: { label: '유지보수 실행', icon: <Wrench />, tone: 'admin' },
+  backup: { label: '백업 내려받기', icon: <Database />, tone: 'admin' },
   setup: { label: '설치 마법사 완료', icon: <Settings />, tone: 'admin' },
   'clear-log': { label: '활동 기록 지움', icon: <Trash2 />, tone: 'admin' },
 };
