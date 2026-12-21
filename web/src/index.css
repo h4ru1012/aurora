@@ -331,8 +331,7 @@
 @keyframes aurora-drop {
   from {
     opacity: 0;
-    transform: scale(0.88) translateY(-6px);
-    filter: blur(4px);
+    transform: scale(0.97) translateY(-4px);
   }
 }
 @keyframes aurora-slide {
@@ -516,7 +515,8 @@
 }
 @utility anim-drop {
   transform-origin: var(--radix-dropdown-menu-content-transform-origin, var(--radix-popper-transform-origin, top));
-  animation: aurora-drop 320ms var(--ease-spring) backwards;
+  /* No spring here: a menu that grows past its size and back looks like the screen is shaking. */
+  animation: aurora-drop 180ms var(--ease-out) backwards;
 }
 @utility anim-sheet {
   animation: aurora-sheet 420ms var(--ease-out) backwards;
@@ -596,6 +596,17 @@
   background: radial-gradient(circle, color-mix(in srgb, var(--primary) 28%, transparent), transparent 70%);
 }
 
+/*
+ * An open menu or dialog locks the page (react-remove-scroll) and hides its scrollbar, which made the whole window
+ * widen and narrow again. With a mouse the scrollbar stays: the wheel is held by the lock's own listener.
+ */
+@media (pointer: fine) {
+  html body[data-scroll-locked] {
+    overflow: visible !important;
+    margin-right: 0 !important;
+  }
+}
+
 /* Buttons: a little squash when pressed, and a sheen sweeping over the filled ones on hover. */
 [data-slot='button'] {
   position: relative;
@@ -609,7 +620,8 @@
     opacity 150ms,
     transform 160ms var(--ease-spring);
 }
-[data-slot='button']:active:not(:disabled) {
+/* Not the ones that open a menu: the menu takes the pointer at once, so the squash would snap back halfway. */
+[data-slot='button']:active:not(:disabled):not([aria-haspopup='menu']) {
   transform: scale(0.95);
 }
 [data-slot='button'][data-variant='primary']::after {
