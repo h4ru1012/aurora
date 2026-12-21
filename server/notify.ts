@@ -169,6 +169,7 @@ async function flush(): Promise<void> {
     return;
   }
   const batch = queue.splice(0, fitting(queue.map((q) => q.item)));
+  if (!batch.length) return; // all taken back (retract) while waiting
   sending = true;
   try {
     const r = await post(url, { username: config.siteName.slice(0, 80), embeds: batch.map((q) => q.item) });

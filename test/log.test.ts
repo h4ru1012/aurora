@@ -14,7 +14,7 @@ Object.assign(process.env, { DATA_DIR: path.join(tmp, 'db'), FILES_ROOT: files, 
 const { db } = await import('../server/db.ts');
 const { updateSettings, SETTING_KEYS, NOTIFY_GROUP_KEYS } = await import('../server/settings.ts');
 const { SETTING_LABEL, GROUP_LABEL, settingChange } = await import('../server/settinglabels.ts');
-const { embed, fitting, notify, NOTIFY_GROUPS, serverAlert } = await import('../server/notify.ts');
+const { embed, fitting, notify, NOTIFY_GROUPS, retract, serverAlert } = await import('../server/notify.ts');
 const { followMovedFolders, rememberFolders } = await import('../server/follow.ts');
 const { purgeOldCodes } = await import('../server/email.ts');
 
@@ -23,11 +23,15 @@ after(() => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
+let posted = 0;
 type Sent = { embeds: { title: string; description?: string; fields: { value: string }[] }[] };
 let sent: Sent[] = [];
 /** What the pretend Discord answers, one after another (then 204). */
 let answers: (number | 'down')[] = [];
 globalThis.fetch = (async (_url: string, init: { body: string }) => {
+  posted++;
+  const body = JSON.parse(init.body) as Sent;
+  if (!body.embeds.length) return new Response(null, { status: 400 }); // Discord refuses a message with nothing in it
   const a = answers.shift() ?? 204;
   if (a === 'down') throw new TypeError('fetch failed');
   if (a === 429) return new Response(JSON.stringify({ retry_after: 0.3 }), { status: 429 });
@@ -145,4 +149,13 @@ test('an address waiting to be confirmed is kept until it is', () => {
   for (const id of [waiting, done]) db.prepare("INSERT INTO email_codes (user_id, email, purpose, code_hash, created_at, expires_at) VALUES (?, 'a@example.com', 'signup', 'x', 0, 0)").run(id);
   purgeOldCodes();
   assert.deepEqual((db.prepare('SELECT user_id FROM email_codes').all() as { user_id: number }[]).map((r) => r.user_id), [waiting]);
+});
+
+test('an alert taken back before it went out sends nothing at all', async () => {
+  updateSettings({ discordWebhook: 'https://discord.com/api/webhooks/1/abc', discordEvents: ['read'] });
+  const before = posted;
+  // The page's own first folder-open, taken back by the visit line right after it.
+  retract(notify({ ...base, action: 'browse', path: '사진' }));
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(posted, before);
 });
