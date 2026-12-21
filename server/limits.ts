@@ -25,10 +25,30 @@ export function startOfToday(): number {
 
 // ------------------------------------------------------------ downloads
 
+/** What counts toward a member's daily amount. */
+const COUNTED = "('download', 'download-part', 'view', 'zip')";
+
+/** Empties the activity log. What each member downloaded today stays counted (as hidden lines), or wiping would refill their daily amount. */
+export function wipeActivity(): number {
+  const today = db
+    .prepare(`SELECT user_id, SUM(bytes) AS n FROM activity WHERE user_id IS NOT NULL AND action IN ${COUNTED} AND at >= ? GROUP BY user_id HAVING n > 0`)
+    .all(startOfToday()) as { user_id: number; n: number }[];
+  db.exec('BEGIN');
+  try {
+    const gone = Number(db.prepare('DELETE FROM activity').run().changes);
+    for (const t of today) db.prepare("INSERT INTO activity (user_id, action, path, bytes, at) VALUES (?, 'download-part', '', ?, ?)").run(t.user_id, t.n, Date.now());
+    db.exec('COMMIT');
+    return gone;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
 export function downloadedToday(userId: number): number {
   return (
     db
-      .prepare("SELECT COALESCE(SUM(bytes), 0) AS n FROM activity WHERE user_id = ? AND action IN ('download', 'download-part', 'view', 'zip') AND at >= ?")
+      .prepare(`SELECT COALESCE(SUM(bytes), 0) AS n FROM activity WHERE user_id = ? AND action IN ${COUNTED} AND at >= ?`)
       .get(userId, startOfToday()) as { n: number }
   ).n;
 }

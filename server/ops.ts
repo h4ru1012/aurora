@@ -60,8 +60,12 @@ export function trashItems(rels: string[], userId: number, onTrashed?: (rel: str
     const size = st.isDirectory() ? dirSize(src) : st.size;
     moveFs(src, path.join(TRASH, id));
     db.prepare(
-      'INSERT INTO trash (id, original_path, name, is_dir, size, deleted_by, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO trash (id, original_path, name, is_dir, size, deleted_by, deleted_at, owners_kept) VALUES (?, ?, ?, ?, ?, ?, ?, 1)',
     ).run(id, rel, path.basename(src), st.isDirectory() ? 1 : 0, size, userId, Date.now());
+    // Whose it was (and everything in it), so restoring gives it back to them and not to who deleted it.
+    db.prepare(
+      "INSERT INTO trash_owners (trash_id, path, user_id, at, size) SELECT ?, substr(path, ?), user_id, at, size FROM file_owners WHERE path = ? OR path LIKE ? ESCAPE '\\'",
+    ).run(id, rel.length + 1, rel, `${rel.replace(/[\\%_]/g, '\\$&')}/%`);
     onTrashed?.(rel);
     n++;
   }
@@ -88,8 +92,11 @@ export function restoreTrash(ids: string[]): string[] {
     fs.mkdirSync(parentAbs, { recursive: true });
     const name = freeName(parentAbs, item.name);
     moveFs(path.join(TRASH, id), path.join(parentAbs, name));
+    const rel = parentRel ? `${parentRel}/${name}` : name;
+    db.prepare('INSERT OR REPLACE INTO file_owners (path, user_id, at, size) SELECT ? || path, user_id, at, size FROM trash_owners WHERE trash_id = ?').run(rel, id);
+    db.prepare('DELETE FROM trash_owners WHERE trash_id = ?').run(id);
     db.prepare('DELETE FROM trash WHERE id = ?').run(id);
-    restored.push(parentRel ? `${parentRel}/${name}` : name);
+    restored.push(rel);
   }
   return restored;
 }
@@ -98,6 +105,7 @@ export function purgeTrash(ids: string[] | 'all'): number {
   const items = ids === 'all' ? listTrash() : ids.map((id) => db.prepare('SELECT * FROM trash WHERE id = ?').get(id) as TrashItem | undefined).filter((x): x is TrashItem => !!x);
   for (const item of items) {
     fs.rmSync(path.join(TRASH, item.id), { recursive: true, force: true });
+    db.prepare('DELETE FROM trash_owners WHERE trash_id = ?').run(item.id);
     db.prepare('DELETE FROM trash WHERE id = ?').run(item.id);
   }
   return items.length;

@@ -2080,3 +2080,53 @@ test('activity log: one opening is one line, a cached copy still counts, and lin
   assert.deepEqual(wiped.map((l) => l.action), ['clear-log']);
   assert.ok(wiped[0].ip);
 });
+
+test('restoring gives a file back to its owner; wiping the log keeps what was downloaded today', async () => {
+  const m = new Client();
+  const inv = (await admin.req('POST', '/api/admin/invites', { days: 1, maxUses: 1 })).json.invite.code;
+  const joined = await fetch(base + '/api/auth/signup', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: base, 'x-forwarded-for': '203.0.113.250' }, // sign-ups are limited per address
+    body: JSON.stringify({ agree: true, username: 'owner1', name: '주인', password: 'owner1-pass', inviteCode: inv }),
+  });
+  assert.equal(joined.status, 201);
+  const id = (await admin.req('GET', '/api/admin/users')).json.users.find((u: { username: string }) => u.username === 'owner1').id;
+  fs.mkdirSync(path.join(files, '되살림'), { recursive: true });
+  await admin.req('PATCH', `/api/admin/users/${id}`, {
+    status: 'active',
+    folders: [{ path: '되살림', perms: ['list', 'open', 'download', 'upload', 'mkdir', 'edit', 'delete'], ownOnly: true }],
+    downloadDailyGB: 10 / 1024 / 1024, // 10 KB a day
+  });
+  assert.equal((await m.req('POST', '/api/auth/login', { username: 'owner1', password: 'owner1-pass' })).status, 200);
+  const put = async (c: Client, dir: string, name: string, size: number) => {
+    const up = (await c.req('POST', '/api/uploads', { dir, name, size })).json;
+    assert.equal((await c.req('PUT', `/api/uploads/${up.id}?offset=0`, undefined, Buffer.alloc(size, 1))).status, 200);
+  };
+  const uploaded = async () => (await m.req('GET', '/api/me/usage')).json.uploaded as number;
+  // A folder of theirs with their file and one of the admin's in it.
+  assert.equal((await m.req('POST', '/api/fs/mkdir', { path: '되살림', name: '묶음_1' })).status, 201);
+  await put(m, '되살림/묶음_1', '내것.bin', 6 * 1024);
+  await put(admin, '되살림/묶음_1', '관리자것.bin', 100);
+  assert.equal(await uploaded(), 6 * 1024);
+
+  assert.equal((await admin.req('POST', '/api/fs/delete', { paths: ['되살림/묶음_1'] })).status, 200);
+  assert.equal(await uploaded(), 0);
+  const item = (await admin.req('GET', '/api/trash')).json.items.find((t: { originalPath: string }) => t.originalPath === '되살림/묶음_1');
+  fs.mkdirSync(path.join(files, '되살림', '묶음_1')); // the name is taken meanwhile: it comes back as "묶음_1 (1)"
+  const back = (await admin.req('POST', '/api/trash/restore', { ids: [item.id] })).json.paths[0] as string;
+  assert.equal(back, '되살림/묶음_1 (1)');
+  assert.equal(await uploaded(), 6 * 1024);
+  assert.equal((await m.req('POST', '/api/fs/rename', { path: `${back}/관리자것.bin`, name: 'x.bin' })).status, 403);
+  assert.equal((await m.req('POST', '/api/fs/rename', { path: `${back}/내것.bin`, name: '바꿈.bin' })).status, 200);
+
+  // 6 KB of the 10 KB used; after the log is wiped another 6 KB is still too much, and no odd line shows.
+  const get = () => fetch(`${base}/api/fs/file?dl=1&path=${encodeURIComponent(`${back}/바꿈.bin`)}`, { headers: { cookie: m.cookie } });
+  const one = await get();
+  assert.equal(one.status, 200);
+  await one.arrayBuffer();
+  assert.equal((await get()).status, 429);
+  for (let i = 0; i < 2; i++) assert.equal((await admin.req('POST', '/api/admin/maintenance', { action: 'activity' })).status, 200);
+  assert.equal((await get()).status, 429);
+  const log = (await admin.req('GET', '/api/admin/activity?limit=10')).json.activity as { action: string }[];
+  assert.deepEqual(log.map((l) => l.action), ['clear-log']);
+});

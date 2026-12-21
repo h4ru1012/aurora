@@ -268,6 +268,10 @@ addColumn('user_folders', 'until', 'INTEGER');
 // Who uploaded / created what (for "edit and delete only your own files").
 db.exec(`CREATE TABLE IF NOT EXISTS file_owners (path TEXT PRIMARY KEY, user_id INTEGER NOT NULL, at INTEGER NOT NULL)`);
 addColumn('file_owners', 'size', 'INTEGER NOT NULL DEFAULT 0');
+// Whose the things in the trash were, to give them back when restored. path = inside the item ('' = the item itself).
+db.exec(`CREATE TABLE IF NOT EXISTS trash_owners (trash_id TEXT NOT NULL, path TEXT NOT NULL, user_id INTEGER NOT NULL, at INTEGER NOT NULL, size INTEGER NOT NULL, PRIMARY KEY (trash_id, path))`);
+// 1 = noted in trash_owners when it was deleted (NULL: deleted by an older version, which didn't).
+addColumn('trash', 'owners_kept', 'INTEGER');
 // Share links that stop after so many downloads (NULL = no limit).
 addColumn('shares', 'max_downloads', 'INTEGER');
 addColumn('shares', 'mode', 'TEXT');
@@ -307,6 +311,7 @@ export interface TrashItem {
   size: number;
   deleted_by: number | null;
   deleted_at: number;
+  owners_kept: number | null;
 }
 
 /**
@@ -322,6 +327,7 @@ export function nextUserId(): number {
     used('SELECT MAX(user_id) AS n FROM activity'),
     used('SELECT MAX(user_id) AS n FROM invite_uses'),
     used('SELECT MAX(user_id) AS n FROM file_owners'),
+    used('SELECT MAX(user_id) AS n FROM trash_owners'),
   );
   const id = last + 1;
   db.prepare("INSERT INTO id_seq (name, value) VALUES ('users', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value").run(id);

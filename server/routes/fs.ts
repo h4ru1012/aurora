@@ -611,7 +611,8 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
         for (const p of restoreTrash([item.id])) {
           paths.push(p);
           audit(req, 'restore', { path: p });
-          claimTree(p, item.deleted_by); // theirs again (own-files-only editing, upload quota)
+          // Its owners came back with it. Deleted by an older version: nobody noted them, so it goes to who deleted it.
+          if (!item.owners_kept) claimTree(p, item.deleted_by);
         }
       }
       forgetFolderSizes();

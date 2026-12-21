@@ -11,7 +11,7 @@ import { chromium, type Browser, type Page } from 'playwright-core';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = path.join(root, 'data', `web-${process.pid}`);
 const files = path.join(tmp, 'files');
-const PORT = 3700 + (process.pid % 90);
+const PORT = 3600 + (process.pid % 90);
 const base = `http://localhost:${PORT}`;
 const built = fs.existsSync(path.join(root, 'web', 'dist', 'index.html'));
 let server: ChildProcess;

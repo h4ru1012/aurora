@@ -11,6 +11,7 @@ import { newZip, purgeOldTrash } from '../ops.ts';
 import { cleanCdnDomain, getSettings, updateSettings } from '../settings.ts';
 import { SKY_CITIES } from '../skycities.ts';
 import { contentDisposition, fail, localDate, randomId, sha256 } from '../util.ts';
+import { wipeActivity } from '../limits.ts';
 import { invalidateUsage } from './fs.ts';
 import { purgeStaleUploads } from './upload.ts';
 import { audit } from '../audit.ts';
@@ -376,9 +377,9 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
         return { message: '데이터베이스를 정리했어요.' };
       }
       case 'activity': {
-        const r = db.prepare('DELETE FROM activity').run();
-        audit(req, 'clear-log', { detail: `${r.changes}개` }); // the first line of the new log: who, when, from where
-        return { message: `활동 기록 ${r.changes}개를 지웠어요.` };
+        const gone = wipeActivity();
+        audit(req, 'clear-log', { detail: `${gone}개` }); // the first line of the new log: who, when, from where
+        return { message: `활동 기록 ${gone}개를 지웠어요.` };
       }
       default:
         return fail(reply, 400, '모르는 작업이에요.');
