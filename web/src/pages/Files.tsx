@@ -110,6 +110,7 @@ export const fsPreviewSource: PreviewSource = {
   info: (rel) => api.get<{ media: MediaInfo }>(`/api/fs/info?path=${encodeURIComponent(rel)}`),
   subtitles: (rel) => api.get(`/api/fs/subtitles?path=${encodeURIComponent(rel)}`),
   subtitle: (rel) => `/api/fs/subtitle?path=${encodeURIComponent(rel)}`,
+  play: (rel, t) => `/api/fs/play?path=${encodeURIComponent(rel)}&t=${Math.round(t)}`,
 };
 
 const hasThumb = (e: Entry) => e.kind === 'image' || e.kind === 'video';

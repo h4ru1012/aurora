@@ -1356,6 +1356,28 @@ test('review 3: look-alike usernames, no free text in code mails, ffmpeg reads o
   }
 });
 
+test('변환해서 재생: a video the browser cannot play comes back as fragmented MP4 (H.264 + AAC)', async () => {
+  const ff = process.env.FFMPEG_PATH || 'ffmpeg';
+  const src = path.join(files, '사진', '옛날.avi');
+  // MPEG-4 Part 2 video with MP2 sound in AVI: no browser plays this.
+  const made = spawnSync(ff, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=160x120:rate=10', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '3', '-c:v', 'mpeg4', '-c:a', 'mp2', src]);
+  if (made.status !== 0) return; // no ffmpeg here
+  const res = await fetch(`${base}/api/fs/play?path=${encodeURIComponent('사진/옛날.avi')}`, { headers: { cookie: admin.cookie } });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'video/mp4');
+  const out = Buffer.from(await res.arrayBuffer());
+  assert.ok(out.length > 1000);
+  assert.equal(out.subarray(4, 8).toString(), 'ftyp');
+  assert.ok(out.includes(Buffer.from('avc1')) && out.includes(Buffer.from('mp4a')));
+  // From the middle on, too; and only videos.
+  const mid = await fetch(`${base}/api/fs/play?path=${encodeURIComponent('사진/옛날.avi')}&t=1`, { headers: { cookie: admin.cookie } });
+  assert.equal(mid.status, 200);
+  assert.ok((await mid.arrayBuffer()).byteLength > 1000);
+  assert.equal((await admin.req('GET', `/api/fs/play?path=${encodeURIComponent('CDN/a.css')}`)).status, 400);
+  assert.equal((await new Client().req('GET', `/api/fs/play?path=${encodeURIComponent('사진/옛날.avi')}`)).status, 401);
+  fs.rmSync(src, { maxRetries: 20, retryDelay: 100 }); // ffmpeg may still be letting go of it (Windows)
+});
+
 test('per-person caps: zip links and unfinished uploads (oldest dropped first)', async () => {
   const zips: string[] = [];
   for (let i = 0; i < 21; i++) zips.push((await admin.req('POST', '/api/fs/zip', { paths: ['CDN/a.css'] })).json.url);

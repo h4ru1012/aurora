@@ -60,7 +60,7 @@ function run(cmd: string, args: string[], timeoutMs: number): Promise<Buffer> {
  * The only containers ffmpeg/ffprobe may read. Without this, a file named .mp4 that is really a playlist
  * (HLS, concat…) could make ffmpeg open other files on the server and show them in a thumbnail.
  */
-const FORMATS = ['-format_whitelist', 'mov,matroska,avi,asf,flv,mpegts,mpeg,mp3,aac,flac,wav,ogg'];
+export const FORMATS = ['-format_whitelist', 'mov,matroska,avi,asf,flv,mpegts,mpeg,mp3,aac,flac,wav,ogg'];
 
 const ffprobePath = () =>
   config.ffmpegPath === 'ffmpeg' ? 'ffprobe' : config.ffmpegPath.replace(/ffmpeg(\.exe)?$/i, 'ffprobe$1');

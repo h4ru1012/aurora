@@ -14,6 +14,73 @@ export interface PreviewSource {
   /** Subtitle files beside a video (logged-in pages only). */
   subtitles?: (rel: string) => Promise<{ tracks: { path: string; label: string; lang: string }[] }>;
   subtitle?: (rel: string) => string;
+  /** The video converted on the server (H.264/AAC) from `t` seconds on, for what the browser can't play. */
+  play?: (rel: string, t: number) => string;
+}
+
+/** Codecs every current browser plays; anything else may come out silent, black or not at all. */
+const PLAYS = {
+  video: new Set(['h264', 'vp8', 'vp9', 'av1']),
+  audio: new Set(['aac', 'mp3', 'opus', 'vorbis', 'flac']),
+};
+function mayNotPlay(codec?: string): boolean {
+  if (!codec) return false;
+  const [v, a] = codec.split(' / ');
+  return (!!v && !PLAYS.video.has(v)) || (!!a && !PLAYS.audio.has(a));
+}
+
+/** A converted stream can't be seeked by the player itself: a bar of our own starts a new stream at that spot. */
+function ConvertedVideo({ at, duration, poster }: { at: (t: number) => string; duration?: number; poster: string }) {
+  const [t, setT] = useState(0);
+  const [now, setNow] = useState(0);
+  const [drag, setDrag] = useState<number | null>(null);
+  const [failed, setFailed] = useState(false);
+  const commit = () => {
+    if (drag === null) return;
+    setT(drag);
+    setNow(0);
+    setDrag(null);
+    setFailed(false);
+  };
+  const pos = drag ?? t + now;
+  return (
+    <div className="grid max-h-full w-full max-w-5xl content-center justify-items-center gap-3">
+      {failed ? (
+        <p className="max-w-xs text-center text-sm text-muted-foreground">변환해서도 재생하지 못했어요. 다른 영상을 변환하고 있으면 잠시 뒤에 다시 해 주세요.</p>
+      ) : (
+        <video
+          key={t}
+          src={at(t)}
+          poster={t === 0 ? poster : undefined}
+          controls
+          autoPlay
+          playsInline
+          className="max-h-[calc(100dvh-14rem)] max-w-full rounded-lg bg-black shadow-[0_30px_80px_rgba(0,0,0,0.5)]"
+          onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)}
+          onError={() => setFailed(true)}
+        />
+      )}
+      {!!duration && (
+        <div className="flex w-full max-w-2xl items-center gap-3 text-xs tabular-nums text-muted-foreground">
+          <span>{formatDuration(pos)}</span>
+          <input
+            type="range"
+            aria-label="재생 위치"
+            min={0}
+            max={Math.floor(duration)}
+            step={1}
+            value={Math.min(pos, duration)}
+            onChange={(e) => setDrag(Number(e.target.value))}
+            onPointerUp={commit}
+            onKeyUp={commit}
+            className="flex-1 accent-[var(--primary)]"
+          />
+          <span>{formatDuration(duration)}</span>
+        </div>
+      )}
+      <p className="text-center text-xs text-muted-foreground">브라우저가 바로 못 트는 형식이라 서버에서 바꿔 가며 보여 줘요. 위치는 아래 막대로 옮겨요.</p>
+    </div>
+  );
 }
 
 function TextView({ url }: { url: string }) {
@@ -32,7 +99,10 @@ function TextView({ url }: { url: string }) {
           // keep utf-8
         }
       }
-      return { text, truncated: res.status === 206 && buf.byteLength >= 524288 };
+      return {
+        text,
+        truncated: res.status === 206 && buf.byteLength >= 524288,
+      };
     },
   });
   if (isLoading) return <Spinner />;
@@ -47,6 +117,13 @@ function TextView({ url }: { url: string }) {
 
 function Stage({ entry, src, download }: { entry: Entry; src: PreviewSource; download: boolean }) {
   const [failed, setFailed] = useState(false);
+  const [converted, setConverted] = useState(false);
+  const media = useQuery({
+    queryKey: ['info', entry.path, entry.mtime],
+    queryFn: () => src.info(entry.path),
+    enabled: entry.kind === 'video' && !!src.play,
+    staleTime: 300_000,
+  });
   const subs = useQuery({
     queryKey: ['subtitles', entry.path],
     queryFn: () => src.subtitles!(entry.path),
@@ -57,12 +134,16 @@ function Stage({ entry, src, download }: { entry: Entry; src: PreviewSource; dow
   useEffect(() => {
     setFailed(false);
     setUseThumb(false);
+    setConverted(false);
   }, [entry.path]);
 
   const cantPlay = (
     <div className="grid place-items-center gap-4 text-center">
       <FileIcon kind={entry.kind} name={entry.name} size="lg" />
-      <p className="max-w-xs text-sm text-muted-foreground">브라우저에서 바로 열 수 없는 형식이에요.{download ? ' 내려받아서 보세요.' : ''}</p>
+      <p className="max-w-xs text-sm text-muted-foreground">
+        브라우저에서 바로 열 수 없는 형식이에요.
+        {download ? ' 내려받아서 보세요.' : ''}
+      </p>
       {download && (
         <Button variant="primary" asChild>
           <a href={src.file(entry.path, true)}>
@@ -88,24 +169,36 @@ function Stage({ entry, src, download }: { entry: Entry; src: PreviewSource; dow
         />
       );
     case 'video':
+      if (converted && src.play) return <ConvertedVideo at={(t) => src.play!(entry.path, t)} duration={media.data?.media.duration} poster={src.thumb(entry.path, 960)} />;
       if (failed) return cantPlay;
       // A moment for the subtitle list: a track added after the video starts isn't turned on by itself.
       if (subs.isLoading) return <Spinner />;
       return (
-        <video
-          key={entry.path}
-          src={src.file(entry.path)}
-          poster={src.thumb(entry.path, 960)}
-          controls
-          autoPlay
-          playsInline
-          className="max-h-full max-w-full rounded-lg bg-black shadow-[0_30px_80px_rgba(0,0,0,0.5)]"
-          onError={() => setFailed(true)}
-        >
-          {/* The first subtitle shows by default; the player's menu switches or hides them. */}
-          {src.subtitle &&
-            subs.data?.tracks.map((t, i) => <track key={t.path} kind="subtitles" src={src.subtitle!(t.path)} srcLang={t.lang} label={t.label} default={i === 0} />)}
-        </video>
+        <div className="grid max-h-full max-w-full content-center justify-items-center gap-3">
+          <video
+            key={entry.path}
+            src={src.file(entry.path)}
+            poster={src.thumb(entry.path, 960)}
+            controls
+            autoPlay
+            playsInline
+            className={cn(
+              'max-h-full max-w-full rounded-lg bg-black shadow-[0_30px_80px_rgba(0,0,0,0.5)]',
+              src.play && mayNotPlay(media.data?.media.codec) && 'max-h-[calc(100dvh-12rem)]',
+            )}
+            // Not playable here: the server converts it instead (logged-in pages).
+            onError={() => (src.play ? setConverted(true) : setFailed(true))}
+          >
+            {/* The first subtitle shows by default; the player's menu switches or hides them. */}
+            {src.subtitle &&
+              subs.data?.tracks.map((t, i) => <track key={t.path} kind="subtitles" src={src.subtitle!(t.path)} srcLang={t.lang} label={t.label} default={i === 0} />)}
+          </video>
+          {src.play && mayNotPlay(media.data?.media.codec) && (
+            <Button variant="glass" size="sm" onClick={() => setConverted(true)}>
+              소리나 화면이 안 나오면 변환해서 보기
+            </Button>
+          )}
+        </div>
       );
     case 'audio':
       return (
@@ -138,7 +231,11 @@ function InfoRow({ icon, label, children }: { icon: ReactNode; label: string; ch
 }
 
 function InfoPanel({ entry, src, extra }: { entry: Entry; src: PreviewSource; extra?: ReactNode }) {
-  const { data } = useQuery({ queryKey: ['info', entry.path, entry.mtime], queryFn: () => src.info(entry.path), staleTime: 300_000 });
+  const { data } = useQuery({
+    queryKey: ['info', entry.path, entry.mtime],
+    queryFn: () => src.info(entry.path),
+    staleTime: 300_000,
+  });
   const m = data?.media;
   return (
     <div className="grid gap-1">
@@ -238,7 +335,11 @@ export function Preview({
   });
 
   useEffect(() => {
-    strip.current?.querySelector<HTMLElement>(`[data-i="${index}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+    strip.current?.querySelector<HTMLElement>(`[data-i="${index}"]`)?.scrollIntoView({
+      block: 'nearest',
+      inline: 'center',
+      behavior: 'smooth',
+    });
   }, [index]);
 
   if (!entry) return null;
@@ -273,7 +374,12 @@ export function Preview({
 
         <div
           className="relative flex min-h-0 flex-1 items-center justify-center px-3 pb-3 sm:px-20"
-          onTouchStart={(e) => (touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
+          onTouchStart={(e) =>
+            (touch.current = {
+              x: e.touches[0].clientX,
+              y: e.touches[0].clientY,
+            })
+          }
           onTouchEnd={(e) => {
             const t = touch.current;
             touch.current = null;

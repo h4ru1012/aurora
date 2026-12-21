@@ -42,6 +42,7 @@ import { getSettings, updateSettings } from '../settings.ts';
 import { CONTAINER_DIR, containerNameOf, ensureContainer, isContainerRoot, retireContainer } from '../containers.ts';
 import { bumpGrants } from '../groups.ts';
 import { limitViewing, memberThrottle, through } from '../throttle.ts';
+import { startTranscode, transcodeBusy } from '../transcode.ts';
 
 /** Turns PathError / fs errors into a JSON reply; rethrows anything else. */
 export function handleFsError(reply: FastifyReply, err: unknown): FastifyReply {
@@ -266,6 +267,35 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
           else if (counts) audit(req, 'download-part', { path: rel, bytes });
         },
       });
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
+  // 변환해서 재생: the same video as H.264/AAC from `t` seconds on (seeking starts a new stream).
+  app.get<{ Querystring: { path?: string; t?: string } }>('/api/fs/play', { preHandler: requireUser }, async (req, reply) => {
+    try {
+      const rel = cleanRel(req.query.path);
+      const u = user(req);
+      assertCan(u, rel, 'open');
+      const abs = absPath(rel);
+      if (kindOf(rel, false) !== 'video' || !fs.statSync(abs).isFile()) throw new PathError(400, '영상 파일이 아니에요.');
+      const counts = limitViewing();
+      if (counts) assertDownloadAllowed(u, 1);
+      if (transcodeBusy()) throw new PathError(503, '지금 다른 영상을 변환하고 있어요. 잠시 뒤에 다시 해 주세요.');
+      const t = Math.max(0, Math.min(Number(req.query.t) || 0, 24 * 3600));
+      const info = await mediaInfo(abs);
+      const { proc, stop } = startTranscode(abs, t, info);
+      let sent = 0;
+      proc.stdout!.on('data', (b: Buffer) => (sent += b.length));
+      reply.raw.on('close', () => {
+        stop();
+        // Viewing counts toward the daily amount when 관리 → 설정 says so: by what was really sent.
+        if (t === 0 || counts) audit(req, 'view', { path: rel, bytes: counts ? sent : 0, detail: t === 0 ? '변환해서 재생' : `변환해서 재생 · ${Math.round(t)}초부터` });
+      });
+      const limit = counts ? memberThrottle(u, 'down') : null;
+      reply.header('cache-control', 'no-store');
+      return reply.type('video/mp4').send(limit ? proc.stdout!.pipe(limit) : proc.stdout!);
     } catch (err) {
       return handleFsError(reply, err);
     }
