@@ -18,7 +18,7 @@ function SubfolderPicker({ open, onClose, onPick, taken }: { open: boolean; onCl
   const [dir, setDir] = useState('');
   const { data, isLoading } = useQuery({
     queryKey: ['list', dir],
-    queryFn: () => api.get<{ entries: Entry[] }>(`/api/fs/list?path=${encodeURIComponent(dir)}`),
+    queryFn: () => api.get<{ entries: Entry[] }>(`/api/fs/list?refresh=1&path=${encodeURIComponent(dir)}`),
     enabled: open,
   });
   const folders = (data?.entries ?? []).filter((e) => e.kind === 'folder').sort((a, b) => a.name.localeCompare(b.name, 'ko'));

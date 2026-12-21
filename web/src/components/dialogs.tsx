@@ -275,7 +275,7 @@ export function MoveDialog({
   const root = place === 'box' ? boxRoot! : '';
   const { data, isLoading } = useQuery({
     queryKey: ['list', dir],
-    queryFn: () => api.get<{ entries: Entry[] }>(`/api/fs/list?path=${encodeURIComponent(dir)}`),
+    queryFn: () => api.get<{ entries: Entry[] }>(`/api/fs/list?refresh=1&path=${encodeURIComponent(dir)}`),
     enabled: open && place !== null,
   });
   const folders = (data?.entries ?? []).filter((e) => e.kind === 'folder' && !paths.includes(e.path)).sort((a, b) => a.name.localeCompare(b.name, 'ko'));

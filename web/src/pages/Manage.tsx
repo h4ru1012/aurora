@@ -521,7 +521,7 @@ const NOTIFY_GROUPS = [
   { value: 'write', label: '편집', hint: '올리기, 새 폴더, 이름 바꾸기, 옮기기, 삭제, 되살리기' },
   { value: 'share', label: '공유', hint: '공유 링크 만들기·끄기, 방문자가 열거나 내려받음' },
   { value: 'admin', label: '관리', hint: '승인·거절, 권한, 초대 코드, 설정 변경, IP 차단 풀기' },
-  { value: 'read', label: '읽기', hint: '폴더 열기, 파일 열기·내려받기, 검색' },
+  { value: 'read', label: '읽기', hint: '화면·폴더 열기, 파일 열기·내려받기, 검색' },
 ];
 
 function minutesInWords(m: number) {

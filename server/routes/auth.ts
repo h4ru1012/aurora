@@ -21,7 +21,7 @@ import { needsSetup } from './setup.ts';
 import { db, DEFAULT_PERMS, nextUserId, type Invite, type User } from '../db.ts';
 import { fail, randomId } from '../util.ts';
 import { checkCode as checkOtp, newRecoveryCodes, newSecret, otpUri, qrSvg, recoveryHash } from '../totp.ts';
-import { audit } from '../audit.ts';
+import { audit, auditPage } from '../audit.ts';
 import { ACCOUNT_LOCKED_MESSAGE, accountLocked, BLOCKED_MESSAGE, isBlockedReq, recordLoginFailure } from '../blocks.ts';
 import { clientInfo } from '../audit.ts';
 import { groups } from '../groups.ts';
@@ -528,6 +528,12 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
+  // The page says which tab was opened (folders are logged when they are listed): "최근 파일 접속" in the log.
+  app.post<{ Body: { page?: unknown } }>('/api/me/page', { preHandler: requireUser }, async (req) => {
+    if (typeof req.body?.page === 'string') auditPage(req, req.body.page);
+    return { ok: true };
+  });
+
   app.get('/api/me/usage', { preHandler: requireUser }, async (req) => usageOf(currentUser(req)!));
 
   /** A member's own activity log (newest first, "더 보기" with before=<id>). */
@@ -538,7 +544,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const rows = db
       .prepare(
         `SELECT id, action, path, bytes, at, ip, country, ua, detail, user_id AS userId, ? AS username, ? AS name
-         FROM activity WHERE user_id = ? AND id < ? AND action NOT IN ('browse', 'download-part') ORDER BY id DESC LIMIT ?`,
+         FROM activity WHERE user_id = ? AND id < ? AND action NOT IN ('browse', 'page', 'download-part') ORDER BY id DESC LIMIT ?`,
       )
       .all(u.username, u.name, u.id, before, limit + 1) as { id: number }[];
     return { activity: rows.slice(0, limit), more: rows.length > limit };

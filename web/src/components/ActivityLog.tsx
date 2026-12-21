@@ -32,6 +32,7 @@ import {
   Laptop,
   MessageCircle,
   Database,
+  AppWindow,
 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Avatar } from './AppShell';
@@ -64,6 +65,7 @@ const ACTIONS: Record<string, { label: string; icon: ReactNode; tone: Tone }> = 
   '2fa-off': { label: '2단계 인증 끔', icon: <ShieldAlert />, tone: 'auth' },
   '2fa-recovery': { label: '복구 코드 새로 받음', icon: <ShieldCheck />, tone: 'auth' },
   browse: { label: '폴더 열기', icon: <FolderOpen />, tone: 'read' },
+  page: { label: '화면 열기', icon: <AppWindow />, tone: 'read' },
   view: { label: '열어 보기', icon: <Eye />, tone: 'read' },
   download: { label: '내려받기', icon: <Download />, tone: 'read' },
   zip: { label: 'zip 내려받기', icon: <FileArchive />, tone: 'read' },
@@ -174,7 +176,8 @@ function Row({ r }: { r: ActivityRow }) {
   const known = ACTIONS[r.action] ?? { label: r.action, icon: <Activity />, tone: 'read' as Tone };
   // Opening a place rather than a folder: 스토리지 itself, the 컨테이너 list, or someone's 컨테이너 (same as server/notify.ts).
   const place =
-    r.action !== 'browse' ? null
+    r.action === 'page' && r.detail ? `${r.detail} 접속`
+    : r.action !== 'browse' ? null
     : r.path === '' ? '스토리지 접속'
     : r.path === '컨테이너' ? '컨테이너 접속'
     : /^컨테이너\/[^/]+$/.test(r.path) ? (r.role === 'admin' ? '컨테이너 열기' : '컨테이너 접속')
@@ -200,7 +203,8 @@ function Row({ r }: { r: ActivityRow }) {
           <span className="min-w-0 truncate text-[13px] text-text-2">
             {r.path && <span>/{r.path}</span>}
             {r.path && r.detail && <span className="text-muted-foreground"> · </span>}
-            {r.detail && <span className="text-muted-foreground">{r.detail}</span>}
+            {/* A tab's name is already in the label. */}
+            {r.detail && r.action !== 'page' && <span className="text-muted-foreground">{r.detail}</span>}
           </span>
         </span>
         <span className="col-start-2 mt-1 min-w-0 truncate text-xs text-text-2 xl:col-start-auto xl:mt-0">

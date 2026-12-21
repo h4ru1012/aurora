@@ -1289,6 +1289,14 @@ test('review 2: error replies, links follow their maker, log wipe, a resent last
     await new Promise((r) => setTimeout(r, 1100));
     assert.equal((await admin.req('GET', '/api/fs/list?path=' + encodeURIComponent('사진'))).status, 200);
     assert.equal(await adminLines('browse'), b0 + 2);
+    // Tabs that aren't folders are logged by name; the admin's tabs only for admins, unknown ones never.
+    const opened = async (c: Client, page: string) => assert.equal((await c.req('POST', '/api/me/page', { page })).status, 200);
+    for (const p of ['/recent', '/admin', '/nowhere', 'constructor']) await opened(admin, p);
+    for (const p of ['/trash', '/admin', '/storage']) await opened(m, p);
+    const pages = async (user: number) => ((await admin.req('GET', `/api/admin/activity?action=page&user=${user}&limit=50`)).json.activity as { detail: string }[]).map((r) => r.detail);
+    assert.deepEqual(await pages(adminId), ['관리', '최근 파일']);
+    assert.deepEqual(await pages(id), ['휴지통']);
+    assert.equal((await new Client().req('POST', '/api/me/page', { page: '/recent' })).status, 401);
     // Each line carries the person's role (the screen names a 컨테이너 opened by an admin differently).
     const rows = (await admin.req('GET', `/api/admin/activity?action=browse&limit=5`)).json.activity as { userId: number; role: string }[];
     assert.equal(rows.find((r) => r.userId === adminId)?.role, 'admin');

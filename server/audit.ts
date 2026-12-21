@@ -89,7 +89,19 @@ const visitOpens = new Map<string, { at: number; matches: (path: string) => bool
  * moment later the person reloads. The visit line then takes back that folder-open line and its alert.
  */
 const lastBrowse = new Map<string, { at: number; path: string; line: { id: number; note: object | null } }>();
+/** The tabs that aren't a folder, by address: their names in the log ("최근 파일 접속"). Same addresses as web App.tsx. */
+export const PAGES: Record<string, string> = {
+  '/recent': '최근 파일',
+  '/storage': '저장 공간',
+  '/shares': '공유 링크',
+  '/trash': '휴지통',
+  '/me': '내 정보',
+  '/admin': '관리',
+};
+const ADMIN_PAGES = new Set(['/storage', '/admin']);
+
 function opensFolder(page: string): ((path: string) => boolean) | null {
+  if (PAGES[page]) return (p) => p === page;
   if (page === '/' || page === '/files' || page === '/files/') return (p) => p === '';
   if (page.startsWith('/files/')) {
     const rel = page.slice('/files/'.length).replace(/\/+$/, '');
@@ -127,13 +139,13 @@ export function auditVisit(req: FastifyRequest, previewBot = false): void {
     const before = lastBrowse.get(key);
     lastBrowse.delete(key);
     if (matches && before && now - before.at < 15_000 && matches(before.path)) {
-      db.prepare("DELETE FROM activity WHERE id = ? AND action = 'browse'").run(before.line.id);
+      db.prepare("DELETE FROM activity WHERE id = ? AND action IN ('browse', 'page')").run(before.line.id);
       retract(before.line.note);
     } else if (matches) {
       if (visitOpens.size > 5000) visitOpens.clear();
       visitOpens.set(key, { at: now, matches });
     }
-    const where = page.startsWith('/s/') ? '공유 링크' : page.startsWith('/admin') || page.startsWith('/manage') ? '관리' : u ? '' : '로그인 화면';
+    const where = page.startsWith('/s/') ? '공유 링크' : page.startsWith('/admin') || page.startsWith('/manage') ? '관리' : u ? (PAGES[page] ?? '') : '로그인 화면';
     audit(req, 'visit', { detail: [where, page !== '/' ? page : ''].filter(Boolean).join(' · ') || undefined });
   } catch {
     // ignore
@@ -146,6 +158,17 @@ export function auditVisit(req: FastifyRequest, previewBot = false): void {
  */
 const recentBrowse = new Map<string, number>();
 export function auditBrowse(req: FastifyRequest, path: string): void {
+  logOpen(req, path, () => audit(req, 'browse', { path }));
+}
+
+/** Someone opened a tab that isn't a folder (the page says so itself). Unknown addresses and tabs not theirs: nothing. */
+export function auditPage(req: FastifyRequest, page: string): void {
+  if (!Object.hasOwn(PAGES, page) || (ADMIN_PAGES.has(page) && currentUser(req)?.role !== 'admin')) return;
+  logOpen(req, page, () => audit(req, 'page', { detail: PAGES[page] }));
+}
+
+/** `path`: the folder, or the tab's address (starts with "/", which no folder path does). */
+function logOpen(req: FastifyRequest, path: string, write: () => ReturnType<typeof audit>): void {
   const u = currentUser(req);
   const key = `${u?.id ?? clientInfo(req).ip}|${path}`;
   const now = Date.now();
@@ -159,7 +182,7 @@ export function auditBrowse(req: FastifyRequest, path: string): void {
     visitOpens.delete(vk);
     if (now - visit.at < 15_000 && visit.matches(path)) return;
   }
-  const line = audit(req, 'browse', { path });
+  const line = write();
   if (lastBrowse.size > 5000) lastBrowse.clear();
   if (line) lastBrowse.set(vk, { at: now, path, line });
 }

@@ -627,6 +627,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const folderInput = useRef<HTMLInputElement>(null);
   const location = useLocation();
   useEffect(() => setDrawer(false), [location.pathname]);
+  // For the activity log: which tab was opened. Folders (스토리지, 컨테이너) are logged when they load.
+  const page = location.pathname.replace(/\/+$/, '');
+  useEffect(() => {
+    if (!/^\/(files|container|search)(\/|$)/.test(page)) void api.post('/api/me/page', { page }).catch(() => {});
+  }, [page]);
   // New files, sign-ups, setting changes... show without reloading.
   useLiveUpdates();
 
