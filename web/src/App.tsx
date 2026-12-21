@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from '@/components/AppShell';
 import { Spinner } from '@/components/ui/misc';
@@ -9,11 +9,13 @@ import { StoragePage } from '@/pages/Storage';
 import { LoginPage } from '@/pages/Login';
 import { MePage, SharesPage, TrashPage } from '@/pages/Other';
 import { ShareViewPage } from '@/pages/ShareView';
-import { ManagePage } from '@/pages/Manage';
-import { SetupPage } from '@/pages/Setup';
 import { ConsentGate, LegalPage } from '@/components/Legal';
 import { EmailGate } from '@/components/EmailCode';
 import { DiscordGate } from '@/components/Discord';
+
+// Only admins open 관리, and setup runs once: they load on first use, so everyone else's first page is smaller.
+const ManagePage = lazy(() => import('@/pages/Manage').then((m) => ({ default: m.ManagePage })));
+const SetupPage = lazy(() => import('@/pages/Setup').then((m) => ({ default: m.SetupPage })));
 
 function Loading() {
   return (
@@ -40,7 +42,11 @@ function RequireUser({ admin, children }: { admin?: boolean; children: ReactNode
   if (data.user.needsConsent) return <ConsentGate user={data.user} />;
   if (data.user.needsEmail) return <EmailGate user={data.user} />;
   if (data.user.needsDiscord) return <DiscordGate user={data.user} />;
-  return <AppShell>{children}</AppShell>;
+  return (
+    <AppShell>
+      <Suspense fallback={<div className="grid h-60 place-items-center"><Spinner /></div>}>{children}</Suspense>
+    </AppShell>
+  );
 }
 
 /** The 관리 page used to live at /manage. */
@@ -63,7 +69,7 @@ export function App() {
       <SkyTestPanel />
       <Routes>
         <Route path="/login" element={<LoginRoute />} />
-        <Route path="/setup" element={<SetupPage />} />
+        <Route path="/setup" element={<Suspense fallback={<Loading />}><SetupPage /></Suspense>} />
         <Route path="/terms" element={<LegalPage which="terms" />} />
         <Route path="/privacy" element={<LegalPage which="privacy" />} />
         <Route path="/s/:id" element={<ShareViewPage />} />

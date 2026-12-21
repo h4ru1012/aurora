@@ -15,6 +15,7 @@ import {
   ownedSet,
   permsAt,
   dirSize,
+  dirSizeFull,
   forgetOwners,
   setOwner,
   cleanName,
@@ -319,7 +320,13 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       let total = 0;
       for (const r of rels) {
         const st = fs.statSync(absPath(r)); // 404 now rather than a broken zip later
-        total += st.isDirectory() ? dirSize(absPath(r)) : st.size;
+        if (!st.isDirectory()) total += st.size;
+        else {
+          // Counted in full (a quick count stops early on huge folders, which would let a big zip past the daily amount).
+          const full = await dirSizeFull(absPath(r));
+          if (!full.complete && u.role !== 'admin' && u.download_daily) throw new PathError(413, '파일이 너무 많아서 한 번에 묶을 수 없어요. 폴더를 나눠서 받아 주세요.');
+          total += full.bytes;
+        }
       }
       assertDownloadAllowed(u, total);
       const base = rels.length === 1 ? rels[0].split('/').pop()! : typeof req.body?.name === 'string' && req.body.name.trim() ? req.body.name.trim().slice(0, 120) : `${config.siteName}-${localDate()}`;

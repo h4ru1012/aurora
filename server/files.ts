@@ -419,6 +419,37 @@ export async function search(user: User, query: string, limit = 300): Promise<Se
   return { entries, more };
 }
 
+/**
+ * A folder's whole size without blocking the server, or complete = false when it holds more than maxFiles
+ * entries (then the count stopped early). For limits that must not be slipped past by a very big folder.
+ */
+export async function dirSizeFull(abs: string, maxFiles = 1_000_000): Promise<{ bytes: number; complete: boolean }> {
+  let bytes = 0;
+  let left = maxFiles;
+  const walk = async (dir: string): Promise<void> => {
+    let entries: fs.Dirent[];
+    try {
+      entries = await fs.promises.readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (left-- <= 0) return;
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) await walk(p);
+      else if (e.isFile()) {
+        try {
+          bytes += (await fs.promises.stat(p)).size;
+        } catch {
+          // vanished
+        }
+      }
+    }
+  };
+  await walk(abs);
+  return { bytes, complete: left >= 0 };
+}
+
 /** Total size of a folder (for trash and activity); bounded so huge trees don't stall. */
 export function dirSize(abs: string, budget = { files: 50_000 }): number {
   let total = 0;

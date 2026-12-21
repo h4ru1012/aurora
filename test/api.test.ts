@@ -548,6 +548,11 @@ test('limits: daily download amount, member upload quota, folder size cap; usage
   assert.equal(second.status, 429);
   assert.match(second.json.error, /하루에 내려받을 수 있는 양/);
   assert.equal((await m.req('POST', '/api/fs/zip', { paths: ['CDN/big.bin'] })).status, 429);
+  // A folder counts in full, however deep: 3 KB buried 5 folders down still goes over what is left today.
+  fs.mkdirSync(path.join(files, 'CDN', 'deep', 'a', 'b', 'c', 'd'), { recursive: true });
+  fs.writeFileSync(path.join(files, 'CDN', 'deep', 'a', 'b', 'c', 'd', 'x.bin'), Buffer.alloc(3 * 1024));
+  assert.equal((await m.req('POST', '/api/fs/zip', { paths: ['CDN/deep'] })).status, 429);
+  fs.rmSync(path.join(files, 'CDN', 'deep'), { recursive: true });
   assert.equal((await m.req('GET', '/api/fs/file?path=CDN/big.bin')).status, 200); // opening isn't limited
   // Ranges count by the bytes they send: "all but the first byte" no longer slips past the limit.
   const ranged = (range: string) => fetch(`${base}/api/fs/file?path=CDN/big.bin&dl=1`, { headers: { cookie: m.cookie, range } });
