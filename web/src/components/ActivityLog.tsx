@@ -60,6 +60,9 @@ const ACTIONS: Record<string, { label: string; icon: ReactNode; tone: Tone }> = 
   'email-verified': { label: '메일 인증 완료', icon: <Mail />, tone: 'auth' },
   'email-change': { label: '이메일 변경', icon: <Mail />, tone: 'auth' },
   'discord-link': { label: '디스코드 연결', icon: <MessageCircle />, tone: 'auth' },
+  '2fa-on': { label: '2단계 인증 켬', icon: <ShieldCheck />, tone: 'auth' },
+  '2fa-off': { label: '2단계 인증 끔', icon: <ShieldAlert />, tone: 'auth' },
+  '2fa-recovery': { label: '복구 코드 새로 받음', icon: <ShieldCheck />, tone: 'auth' },
   browse: { label: '폴더 열기', icon: <FolderOpen />, tone: 'read' },
   view: { label: '열어 보기', icon: <Eye />, tone: 'read' },
   download: { label: '내려받기', icon: <Download />, tone: 'read' },
@@ -104,6 +107,7 @@ const ACTIONS: Record<string, { label: string; icon: ReactNode; tone: Tone }> = 
   'session-end-all': { label: '모든 기기 로그아웃', icon: <Laptop />, tone: 'admin' },
   maintenance: { label: '유지보수 실행', icon: <Wrench />, tone: 'admin' },
   backup: { label: '백업 내려받기', icon: <Database />, tone: 'admin' },
+  '2fa-reset': { label: '2단계 인증 풀어 줌', icon: <ShieldAlert />, tone: 'admin' },
   setup: { label: '설치 마법사 완료', icon: <Settings />, tone: 'admin' },
   'clear-log': { label: '활동 기록 지움', icon: <Trash2 />, tone: 'admin' },
 };

@@ -65,6 +65,11 @@ export interface User {
   discord_name: string | null;
   discord_display: string | null;
   discord_linked_at: number | null;
+  /** 2단계 인증: the secret (base32), when it was turned on, the last code step used, hashes of unused recovery codes (JSON). */
+  totp_secret: string | null;
+  totp_on_at: number | null;
+  totp_last_step: number | null;
+  totp_recovery: string | null;
 }
 
 export interface Invite {
@@ -251,6 +256,10 @@ addColumn('users', 'discord_id', 'TEXT');
 addColumn('users', 'discord_name', 'TEXT');
 addColumn('users', 'discord_display', 'TEXT');
 addColumn('users', 'discord_linked_at', 'INTEGER');
+addColumn('users', 'totp_secret', 'TEXT');
+addColumn('users', 'totp_on_at', 'INTEGER');
+addColumn('users', 'totp_last_step', 'INTEGER');
+addColumn('users', 'totp_recovery', 'TEXT');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_discord ON users(discord_id) WHERE discord_id IS NOT NULL');
 // Per-folder permissions (older rows get the old behaviour: look + download).
 addColumn('user_folders', 'perms', `TEXT NOT NULL DEFAULT '${JSON.stringify(['list', 'open', 'download', 'zip'])}'`);

@@ -47,6 +47,9 @@ export interface User {
   /** Must add / confirm an e-mail before using the site. */
   needsEmail?: boolean;
   termsAgreedAt?: number | null;
+  /** 2단계 인증: when it was turned on (null = off), and recovery codes left. */
+  twoFactorAt?: number | null;
+  recoveryLeft?: number;
   termsVersion?: number | null;
   /** Linked Discord account (null = not linked). */
   discord?: { id: string; username: string; displayName: string | null; linkedAt: number | null } | null;

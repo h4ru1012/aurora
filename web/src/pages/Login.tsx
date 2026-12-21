@@ -187,6 +187,61 @@ function FindAccount({ mode, onBack, canRecover }: { mode: 'id' | 'pw'; onBack: 
   );
 }
 
+/** 2단계 인증: the 6 digits from the phone app (or a recovery code). */
+function OtpStep({ ticket, onDone, onBack }: { ticket: string; onDone: (user: User) => void; onBack: () => void }) {
+  const [code, setCode] = useState('');
+  const [recovery, setRecovery] = useState(false);
+  const check = useMutation({
+    mutationFn: () => api.post<{ user: User }>('/api/auth/login/2fa', { ticket, code }),
+    onSuccess: (r) => onDone(r.user),
+  });
+  return (
+    <form
+      className="stagger grid h-full content-center gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        check.mutate();
+      }}
+    >
+      <div className="grid gap-1">
+        <h2 className="text-lg font-bold">2단계 인증</h2>
+        <p className="text-[13px] text-muted-foreground">
+          {recovery ? '인증 앱을 쓸 수 없으면, 켤 때 받아 둔 복구 코드 하나를 넣어 주세요. 한 번 쓴 코드는 다시 못 써요.' : '휴대폰의 인증 앱에 보이는 6자리 숫자를 넣어 주세요.'}
+        </p>
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor="login-otp">{recovery ? '복구 코드' : '인증 코드'}</Label>
+        <Input
+          id="login-otp"
+          key={recovery ? 'r' : 'c'}
+          inputMode={recovery ? 'text' : 'numeric'}
+          autoComplete="one-time-code"
+          autoCapitalize="none"
+          placeholder={recovery ? 'abcd-efgh-jkmn' : '123456'}
+          maxLength={recovery ? 20 : 6}
+          value={code}
+          onChange={(e) => setCode(recovery ? e.target.value : e.target.value.replace(/\D/g, ''))}
+          className="h-12 text-center font-mono text-lg tracking-[0.3em] placeholder:font-sans placeholder:text-sm placeholder:tracking-normal"
+          required
+          autoFocus
+        />
+      </div>
+      <ErrorText>{check.error ? errorMessage(check.error) : undefined}</ErrorText>
+      <Button type="submit" variant="primary" size="lg" disabled={check.isPending || (!recovery && code.length !== 6)}>
+        확인
+      </Button>
+      <div className="flex items-center justify-between text-[13px] text-muted-foreground">
+        <button type="button" className="hover:text-foreground hover:underline" onClick={onBack}>
+          돌아가기
+        </button>
+        <button type="button" className="hover:text-foreground hover:underline" onClick={() => (setRecovery(!recovery), setCode(''), check.reset())}>
+          {recovery ? '인증 앱 코드 넣기' : '휴대폰이 없어요 (복구 코드)'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function LoginForm({ onSwitch }: { onSwitch: () => void }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -195,25 +250,31 @@ function LoginForm({ onSwitch }: { onSwitch: () => void }) {
   const canRecover = !!useMe().data?.canRecover;
   const [discordPass, setDiscordPass] = useState<string | null>(null);
   const [remember, setRemember] = useState(true);
+  const [otpTicket, setOtpTicket] = useState<string | null>(null);
   const navigate = useNavigate();
   const [params] = useSearchParams();
   // Back from Discord while signing up.
   const signupResult = params.get('signup-discord');
   const resultText = signupResult ? SIGNUP_RESULT[signupResult] : undefined;
   const login = useMutation({
-    mutationFn: () => api.post<{ user: User }>('/api/auth/login', { username, password, remember }),
+    mutationFn: () => api.post<{ user?: User; twoFactor?: boolean; ticket?: string }>('/api/auth/login', { username, password, remember }),
     onError: (err) => {
       // Signed up but never typed the code: show the code step right here.
       if (err instanceof ApiError && err.data.emailUnverified) setCodeFor((err.data.email as string | null) ?? null);
       // Signed up and confirmed the e-mail, but Discord isn't linked yet: that step, right here.
       else if (err instanceof ApiError && err.data.discordUnlinked && typeof err.data.discordPass === 'string') setDiscordPass(err.data.discordPass);
     },
-    onSuccess: ({ user }) => {
-      queryClient.setQueryData<MeResponse>(['me'], (old) => ({ ...old, siteName: old?.siteName ?? 'Aurora', user }));
-      const next = params.get('next');
-      navigate(next && next.startsWith('/') && !next.startsWith('//') ? next : '/files', { replace: true });
+    onSuccess: (r) => {
+      if (r.twoFactor && r.ticket) setOtpTicket(r.ticket);
+      else if (r.user) loggedIn(r.user);
     },
   });
+  const loggedIn = (user: User) => {
+    queryClient.setQueryData<MeResponse>(['me'], (old) => ({ ...old, siteName: old?.siteName ?? 'Aurora', user }));
+    const next = params.get('next');
+    navigate(next && next.startsWith('/') && !next.startsWith('//') ? next : '/files', { replace: true });
+  };
+  if (otpTicket) return <OtpStep ticket={otpTicket} onDone={loggedIn} onBack={() => (setOtpTicket(null), setPassword(''), login.reset())} />;
   if (discordPass) return <SignupDiscordStep pass={discordPass} onBack={() => (setDiscordPass(null), login.reset())} />;
   if (finding) {
     return (

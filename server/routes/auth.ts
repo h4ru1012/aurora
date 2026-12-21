@@ -19,7 +19,8 @@ import { config } from '../config.ts';
 import { getSettings } from '../settings.ts';
 import { needsSetup } from './setup.ts';
 import { db, DEFAULT_PERMS, nextUserId, type Invite, type User } from '../db.ts';
-import { fail } from '../util.ts';
+import { fail, randomId } from '../util.ts';
+import { checkCode as checkOtp, newRecoveryCodes, newSecret, otpUri, qrSvg, recoveryHash } from '../totp.ts';
 import { audit } from '../audit.ts';
 import { ACCOUNT_LOCKED_MESSAGE, accountLocked, BLOCKED_MESSAGE, isBlockedReq, recordLoginFailure } from '../blocks.ts';
 import { clientInfo } from '../audit.ts';
@@ -43,6 +44,38 @@ const FIND_OFF = '이 사이트는 메일을 보낼 수 없어서 찾기를 쓸 
 /** Accounts that may get their id or a new password: confirmed address, not switched off by the admin. */
 const recoverable = (email: string) =>
   (db.prepare("SELECT * FROM users WHERE email = ? COLLATE NOCASE AND email_verified_at IS NOT NULL AND status <> 'disabled' ORDER BY id").all(email) as unknown as User[]);
+
+// ------------------------------------------------------------ 2단계 인증
+/** Right password, code still to come: a short ticket for the second step (5 minutes, 5 tries). */
+const otpTickets = new Map<string, { userId: number; remember: boolean; expires: number; tries: number }>();
+/** Wrong codes per account, across tickets: after 10 in 15 minutes, wait (a guesser who has the password). */
+const otpFailures = new FailureLimiter(10, 15 * 60_000);
+/** Being set up: the secret shown as a QR code, until the first code from the app proves it was saved. */
+const otpPending = new Map<number, { secret: string; expires: number }>();
+
+/** A code from the app, or one of the recovery codes (used up). True when it let them in. */
+function passSecondStep(u: User, typed: string): 'code' | 'recovery' | null {
+  if (!u.totp_secret) return null;
+  const step = checkOtp(u.totp_secret, typed, u.totp_last_step ?? null);
+  if (step !== null) {
+    db.prepare('UPDATE users SET totp_last_step = ? WHERE id = ?').run(step, u.id);
+    return 'code';
+  }
+  const h = recoveryHash(typed);
+  const left = JSON.parse(u.totp_recovery ?? '[]') as string[];
+  if (h && left.includes(h)) {
+    db.prepare('UPDATE users SET totp_recovery = ? WHERE id = ?').run(JSON.stringify(left.filter((x) => x !== h)), u.id);
+    return 'recovery';
+  }
+  return null;
+}
+
+function finishLogin(req: FastifyRequest, reply: FastifyReply, u: User, remember: boolean, detail?: string) {
+  createSession(reply, u.id, remember);
+  audit(req, 'login', { userId: u.id, detail: [remember ? '로그인 상태 유지' : '', detail ?? ''].filter(Boolean).join(' · ') || undefined });
+  db.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?').run(Date.now(), u.id);
+  return { user: publicUser(u) };
+}
 
 export function validPassword(p: unknown): p is string {
   return typeof p === 'string' && p.length >= MIN_PASSWORD && p.length <= 200;
@@ -109,12 +142,80 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         }
         return fail(reply, 403, u.status === 'pending' ? '아직 관리자 승인을 기다리고 있어요.' : '정지된 계정이에요. 관리자에게 문의해 주세요.');
       }
-      createSession(reply, u.id, remember === true);
-      audit(req, 'login', { userId: u.id, detail: remember === true ? '로그인 상태 유지' : undefined });
-      db.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?').run(Date.now(), u.id);
-      return { user: publicUser(u) };
+      // 2단계 인증 on: the password was right, now the code from the phone.
+      if (u.totp_on_at) {
+        const now = Date.now();
+        for (const [k, t] of otpTickets) if (t.expires < now) otpTickets.delete(k);
+        const ticket = randomId(24);
+        otpTickets.set(ticket, { userId: u.id, remember: remember === true, expires: now + 5 * 60_000, tries: 0 });
+        return { twoFactor: true, ticket };
+      }
+      return finishLogin(req, reply, u, remember === true);
     },
   );
+
+  app.post<{ Body: { ticket?: unknown; code?: unknown } }>('/api/auth/login/2fa', async (req, reply) => {
+    if (isBlockedReq(req)) return fail(reply, 403, BLOCKED_MESSAGE);
+    const { ticket, code } = req.body ?? {};
+    const t = typeof ticket === 'string' ? otpTickets.get(ticket) : undefined;
+    const AGAIN = '시간이 지났어요. 아이디와 비밀번호부터 다시 넣어 주세요.';
+    if (!t || t.expires < Date.now()) return fail(reply, 401, AGAIN);
+    const u = users.byId(t.userId);
+    if (!u || u.status !== 'active' || !u.totp_on_at) {
+      otpTickets.delete(ticket as string);
+      return fail(reply, 401, AGAIN);
+    }
+    const key = `u${u.id}`;
+    if (otpFailures.isBlocked(key)) return fail(reply, 429, '코드를 여러 번 틀렸어요. 15분 뒤에 다시 해 주세요.');
+    const how = typeof code === 'string' ? passSecondStep(u, code) : null;
+    if (!how) {
+      otpFailures.recordFailure(key);
+      audit(req, 'login-fail', { userId: u.id, detail: '2단계 인증 코드 틀림' });
+      if (++t.tries >= 5) otpTickets.delete(ticket as string);
+      return fail(reply, 401, t.tries >= 5 ? AGAIN : '코드가 맞지 않아요. 앱에 지금 보이는 6자리를 넣어 주세요.');
+    }
+    otpTickets.delete(ticket as string);
+    return finishLogin(req, reply, users.byId(u.id)!, t.remember, how === 'recovery' ? '복구 코드로 2단계 인증' : '2단계 인증');
+  });
+
+  // Turning it on: password again → a QR code → the first code from the app → recovery codes (shown once).
+  app.post<{ Body: { password?: unknown } }>('/api/me/2fa/start', { preHandler: requireUser }, async (req, reply) => {
+    const u = currentUser(req)!;
+    if (typeof req.body?.password !== 'string' || !verifyPassword(req.body.password, u.password_hash)) return fail(reply, 400, '비밀번호가 맞지 않아요.');
+    if (u.totp_on_at) return fail(reply, 409, '이미 켜져 있어요.');
+    const secret = newSecret();
+    otpPending.set(u.id, { secret, expires: Date.now() + 15 * 60_000 });
+    const uri = otpUri(secret, config.siteName, u.username);
+    return { secret, uri, qr: `data:image/svg+xml;base64,${Buffer.from(await qrSvg(uri)).toString('base64')}` };
+  });
+  app.post<{ Body: { code?: unknown } }>('/api/me/2fa/enable', { preHandler: requireUser }, async (req, reply) => {
+    const u = currentUser(req)!;
+    const p = otpPending.get(u.id);
+    if (!p || p.expires < Date.now()) return fail(reply, 400, '시간이 지났어요. 처음부터 다시 해 주세요.');
+    const step = typeof req.body?.code === 'string' ? checkOtp(p.secret, req.body.code, null) : null;
+    if (step === null) return fail(reply, 400, '코드가 맞지 않아요. 앱에 지금 보이는 6자리를 넣어 주세요.');
+    otpPending.delete(u.id);
+    const rc = newRecoveryCodes();
+    db.prepare('UPDATE users SET totp_secret = ?, totp_on_at = ?, totp_last_step = ?, totp_recovery = ? WHERE id = ?').run(p.secret, Date.now(), step, JSON.stringify(rc.hashes), u.id);
+    audit(req, '2fa-on');
+    return { user: publicUser(users.byId(u.id)!), recoveryCodes: rc.codes };
+  });
+  app.post<{ Body: { password?: unknown } }>('/api/me/2fa/recovery', { preHandler: requireUser }, async (req, reply) => {
+    const u = currentUser(req)!;
+    if (typeof req.body?.password !== 'string' || !verifyPassword(req.body.password, u.password_hash)) return fail(reply, 400, '비밀번호가 맞지 않아요.');
+    if (!u.totp_on_at) return fail(reply, 400, '2단계 인증이 꺼져 있어요.');
+    const rc = newRecoveryCodes();
+    db.prepare('UPDATE users SET totp_recovery = ? WHERE id = ?').run(JSON.stringify(rc.hashes), u.id);
+    audit(req, '2fa-recovery');
+    return { user: publicUser(users.byId(u.id)!), recoveryCodes: rc.codes };
+  });
+  app.post<{ Body: { password?: unknown } }>('/api/me/2fa/disable', { preHandler: requireUser }, async (req, reply) => {
+    const u = currentUser(req)!;
+    if (typeof req.body?.password !== 'string' || !verifyPassword(req.body.password, u.password_hash)) return fail(reply, 400, '비밀번호가 맞지 않아요.');
+    db.prepare('UPDATE users SET totp_secret = NULL, totp_on_at = NULL, totp_last_step = NULL, totp_recovery = NULL WHERE id = ?').run(u.id);
+    audit(req, '2fa-off');
+    return { user: publicUser(users.byId(u.id)!) };
+  });
 
   app.post('/api/auth/logout', async (req, reply) => {
     if (currentUser(req)) audit(req, 'logout');

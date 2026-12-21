@@ -18,6 +18,7 @@ import { ActivityLog } from '@/components/ActivityLog';
 import { WithdrawDialog } from '@/components/Legal';
 import { CodeStep } from '@/components/EmailCode';
 import { DiscordRow } from '@/components/Discord';
+import { TwoFactorSection } from '@/components/TwoFactor';
 
 function PageHead({ title, sub, children }: { title: string; sub: string; children?: React.ReactNode }) {
   usePageTitle(title);
@@ -376,6 +377,9 @@ export function MePage() {
             </Button>
           </form>
         </section>
+      </div>
+      <div className="mt-4">
+        <TwoFactorSection />
       </div>
       {usage.data?.container && (
         <section className="glass mt-4 grid gap-4 rounded-2xl p-5">

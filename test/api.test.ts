@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { codeAt, checkCode as checkOtp } from '../server/totp.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = path.join(root, 'data', `test-${process.pid}`);
@@ -369,6 +370,66 @@ test('backup: the 최고관리자 only, password again, a one-time zip with the 
   assert.equal((await new Client().req('POST', '/api/admin/backup', { password: 'boss-password' })).status, 401);
 });
 
+test('one-time codes match the RFC 6238 example', () => {
+  // RFC 6238 test secret "12345678901234567890" (SHA-1), at 59 s → 94287082 (8 digits; we use the last 6).
+  const secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+  assert.equal(codeAt(secret, 1), '287082');
+  assert.equal(codeAt(secret, Math.floor(1111111109 / 30)), '081804');
+  // One step either side is fine, older than the last one used is not.
+  assert.equal(checkOtp(secret, '287082', null, 59_000), 1);
+  assert.equal(checkOtp(secret, '287082', 1, 59_000), null);
+  assert.equal(checkOtp(secret, '28708', null, 59_000), null);
+});
+
+test('2단계 인증: on with a code from the app; login asks for it; codes and recovery codes work once; admin can reset', async () => {
+  const c = new Client();
+  const inv = (await admin.req('POST', '/api/admin/invites', { days: 1, maxUses: 1 })).json.invite.code;
+  await c.req('POST', '/api/auth/signup', { agree: true, username: 'otp1', name: '오티피', password: 'otp1-password', inviteCode: inv });
+  const id = (await admin.req('GET', '/api/admin/users')).json.users.find((u: { username: string }) => u.username === 'otp1').id;
+  await admin.req('PATCH', `/api/admin/users/${id}`, { status: 'active' });
+  assert.equal((await c.req('POST', '/api/auth/login', { username: 'otp1', password: 'otp1-password' })).status, 200);
+  assert.equal((await c.req('POST', '/api/me/2fa/start', { password: 'nope-nope' })).status, 400);
+  const st = (await c.req('POST', '/api/me/2fa/start', { password: 'otp1-password' })).json;
+  assert.match(st.secret, /^[A-Z2-7]{32}$/);
+  assert.match(st.qr, /^data:image\/svg\+xml;base64,/);
+  assert.equal((await c.req('POST', '/api/me/2fa/enable', { code: '000000' === codeAt(st.secret, Math.floor(Date.now() / 30_000)) ? '111111' : '000000' })).status, 400);
+  const now = Math.floor(Date.now() / 30_000);
+  const on = await c.req('POST', '/api/me/2fa/enable', { code: codeAt(st.secret, now) });
+  assert.equal(on.status, 200);
+  assert.equal(on.json.recoveryCodes.length, 10);
+  assert.ok(on.json.user.twoFactorAt);
+
+  // Logging in: the password alone isn't enough.
+  const d = new Client();
+  const first = (await d.req('POST', '/api/auth/login', { username: 'otp1', password: 'otp1-password' })).json;
+  assert.equal(first.twoFactor, true);
+  assert.equal(first.user, undefined);
+  assert.equal((await d.req('GET', '/api/me')).json.user, null);
+  // The code used to turn it on doesn't work again; the next one does.
+  assert.equal((await d.req('POST', '/api/auth/login/2fa', { ticket: first.ticket, code: codeAt(st.secret, now) })).status, 401);
+  assert.equal((await d.req('POST', '/api/auth/login/2fa', { ticket: first.ticket, code: codeAt(st.secret, now + 1) })).status, 200);
+  assert.equal((await d.req('GET', '/api/me')).json.user.username, 'otp1');
+  assert.equal((await d.req('POST', '/api/auth/login/2fa', { ticket: first.ticket, code: codeAt(st.secret, now + 1) })).status, 401);
+
+  // A recovery code, typed any old way, works once.
+  const rc = on.json.recoveryCodes[0] as string;
+  const e = new Client();
+  const t2 = (await e.req('POST', '/api/auth/login', { username: 'otp1', password: 'otp1-password' })).json.ticket;
+  assert.equal((await e.req('POST', '/api/auth/login/2fa', { ticket: t2, code: rc.replace(/-/g, ' ').toUpperCase() })).status, 200);
+  assert.equal((await e.req('GET', '/api/me')).json.user.recoveryLeft, 9);
+  const t3 = (await new Client().req('POST', '/api/auth/login', { username: 'otp1', password: 'otp1-password' })).json.ticket;
+  assert.equal((await new Client().req('POST', '/api/auth/login/2fa', { ticket: t3, code: rc })).status, 401);
+  // Five wrong codes and the ticket is gone.
+  const f = new Client();
+  const t4 = (await f.req('POST', '/api/auth/login', { username: 'otp1', password: 'otp1-password' })).json.ticket;
+  for (let i = 0; i < 5; i++) await f.req('POST', '/api/auth/login/2fa', { ticket: t4, code: '999999' === codeAt(st.secret, now) ? '888888' : '999999' });
+  assert.equal((await f.req('POST', '/api/auth/login/2fa', { ticket: t4, code: codeAt(st.secret, Math.floor(Date.now() / 30_000)) })).status, 401);
+
+  // Lost phone: the admin turns it off, and the password is enough again.
+  assert.equal((await admin.req('DELETE', `/api/admin/users/${id}/2fa`)).status, 200);
+  assert.ok((await new Client().req('POST', '/api/auth/login', { username: 'otp1', password: 'otp1-password' })).json.user);
+});
+
 test('the site can be installed like an app: manifest under the site name', async () => {
   const r = await fetch(base + '/manifest.webmanifest');
   assert.match(r.headers.get('content-type') ?? '', /manifest\+json/);
@@ -429,7 +490,7 @@ test('activity log: who, what, IP and country (Cloudflare headers only trusted f
   assert.equal((await post({ username: 'nobody', password: 'wrong-pass' }, spoof)).status, 401);
   await fetch(`${base}/api/fs/file?path=${encodeURIComponent('사진/여행/메모 (1).txt')}&dl=1`, { headers: { cookie: admin.cookie } });
 
-  const log = (await admin.req('GET', '/api/admin/activity?limit=50')).json.activity as {
+  const log = (await admin.req('GET', '/api/admin/activity?limit=300')).json.activity as {
     action: string; ip: string; country: string | null; ua: string | null; detail: string | null; path: string; username: string | null;
   }[];
   const viaCfFail = log.find((r) => r.action === 'login-fail' && r.username === 'boss')!;

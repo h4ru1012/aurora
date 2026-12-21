@@ -249,6 +249,18 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     return { user: publicUser(users.byId(target.id)!) };
   });
 
+  // Lost phone and recovery codes: an admin turns 2단계 인증 off (another admin's only by the 최고관리자).
+  app.delete<{ Params: { id: string } }>('/api/admin/users/:id/2fa', async (req, reply) => {
+    const target = users.byId(Number(req.params.id));
+    if (!target) return fail(reply, 404, '회원을 찾을 수 없어요.');
+    const me = currentUser(req)!;
+    if (target.role === 'admin' && target.id !== me.id && me.id !== topAdminId()) return fail(reply, 403, '다른 관리자 계정은 최고관리자만 바꿀 수 있어요.');
+    if (!target.totp_on_at) return { user: publicUser(target) };
+    db.prepare('UPDATE users SET totp_secret = NULL, totp_on_at = NULL, totp_last_step = NULL, totp_recovery = NULL WHERE id = ?').run(target.id);
+    audit(req, '2fa-reset', { detail: `${target.name} (@${target.username})` });
+    return { user: publicUser(users.byId(target.id)!) };
+  });
+
   // -------------------------------------------------------------- groups
 
   const publicGroup = (g: { id: number; name: string }) => ({
@@ -379,11 +391,11 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       args.push(Number(req.query.user));
     }
     const kinds: Record<string, string[]> = {
-      auth: ['visit', 'preview', 'login', 'login-fail', 'logout', 'signup', 'password', 'profile', 'consent', 'withdraw', 'email-verified', 'email-change', 'discord-link', 'find-id', 'password-reset-request', 'password-reset'],
+      auth: ['visit', 'preview', 'login', 'login-fail', 'logout', 'signup', 'password', 'profile', 'consent', 'withdraw', 'email-verified', 'email-change', 'discord-link', '2fa-on', '2fa-off', '2fa-recovery', 'find-id', 'password-reset-request', 'password-reset'],
       read: ['browse', 'view', 'download', 'zip', 'search'],
       write: ['upload', 'upload-cancel', 'mkdir', 'rename', 'move', 'delete', 'restore', 'purge'],
       share: ['share', 'share-edit', 'share-delete', 'share-view', 'share-download', 'share-zip', 'share-unlock', 'share-unlock-fail', 'browse-share'],
-      admin: ['member-approve', 'member-reject', 'member-role', 'member-status', 'member-edit', 'member-folders', 'member-password', 'member-discord', 'member-delete', 'member-groups', 'member-limits', 'group-create', 'group-edit', 'group-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'setup', 'ip-unblock', 'clear-log'],
+      admin: ['member-approve', 'member-reject', 'member-role', 'member-status', 'member-edit', 'member-folders', 'member-password', 'member-discord', 'member-delete', 'member-groups', 'member-limits', 'group-create', 'group-edit', 'group-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'backup', '2fa-reset', 'setup', 'ip-unblock', 'clear-log'],
       fail: ['login-fail', 'share-unlock-fail', 'ip-blocked'],
     };
     // One exact action ("올리기") narrows further than a kind.

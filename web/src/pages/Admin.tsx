@@ -651,6 +651,20 @@ function MemberMenu({
             <MessageCircle /> 디스코드 연결 끊기
           </DropdownMenuItem>
         )}
+        {u.twoFactorAt && (
+          <DropdownMenuItem
+            onSelect={() =>
+              onConfirm({
+                title: `${u.name} 님의 2단계 인증을 풀까요?`,
+                description: '휴대폰과 복구 코드를 모두 잃어버렸을 때만 풀어 주세요. 풀면 비밀번호만으로 들어올 수 있고, 본인이 다시 켜야 해요.',
+                label: '풀기',
+                run: () => api.del(`/api/admin/users/${u.id}/2fa`).then(() => queryClient.invalidateQueries({ queryKey: ['admin-users'] })),
+              })
+            }
+          >
+            <ShieldOff /> 2단계 인증 풀기
+          </DropdownMenuItem>
+        )}
         {!self && (
           <>
             {me.top && u.role === 'admin' && u.status === 'active' && (
