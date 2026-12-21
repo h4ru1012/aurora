@@ -105,6 +105,11 @@ export function checkCode(userId: number, input: unknown, want: 'email' | 'reset
 }
 
 export function purgeOldCodes(): void {
-  db.prepare('DELETE FROM email_codes WHERE expires_at < ?').run(Date.now() - 86_400_000);
+  // Kept for members who haven't confirmed yet: their row is the only place the address they typed is written
+  // down, and "코드 다시 보내기" sends to it.
+  db.prepare(
+    `DELETE FROM email_codes WHERE expires_at < ?
+     AND (purpose = 'reset' OR user_id IN (SELECT id FROM users WHERE email_verified_at IS NOT NULL))`,
+  ).run(Date.now() - 86_400_000);
   db.prepare('DELETE FROM email_sends WHERE at < ?').run(Date.now() - 86_400_000);
 }

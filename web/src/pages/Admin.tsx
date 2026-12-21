@@ -291,7 +291,7 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
 
 function InviteList() {
   const { data } = useQuery({ queryKey: ['admin-invites'], queryFn: () => api.get<{ invites: Invite[] }>('/api/admin/invites') });
-  const del = useMutation({ mutationFn: (code: string) => api.del(`/api/admin/invites/${encodeURIComponent(code)}`), onSuccess: refresh });
+  const del = useMutation({ mutationFn: (code: string) => api.del(`/api/admin/invites/${encodeURIComponent(code)}`), onSuccess: refresh, onError: (e) => toast.error(errorMessage(e)) });
   if (!data?.invites.length) return <div className="glass rounded-2xl"><EmptyState icon={<Ticket />} title="만든 초대 코드가 없어요." /></div>;
   return (
     <ul className="stagger glass divide-y divide-border/60 overflow-hidden rounded-2xl">

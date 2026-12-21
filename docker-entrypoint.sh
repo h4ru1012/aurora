@@ -1,5 +1,5 @@
 #!/bin/sh
-# Starts aurora as an ordinary NAS user instead of root when PUID is set (see deploy/README.md).
+# Starts aurora as an ordinary NAS user instead of root when PUID is set (see README.md).
 # Without PUID it runs as before (root), so an existing install keeps working until you switch.
 set -e
 if [ "$(id -u)" = "0" ] && [ -n "$PUID" ]; then

@@ -44,6 +44,7 @@ export function SharesPage() {
       void queryClient.invalidateQueries({ queryKey: ['shares'] });
       void queryClient.invalidateQueries({ queryKey: ['admin-stats'] });
     },
+    onError: (e) => toast.error(errorMessage(e)),
   });
   return (
     <Page>
@@ -287,6 +288,7 @@ export function MePage() {
   const logout = async () => {
     await api.post('/api/auth/logout').catch(() => {});
     queryClient.clear();
+    queryClient.setQueryData(['me'], (old: object | undefined) => ({ ...(old ?? {}), user: null }));
     navigate('/login');
   };
   return (

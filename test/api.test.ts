@@ -1916,3 +1916,167 @@ test('permissions follow folders renamed or moved, in the app or on the NAS itse
   await admin.req('GET', '/api/admin/folders');
   assert.deepEqual(await groupFolders(), ['다시옮김', '다시옮김/안쪽']);
 });
+
+test('review 4: moving a folder together with something inside it; a lost upload piece; a file that changed while it was being resumed', async () => {
+  // Picked in search results: a folder and a file inside it. The file goes along with its folder, once.
+  for (const [p, n] of [['', '겹침'], ['겹침', '안'], ['', '겹침도착']]) assert.equal((await admin.req('POST', '/api/fs/mkdir', { path: p, name: n })).status, 201);
+  fs.writeFileSync(path.join(files, '겹침', '안', 'a.txt'), 'a');
+  const link = (await admin.req('POST', '/api/shares', { path: '겹침/안' })).json.share.id as string;
+  const mv = await admin.req('POST', '/api/fs/move', { paths: ['겹침/안/a.txt', '겹침'], to: '겹침도착' });
+  assert.equal(mv.status, 200, JSON.stringify(mv.json));
+  assert.deepEqual(mv.json.paths, ['겹침도착/겹침']);
+  assert.equal((await fetch(`${base}/api/s/${link}`)).status, 200);
+  const del = await admin.req('POST', '/api/fs/delete', { paths: ['겹침도착/겹침', '겹침도착/겹침/안/a.txt'] });
+  assert.equal(del.status, 200, JSON.stringify(del.json));
+  assert.equal(del.json.trashed, 1);
+
+  // The half-received file is gone from the disk: the piece must not count as kept.
+  const MB = 1024 * 1024;
+  const up = (await admin.req('POST', '/api/uploads', { dir: '겹침도착', name: 'lost.bin', size: 2 * MB })).json;
+  fs.rmSync(path.join(files, '.aurora', 'uploads', `${up.id}.part`));
+  const put = await admin.req('PUT', `/api/uploads/${up.id}?offset=0`, undefined, Buffer.alloc(MB, 1));
+  assert.equal(put.status, 404, JSON.stringify(put.json));
+
+  // Resuming a download: only continued if it is still the same file, else sent from the start.
+  const f = path.join(files, '겹침도착', 'resume.txt');
+  fs.writeFileSync(f, 'first version');
+  const url = `${base}/api/fs/file?path=${encodeURIComponent('겹침도착/resume.txt')}`;
+  const get = (headers: Record<string, string>) => fetch(url, { headers: { cookie: admin.cookie, ...headers } });
+  const first = await get({});
+  const etag = first.headers.get('etag')!;
+  const modified = first.headers.get('last-modified')!;
+  await first.text();
+  for (const tag of [etag, modified]) {
+    const more = await get({ range: 'bytes=6-', 'if-range': tag });
+    assert.equal(more.status, 206);
+    assert.equal(await more.text(), 'version');
+  }
+  fs.writeFileSync(f, 'a completely new file');
+  fs.utimesSync(f, new Date(), new Date(Date.now() + 60_000));
+  for (const tag of [etag, modified]) {
+    const fresh = await get({ range: 'bytes=6-', 'if-range': tag });
+    assert.equal(fresh.status, 200);
+    assert.equal(await fresh.text(), 'a completely new file');
+  }
+});
+
+test('review 4: subtitles named exactly like the video; repeated searches; a locked id on the resend screen; a refused link change', async () => {
+  const dir = path.join(files, '겹침도착');
+  for (const n of ['Movie.WEB.mkv', 'Movie.WEB.srt', 'Movie.WEB.jpn.srt', 'Movie.srt']) fs.writeFileSync(path.join(dir, n), '');
+  const tracks = (await admin.req('GET', `/api/fs/subtitles?path=${encodeURIComponent('겹침도착/Movie.WEB.mkv')}`)).json.tracks as { path: string; label: string }[];
+  assert.deepEqual(tracks.map((t) => [t.path.split('/').pop(), t.label]).sort(), [['Movie.WEB.jpn.srt', '日本語'], ['Movie.WEB.srt', '자막']]);
+
+  // The search page asking again for what it already shows isn't another search.
+  const searches = async () => ((await admin.req('GET', '/api/admin/activity?action=search&limit=200')).json.activity as unknown[]).length;
+  const s0 = await searches();
+  await admin.req('GET', '/api/fs/search?q=Movie');
+  await admin.req('GET', '/api/fs/search?q=Movie&refresh=1');
+  assert.equal(await searches(), s0 + 1);
+
+  // A locked id: the "send the code again" form can't be used to go on guessing.
+  const resend = (password: string, ip: string) =>
+    fetch(base + '/api/auth/resend', { method: 'POST', headers: { 'content-type': 'application/json', origin: base, 'x-forwarded-for': ip }, body: JSON.stringify({ username: 'ghost77', password }) });
+  for (let i = 0; i < 10; i++) assert.equal((await resend('wrong-pass', `203.0.113.${130 + i}`)).status, 401);
+  assert.equal((await resend('wrong-pass', '203.0.113.199')).status, 429);
+
+  // One wrong value in a link change: nothing of it is saved.
+  const id = (await admin.req('POST', '/api/shares', { path: '겹침도착', days: 7 })).json.share.id as string;
+  const mine = async () => ((await admin.req('GET', '/api/shares')).json.shares as { id: string; expiresAt: number | null; maxDownloads: number | null }[]).find((x) => x.id === id)!;
+  const was = await mine();
+  assert.equal((await admin.req('PATCH', `/api/shares/${id}`, { days: null, maxDownloads: 5, password: 'x' })).status, 400);
+  const now = await mine();
+  assert.deepEqual([now.expiresAt, now.maxDownloads], [was.expiresAt, was.maxDownloads]);
+});
+
+test('review 4: leaving a converted video while it is being looked at frees its place', async () => {
+  const ff = process.env.FFMPEG_PATH || 'ffmpeg';
+  fs.mkdirSync(path.join(files, '겹침도착'), { recursive: true });
+  const src = path.join(files, '겹침도착', '긴영상.avi');
+  const made = spawnSync(ff, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x480:rate=25', '-t', '120', '-c:v', 'mpeg4', '-q:v', '5', src]);
+  if (made.status !== 0) return; // no ffmpeg here
+  const url = `${base}/api/fs/play?path=${encodeURIComponent('겹침도착/긴영상.avi')}`;
+  // Gone before the answer starts, at one moment or another (reading the video's codec takes a little while).
+  for (let i = 0; i < 12; i++) {
+    const ctl = new AbortController();
+    const r = fetch(url, { headers: { cookie: admin.cookie }, signal: ctl.signal }).catch(() => null);
+    setTimeout(() => ctl.abort(), 20 + i * 8);
+    await r;
+  }
+  await new Promise((r) => setTimeout(r, 1500));
+  const ctl = new AbortController();
+  const ok = await fetch(url, { headers: { cookie: admin.cookie }, signal: ctl.signal });
+  assert.equal(ok.status, 200);
+  ctl.abort();
+  await new Promise((r) => setTimeout(r, 500));
+});
+
+test('review 4: a file that disappears while a zip is being made ends that download, not the server', async () => {
+  const dir = path.join(files, '겹침도착', '묶음');
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, '1.bin'), Buffer.alloc(60 * 1024 * 1024));
+  fs.writeFileSync(path.join(dir, '2.bin'), Buffer.alloc(1024));
+  const { url } = (await admin.req('POST', '/api/fs/zip', { paths: ['겹침도착/묶음'] })).json;
+  const res = await fetch(base + url, { headers: { cookie: admin.cookie } });
+  assert.equal(res.status, 200);
+  const reader = res.body!.getReader();
+  await reader.read();
+  await new Promise((r) => setTimeout(r, 300));
+  fs.rmSync(path.join(dir, '2.bin'));
+  await assert.rejects(async () => {
+    for (;;) if ((await reader.read()).done) return;
+  });
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal((await fetch(base + '/healthz')).status, 200);
+});
+
+test('activity log: one opening is one line, a cached copy still counts, and lines say what was done', async () => {
+  const dir = path.join(files, '기록확인');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'v.mp4'), 'x'.repeat(500));
+  fs.writeFileSync(path.join(dir, 't.txt'), 'hello');
+  const lines = async (action: string) => (await admin.req('GET', `/api/admin/activity?action=${action}&limit=50`)).json.activity as { path: string; detail: string | null; ip: string | null }[];
+  const get = (p: string, headers: Record<string, string> = {}) => fetch(`${base}/api/fs/file?path=${encodeURIComponent(p)}`, { headers: { cookie: admin.cookie, ...headers } });
+  // Safari asks for two bytes, then for everything.
+  for (const range of ['bytes=0-1', 'bytes=0-', 'bytes=0-499']) await (await get('기록확인/v.mp4', { range })).arrayBuffer();
+  assert.equal((await lines('view')).filter((l) => l.path === '기록확인/v.mp4').length, 1);
+  // The browser has this very file already: nothing is sent, but it was opened.
+  const etag = 'W/"' + (5).toString(36) + '-' + Math.floor(fs.statSync(path.join(dir, 't.txt')).mtimeMs).toString(36) + '"';
+  assert.equal((await get('기록확인/t.txt', { 'if-none-match': etag })).status, 304);
+  assert.equal((await lines('view')).filter((l) => l.path === '기록확인/t.txt').length, 1);
+
+  // A canceled upload names the file, a purge what was purged, a link change what changed.
+  const up = (await admin.req('POST', '/api/uploads', { dir: '기록확인', name: '그만.bin', size: 10 })).json;
+  await admin.req('DELETE', `/api/uploads/${up.id}`);
+  assert.equal((await lines('upload-cancel'))[0].path, '기록확인/그만.bin');
+  await admin.req('POST', '/api/fs/delete', { paths: ['기록확인/t.txt'] });
+  const item = (await admin.req('GET', '/api/trash')).json.items.find((t: { originalPath: string }) => t.originalPath === '기록확인/t.txt');
+  await admin.req('POST', '/api/trash/purge', { ids: [item.id] });
+  assert.equal((await lines('purge'))[0].detail, '1개: 기록확인/t.txt');
+  const id = (await admin.req('POST', '/api/shares', { path: '기록확인' })).json.share.id as string;
+  await admin.req('PATCH', `/api/shares/${id}`, { days: null, maxDownloads: 3 });
+  assert.equal((await lines('share-edit'))[0].detail, `/s/${id} · 기한: 없음 · 횟수: 3번까지`);
+
+  // A visitor opening the link belongs to 공유, not 읽기.
+  await fetch(`${base}/api/s/${id}`, { headers: { 'x-forwarded-for': '203.0.113.222' } });
+  const has = async (kind: string) => ((await admin.req('GET', `/api/admin/activity?kind=${kind}&limit=100`)).json.activity as { path: string }[]).some((l) => l.path === `s/${id}`);
+  assert.deepEqual([await has('share'), await has('read')], [true, false]);
+
+  // A wrong password at "send the code again" that gets the address blocked says so in the log.
+  const blocked = (await lines('ip-blocked')).length;
+  for (let i = 0; i < 4; i++)
+    await fetch(base + '/api/auth/resend', { method: 'POST', headers: { 'content-type': 'application/json', origin: base, 'x-forwarded-for': '203.0.113.240' }, body: JSON.stringify({ username: `nobody${i}`, password: 'wrong-pass' }) });
+  assert.equal((await lines('ip-blocked')).length, blocked + 1);
+
+  // Settings and 유지보수 in words.
+  const days = (await admin.req('GET', '/api/admin/settings')).json.settings.trashDays as number;
+  await admin.req('PATCH', '/api/admin/settings', { trashDays: days + 1 });
+  assert.equal((await lines('settings'))[0].detail, `휴지통 보관 기간(일): ${days} → ${days + 1}`);
+  await admin.req('PATCH', '/api/admin/settings', { trashDays: days });
+  await admin.req('POST', '/api/admin/maintenance', { action: 'usage' });
+  assert.equal((await lines('maintenance'))[0].detail, '저장 공간 다시 계산');
+  // Wiping the log leaves who, when and from where.
+  await admin.req('POST', '/api/admin/maintenance', { action: 'activity' });
+  const wiped = (await admin.req('GET', '/api/admin/activity?limit=10')).json.activity as { action: string; ip: string | null; detail: string }[];
+  assert.deepEqual(wiped.map((l) => l.action), ['clear-log']);
+  assert.ok(wiped[0].ip);
+});

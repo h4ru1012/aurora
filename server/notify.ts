@@ -4,7 +4,7 @@ import { getSettings, WEBHOOK_RE } from './settings.ts';
 
 export const NOTIFY_GROUPS: Record<string, string[]> = {
   visit: ['visit'],
-  login: ['login', 'logout', 'consent', 'withdraw', 'email-change', 'discord-link', '2fa-on', '2fa-off', '2fa-recovery', 'find-id', 'password-reset-request', 'password-reset'],
+  login: ['login', 'logout', 'password', 'profile', 'consent', 'withdraw', 'email-change', 'discord-link', '2fa-on', '2fa-off', '2fa-recovery', 'find-id', 'password-reset-request', 'password-reset'],
   fail: ['login-fail', 'share-unlock-fail'],
   block: ['ip-blocked'],
   server: ['server-start', 'server-stop', 'server-crash'],
@@ -14,7 +14,7 @@ export const NOTIFY_GROUPS: Record<string, string[]> = {
   share: ['share', 'share-edit', 'share-delete', 'share-view', 'share-download', 'share-zip', 'share-unlock', 'share-upload'],
   admin: [
     'member-approve', 'member-reject', 'member-role', 'member-status', 'member-edit', 'member-folders', 'member-password', 'member-discord',
-    'member-delete', 'member-groups', 'member-limits', 'group-create', 'group-edit', 'group-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'backup', '2fa-reset', 'setup', 'ip-unblock',
+    'member-delete', 'member-groups', 'member-limits', 'group-create', 'group-edit', 'group-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'backup', '2fa-reset', 'setup', 'ip-unblock', 'clear-log',
   ],
 };
 
@@ -24,11 +24,11 @@ const LABEL: Record<string, string> = {
   browse: '폴더 열기', page: '화면 열기', view: '열어 보기', download: '내려받기', zip: 'zip 내려받기', search: '검색',
   upload: '올리기', 'upload-cancel': '올리기 취소', mkdir: '새 폴더', rename: '이름 바꾸기', move: '옮기기', delete: '휴지통으로', restore: '되살리기', purge: '완전히 삭제',
   share: '공유 링크 만들기', 'share-edit': '공유 링크 수정', 'share-delete': '공유 링크 끄기', 'share-view': '공유 링크로 열어 보기',
-  'share-download': '공유 링크로 내려받기', 'share-upload': '받기 링크로 파일 받음', 'share-zip': '공유 링크 zip', 'share-unlock': '공유 링크 비밀번호 통과', 'share-unlock-fail': '공유 링크 비밀번호 틀림',
+  'share-download': '공유 링크로 내려받기', 'share-upload': '받기 링크로 받음', 'share-zip': '공유 링크 zip', 'share-unlock': '공유 링크 비밀번호 통과', 'share-unlock-fail': '공유 링크 비밀번호 틀림',
   'member-approve': '가입 승인', 'member-reject': '가입 거절', 'member-role': '권한 변경', 'member-status': '정지/해제', 'member-edit': '회원 정보 변경',
   'member-folders': '볼 수 있는 폴더 변경', 'member-password': '비밀번호 새로 정함', 'member-discord': '디스코드 연결 끊음', 'member-delete': '계정 삭제',
-  'member-groups': '그룹 변경', 'member-limits': '용량 제한 변경', 'group-create': '그룹 만들기', 'group-edit': '그룹 수정', 'group-delete': '그룹 지우기', 'invite-create': '초대 코드 만들기', 'invite-delete': '초대 코드 지우기', settings: '설정 변경', 'session-end': '기기 로그아웃시킴',
-  'session-end-all': '모든 기기 로그아웃', backup: '백업 내려받기', 'server-start': '사이트 켜짐', 'server-stop': '사이트 꺼짐', 'server-crash': '사이트가 제대로 꺼지지 않았어요', maintenance: '유지보수 실행', setup: '설치 마법사 완료', 'ip-blocked': 'IP 차단', 'ip-unblock': 'IP 차단 풀기',
+  'member-groups': '회원의 그룹 변경', 'member-limits': '용량·속도 제한 변경', 'group-create': '그룹 만들기', 'group-edit': '그룹 수정', 'group-delete': '그룹 지우기', 'invite-create': '초대 코드 만들기', 'invite-delete': '초대 코드 지우기', settings: '설정 변경', 'session-end': '기기 로그아웃시킴',
+  'session-end-all': '모든 기기 로그아웃', backup: '백업 내려받기', 'server-start': '사이트 켜짐', 'server-stop': '사이트 꺼짐', 'server-crash': '사이트가 제대로 꺼지지 않았어요', maintenance: '유지보수 실행', setup: '설치 마법사 완료', 'ip-blocked': 'IP 차단', 'ip-unblock': 'IP 차단 풀기', 'clear-log': '활동 기록 지움',
 };
 
 // One hue per group so a glance at the channel tells them apart; a few actions inside a group get their own shade.
@@ -55,6 +55,8 @@ const ACTION_COLOR: Record<string, number> = {
 };
 
 const groupOf = (action: string) => Object.keys(NOTIFY_GROUPS).find((g) => NOTIFY_GROUPS[g].includes(action));
+/** A visitor (not logged in) can only open a 공유 링크: that is about sharing, not about someone reading folders. */
+const groupFor = (e: NotifyEvent) => (e.action === 'browse' && e.who === null ? 'share' : groupOf(e.action));
 
 
 export interface NotifyEvent {
@@ -70,6 +72,12 @@ export interface NotifyEvent {
   /** The person is an admin (for placeLabel). */
   admin?: boolean;
 }
+
+/**
+ * Text people type (ids, file names, search words) shown as it is: without this "a_b_c" turns italic, and a
+ * visitor could put a link that looks like something else into the channel by "logging in" as "[…](https://…)".
+ */
+const plain = (v: string) => v.replace(/\s+/g, ' ').replace(/[\\*_~|`[\]<>#]/g, '\\$&');
 
 function shortUA(ua: string | null): string {
   if (!ua) return '알 수 없음';
@@ -89,17 +97,39 @@ const fmtBytes = (n: number) => (n < 1024 ** 2 ? `${(n / 1024).toFixed(0)} KB` :
 export const placeLabel = (path: string, admin: boolean): string | null =>
   path === '' ? '스토리지 접속' : path === '컨테이너' ? '컨테이너 접속' : /^컨테이너\/[^/]+$/.test(path) ? (admin ? '컨테이너 열기' : '컨테이너 접속') : null;
 
-function embed(e: NotifyEvent) {
-  const group = groupOf(e.action) ?? 'admin';
-  const lines = [e.path ? `\`/${e.path}\`` : '', e.action === 'page' ? '' : (e.detail ?? ''), e.bytes ? fmtBytes(e.bytes) : ''].filter(Boolean);
+interface Embed {
+  title: string;
+  description?: string;
+  color: number;
+  fields: { name: string; value: string; inline: boolean }[];
+  timestamp: string;
+}
+
+/** Discord refuses a whole message when the text of its embeds adds up to more than 6000 characters. */
+const EMBED_TEXT_MAX = 5800;
+const embedText = (m: Embed) => m.title.length + (m.description?.length ?? 0) + m.fields.reduce((n, f) => n + f.name.length + f.value.length, 0);
+
+/** How many of these (in order) fit in one message: at most 10, and within the text limit. */
+export function fitting(items: Embed[]): number {
+  let n = 0;
+  for (let text = 0; n < items.length && n < 10; n++) {
+    text += embedText(items[n]);
+    if (n > 0 && text > EMBED_TEXT_MAX) break;
+  }
+  return n;
+}
+
+export function embed(e: NotifyEvent): Embed {
+  const group = groupFor(e) ?? 'admin';
+  const lines = [e.path ? `\`/${e.path.replaceAll('`', 'ˋ').slice(0, 300)}\`` : '', e.action === 'page' ? '' : plain((e.detail ?? '').slice(0, 500)), e.bytes ? fmtBytes(e.bytes) : ''].filter(Boolean);
   return {
-    title: (e.action === 'page' && e.detail && `${e.detail} 접속`) || (e.action === 'browse' && placeLabel(e.path ?? '', e.admin === true)) || (LABEL[e.action] ?? e.action),
-    description: lines.join('\n').slice(0, 1000) || undefined,
+    title: (e.action === 'page' && e.detail && `${e.detail} 접속`) || (e.action === 'browse' && (e.who === null ? '공유 링크 열기' : placeLabel(e.path ?? '', e.admin === true))) || (LABEL[e.action] ?? e.action),
+    description: lines.join('\n') || undefined,
     color: ACTION_COLOR[e.action] ?? COLOR[group],
     fields: [
-      { name: '누가', value: e.who ?? '방문자', inline: true },
+      { name: '누가', value: e.who ? plain(e.who) : '방문자', inline: true },
       { name: '어디서', value: e.ip ? `${e.ip}${e.country ? ` (${e.country})` : ''}` : '—', inline: true },
-      { name: '기기', value: shortUA(e.ua), inline: true },
+      { name: '기기', value: plain(shortUA(e.ua)), inline: true },
     ],
     timestamp: new Date(e.at).toISOString(),
   };
@@ -116,17 +146,19 @@ async function post(url: string, body: unknown): Promise<{ ok: boolean; status: 
 
 /**
  * Alerts waiting to go out. Each goes at once; ones that come in while a message is being sent go
- * together in the next message. readyAt is later only when Discord asked us to slow down.
+ * together in the next message. While Discord asks us to slow down, or can't be reached, everything waits (in order).
  */
-const queue: { item: object; readyAt: number }[] = [];
+const queue: { item: Embed; tries: number }[] = [];
+let holdUntil = 0;
+/** Not reachable (the internet at home was out, Discord had trouble): again after these waits (seconds), then dropped. */
+const RETRY_AFTER = [3, 15, 60, 180, 600];
 let timer: NodeJS.Timeout | null = null;
 let sending = false;
 
 function schedule(): void {
   if (sending || !queue.length) return;
-  const wait = Math.max(0, Math.min(...queue.map((q) => q.readyAt)) - Date.now());
   if (timer) clearTimeout(timer);
-  timer = setTimeout(() => void flush(), wait);
+  timer = setTimeout(() => void flush(), Math.max(0, holdUntil - Date.now()));
 }
 
 async function flush(): Promise<void> {
@@ -136,24 +168,31 @@ async function flush(): Promise<void> {
     queue.length = 0;
     return;
   }
-  const now = Date.now();
-  const ready = queue.filter((q) => q.readyAt <= now).slice(0, 10); // Discord allows 10 embeds per message
-  if (!ready.length) return schedule();
-  for (const q of ready) queue.splice(queue.indexOf(q), 1);
+  const batch = queue.splice(0, fitting(queue.map((q) => q.item)));
   sending = true;
   try {
-    const r = await post(url, { username: config.siteName.slice(0, 80), embeds: ready.map((q) => q.item) });
+    const r = await post(url, { username: config.siteName.slice(0, 80), embeds: batch.map((q) => q.item) });
     if (r.status === 429) {
       // Too many at once: put them back in front and wait as long as Discord says.
-      const at = Date.now() + (r.retryAfter ?? 2000);
-      queue.unshift(...ready.map((q) => ({ ...q, readyAt: at })));
-    }
+      holdUntil = Date.now() + (r.retryAfter ?? 2000);
+      queue.unshift(...batch);
+    } else if (r.status >= 500) later(batch);
+    // Refused (a deleted webhook, say): trying again won't help.
+    else if (!r.ok) console.warn(`[Aurora] 디스코드가 알림을 받지 않았어요 (${r.status}). 관리 → 설정에서 웹훅 주소를 확인해 주세요.`);
   } catch {
-    // Discord unreachable: drop this batch rather than piling up.
+    later(batch);
   } finally {
     sending = false;
   }
   schedule();
+}
+
+function later(batch: typeof queue): void {
+  const again = batch.filter((q) => q.tries < RETRY_AFTER.length);
+  if (!again.length) return;
+  holdUntil = Date.now() + RETRY_AFTER[Math.max(...again.map((q) => q.tries))] * 1000;
+  for (const q of again) q.tries++;
+  queue.unshift(...again);
 }
 
 /** Queues an alert if this kind of event is switched on. Returns the queued alert (for retract). Never throws. */
@@ -161,11 +200,11 @@ export function notify(e: NotifyEvent): object | null {
   try {
     const s = getSettings();
     if (!s.discordWebhook) return null;
-    const g = groupOf(e.action);
+    const g = groupFor(e);
     if (!g || !s.discordEvents.includes(g)) return null;
     if (queue.length >= 200) return null; // something is flooding; the log still has everything
     const item = embed(e);
-    queue.push({ item, readyAt: Date.now() });
+    queue.push({ item, tries: 0 });
     schedule();
     return item;
   } catch {
@@ -186,8 +225,9 @@ const ago = (ms: number) => {
 const when = (t: number) => new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
 
 /**
- * The site itself went up or down ('server' alerts). Sent at once, not queued, because on the way down
- * there is no time left for the queue. Waits at most `waitMs` so stopping never hangs on Discord.
+ * The site itself went up or down ('server' alerts). "Up" waits in the queue like the others (after a power cut
+ * the NAS is often back before the internet is). "Down" is sent at once, because there is no time left for the
+ * queue, and waits at most `waitMs` so stopping never hangs on Discord.
  *  - start: just came up. `lastAlive` is set when the previous run ended without a proper stop
  *    (power cut, crash, killed): then the alert says so and when it was last seen running.
  *  - stop: got the stop signal (Container Manager stop/restart, NAS shutdown, update).
@@ -212,11 +252,13 @@ export async function serverAlert(
     } else {
       description = '정상적으로 켜졌어요.';
     }
+    const item: Embed = { title: LABEL[action], description, color: ACTION_COLOR[action], fields, timestamp: new Date().toISOString() };
+    if (kind === 'start') {
+      queue.push({ item, tries: 0 });
+      return schedule();
+    }
     await Promise.race([
-      post(s.discordWebhook, {
-        username: config.siteName.slice(0, 80),
-        embeds: [{ title: LABEL[action], description, color: ACTION_COLOR[action], fields, timestamp: new Date().toISOString() }],
-      }),
+      post(s.discordWebhook, { username: config.siteName.slice(0, 80), embeds: [item] }),
       new Promise((r) => setTimeout(r, waitMs).unref()),
     ]);
   } catch {

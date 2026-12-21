@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useRefreshMark } from '@/lib/refresh';
 import { ChevronRight, Download, FolderOpen, Lock, Link2Off } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { FileIcon, Logo } from '@/components/FileIcon';
 import { errorMessage } from '@/components/dialogs';
@@ -67,7 +67,8 @@ function Unlock({ id, onDone }: { id: string; onDone: () => void }) {
 export function ShareViewPage() {
   const { id = '' } = useParams();
   const [sub, setSub] = useState('');
-  const [preview, setPreview] = useState<number | null>(null);
+  /** The open file's path (a shared file itself is ''). */
+  const [preview, setPreview] = useState<string | null>(null);
   const isRefresh = useRefreshMark(id);
   const info = useQuery({ queryKey: ['share', id], queryFn: () => api.get<ShareInfo>(`/api/s/${id}${isRefresh() ? '?refresh=1' : ''}`), retry: false });
   const s = info.data;
@@ -93,13 +94,16 @@ export function ShareViewPage() {
   const entries = s?.isDir ? (list.data?.entries ?? []) : s?.entry ? [{ ...s.entry, path: '' }] : [];
   const sorted = [...entries].sort((a, b) => ((a.kind === 'folder') !== (b.kind === 'folder') ? (a.kind === 'folder' ? -1 : 1) : a.name.localeCompare(b.name, 'ko', { numeric: true })));
   const previewable = sorted.filter((e) => PREVIEWABLE.includes(e.kind));
+  const previewAt = preview === null ? -1 : previewable.findIndex((e) => e.path === preview);
+  useEffect(() => {
+    if (preview !== null && previewAt < 0) setPreview(null); // gone from the folder meanwhile
+  }, [preview, previewAt]);
   const crumbs = sub ? sub.split('/') : [];
 
   const open = (e: Entry) => {
     if (e.kind === 'folder') setSub(e.path);
     else {
-      const i = previewable.findIndex((p) => p.path === e.path);
-      if (i >= 0) setPreview(i);
+      if (previewable.some((p) => p.path === e.path)) setPreview(e.path);
       else window.location.href = src.file(e.path, true);
     }
   };
@@ -181,7 +185,7 @@ export function ShareViewPage() {
         <Logo name={s?.siteName ?? 'Aurora'} className="[&>span:first-child]:size-8 [&>span:first-child]:rounded-[9px] [&>span:last-child]:text-[16px]" />
       </header>
       <main className="mx-auto w-full max-w-[960px] px-4 pb-16 pt-4 sm:px-6">{body}</main>
-      {preview !== null && <Preview items={previewable} index={preview} onIndex={setPreview} onClose={() => setPreview(null)} src={src} />}
+      {previewAt >= 0 && <Preview items={previewable} index={previewAt} onIndex={(i) => setPreview(previewable[i].path)} onClose={() => setPreview(null)} src={src} />}
     </div>
   );
 }

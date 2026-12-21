@@ -84,6 +84,9 @@ const MBs = 1024 * 1024;
 type SpeedMode = 'default' | 'none' | 'set';
 const speedMode = (b: number | null | undefined): SpeedMode => (b === null || b === undefined ? 'default' : b === 0 ? 'none' : 'set');
 
+/** Digits and one point. ("1.2.3" is no number and would have been saved as "no limit".) */
+const decimal = (v: string) => v.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1');
+
 function SpeedRow({ label, mode, value, onMode, onValue }: { label: string; mode: SpeedMode; value: string; onMode: (m: SpeedMode) => void; onValue: (v: string) => void }) {
   return (
     <div className="grid gap-2">
@@ -107,7 +110,7 @@ function SpeedRow({ label, mode, value, onMode, onValue }: { label: string; mode
         ))}
         {mode === 'set' && (
           <span className="flex items-center gap-2">
-            <Input inputMode="decimal" value={value} onChange={(e) => onValue(e.target.value.replace(/[^\d.]/g, ''))} className="h-9 w-24 text-right" autoFocus />
+            <Input inputMode="decimal" value={value} onChange={(e) => onValue(decimal(e.target.value))} className="h-9 w-24 text-right" autoFocus />
             <span className="text-sm text-muted-foreground">MB/s</span>
           </span>
         )}
@@ -158,7 +161,7 @@ export function LimitsDialog({ user, onClose }: { user: User | null; onClose: ()
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
-  const num = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => set(e.target.value.replace(/[^\d.]/g, ''));
+  const num = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => set(decimal(e.target.value));
   return (
     <Dialog open={!!user} onOpenChange={(o) => !o && onClose()}>
       <DialogContent>

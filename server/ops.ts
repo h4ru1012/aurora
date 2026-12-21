@@ -21,14 +21,19 @@ export function moveFs(from: string, to: string): void {
   }
 }
 
-/** Moves items into a folder; returns the new relative paths. Name clashes get " (1)". */
-export function moveInto(rels: string[], destRel: string): string[] {
+/**
+ * Moves items into a folder; returns the new relative paths. Name clashes get " (1)". onMoved is called after
+ * each one, so what points at it is kept right even if a later one can't be moved.
+ */
+export function moveInto(rels: string[], destRel: string, onMoved?: (from: string, to: string) => void): string[] {
   const destAbs = absPath(destRel);
   if (!fs.statSync(destAbs).isDirectory()) throw new PathError(400, '옮길 곳이 폴더가 아니에요.');
   const out: string[] = [];
   for (const rel of rels) {
     if (!rel) throw new PathError(400, '최상위는 옮길 수 없어요.');
     if (destRel === rel || destRel.startsWith(rel + '/')) throw new PathError(400, '폴더를 자기 안으로 옮길 수 없어요.');
+  }
+  for (const rel of rels) {
     const src = absPath(rel);
     const name = path.basename(src);
     if (path.dirname(src) === destAbs) {
@@ -37,12 +42,14 @@ export function moveInto(rels: string[], destRel: string): string[] {
     }
     const finalName = freeName(destAbs, name);
     moveFs(src, path.join(destAbs, finalName));
-    out.push(destRel ? `${destRel}/${finalName}` : finalName);
+    const to = destRel ? `${destRel}/${finalName}` : finalName;
+    out.push(to);
+    onMoved?.(rel, to);
   }
   return out;
 }
 
-export function trashItems(rels: string[], userId: number): number {
+export function trashItems(rels: string[], userId: number, onTrashed?: (rel: string) => void): number {
   fs.mkdirSync(TRASH, { recursive: true });
   let n = 0;
   for (const rel of rels) {
@@ -55,6 +62,7 @@ export function trashItems(rels: string[], userId: number): number {
     db.prepare(
       'INSERT INTO trash (id, original_path, name, is_dir, size, deleted_by, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     ).run(id, rel, path.basename(src), st.isDirectory() ? 1 : 0, size, userId, Date.now());
+    onTrashed?.(rel);
     n++;
   }
   return n;
@@ -102,11 +110,33 @@ export function purgeOldTrash(): number {
 }
 
 /**
+ * A zip being written, as a stream to send. A file that can't be read ends the stream with an error (yazl's own
+ * 'error' event would otherwise stop the whole server), and a visitor who leaves closes the file being read.
+ */
+export function newZip() {
+  const zip = new yazl.ZipFile();
+  const out = zip.outputStream as Readable;
+  let reading: fs.ReadStream | null = null;
+  zip.on('error', (err: Error) => out.destroy(err));
+  out.on('error', () => {}); // whoever sends it hears about it too; this only keeps an early one from being unheard
+  out.on('close', () => reading?.destroy());
+  /** The file is opened only when its turn comes, and goes in as it is then (it may grow while the zip is made). */
+  const addFile = (abs: string, name: string, st: fs.Stats, compress = false) =>
+    zip.addReadStreamLazy(name, { compress, mtime: st.mtime, mode: st.mode }, (cb) => {
+      if (out.destroyed) return; // nobody is waiting for it any more
+      reading = fs.createReadStream(abs);
+      reading.on('error', (err) => out.destroy(err));
+      cb(null, reading);
+    });
+  return { zip, out, addFile };
+}
+
+/**
  * Streams a zip of files/folders. Stored without compression: photos and videos
  * don't shrink, and the NAS CPU stays free.
  */
 export function makeZip(items: { abs: string; name: string; rel?: string }[], allow?: (rel: string) => boolean): Readable {
-  const zip = new yazl.ZipFile();
+  const { zip, out, addFile } = newZip();
   const used = new Set<string>();
   const unique = (name: string) => {
     let n = name;
@@ -118,23 +148,30 @@ export function makeZip(items: { abs: string; name: string; rel?: string }[], al
     return n;
   };
   // allow: a member's zip leaves out sub-folders hidden from them.
-  const addDir = (abs: string, inZip: string, rel?: string) => {
-    const entries = fs
-      .readdirSync(abs, { withFileTypes: true })
-      .filter((e) => !isHiddenName(e.name) && !(e.isDirectory() && rel !== undefined && allow && !allow(`${rel}/${e.name}`)));
+  // Folders are read a little at a time, so a big one doesn't keep everyone else waiting.
+  const addDir = async (abs: string, inZip: string, rel?: string): Promise<void> => {
+    const entries = (await fs.promises.readdir(abs, { withFileTypes: true })).filter(
+      (e) => !isHiddenName(e.name) && !(e.isDirectory() && rel !== undefined && allow && !allow(`${rel}/${e.name}`)),
+    );
     if (entries.length === 0) zip.addEmptyDirectory(inZip);
     for (const e of entries) {
+      if (out.destroyed) return;
       const child = path.join(abs, e.name);
-      if (e.isDirectory()) addDir(child, `${inZip}/${e.name}`, rel === undefined ? undefined : `${rel}/${e.name}`);
-      else if (e.isFile()) zip.addFile(child, `${inZip}/${e.name}`, { compress: false });
+      if (e.isDirectory()) await addDir(child, `${inZip}/${e.name}`, rel === undefined ? undefined : `${rel}/${e.name}`);
+      else if (e.isFile()) {
+        const st = await fs.promises.stat(child).catch(() => null);
+        if (st) addFile(child, `${inZip}/${e.name}`, st); // else: deleted this very moment
+      }
     }
   };
-  for (const it of items) {
-    const st = fs.statSync(it.abs);
-    const name = unique(it.name);
-    if (st.isDirectory()) addDir(it.abs, name, it.rel);
-    else zip.addFile(it.abs, name, { compress: false });
-  }
-  zip.end();
-  return zip.outputStream as Readable;
+  // Asked for something that isn't there: say so now, not in the middle of the download.
+  const top = items.map((it) => ({ ...it, st: fs.statSync(it.abs), name: unique(it.name) }));
+  void (async () => {
+    for (const it of top) {
+      if (it.st.isDirectory()) await addDir(it.abs, it.name, it.rel);
+      else addFile(it.abs, it.name, it.st);
+    }
+    zip.end();
+  })().catch((err: Error) => out.destroy(err));
+  return out;
 }

@@ -99,6 +99,7 @@ export function ConsentGate({ user }: { user: User }) {
   const logout = async () => {
     await api.post('/api/auth/logout').catch(() => {});
     queryClient.clear();
+    queryClient.setQueryData(['me'], (old: object | undefined) => ({ ...(old ?? {}), user: null }));
     navigate('/login');
   };
   const again = user.termsVersion !== null && user.termsVersion !== undefined;

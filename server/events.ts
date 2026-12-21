@@ -18,13 +18,13 @@ const ADMIN_ONLY = new Set<Topic>(['members', 'admin', 'activity', 'sessions', '
 /** What a logged action changes, as the kinds of things a page shows. */
 export function topicsFor(action: string): Topic[] {
   const t: Topic[] = ['activity'];
-  if (['upload', 'mkdir', 'rename', 'move'].includes(action)) t.push('files');
+  if (['upload', 'mkdir', 'rename', 'move', 'share-upload'].includes(action)) t.push('files');
   if (['delete', 'restore', 'purge'].includes(action)) t.push('files', 'trash');
-  if (action === 'share' || action === 'share-edit' || action === 'share-delete' || action === 'share-download') t.push('shares');
-  if (/^(signup|email-verified|email-change|member-|discord-link|withdraw|profile|consent)/.test(action)) t.push('members');
+  if (['share', 'share-edit', 'share-delete', 'share-download', 'share-zip', 'share-upload'].includes(action)) t.push('shares');
+  if (/^(signup|email-verified|email-change|member-|discord-link|withdraw|profile|consent|2fa-)/.test(action)) t.push('members');
   if (/^(group-|invite-)/.test(action)) t.push('admin');
   if (action === 'settings') t.push('settings');
-  if (/^(login|logout|session-end)/.test(action)) t.push('sessions');
+  if (/^(login|logout|session-end|password$|password-reset$)/.test(action)) t.push('sessions');
   if (/^ip-/.test(action) || action === 'login-fail') t.push('blocks');
   return t;
 }

@@ -394,7 +394,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       auth: ['visit', 'preview', 'login', 'login-fail', 'logout', 'signup', 'password', 'profile', 'consent', 'withdraw', 'email-verified', 'email-change', 'discord-link', '2fa-on', '2fa-off', '2fa-recovery', 'find-id', 'password-reset-request', 'password-reset'],
       read: ['browse', 'page', 'view', 'download', 'zip', 'search'],
       write: ['upload', 'upload-cancel', 'mkdir', 'rename', 'move', 'delete', 'restore', 'purge'],
-      share: ['share', 'share-edit', 'share-delete', 'share-view', 'share-download', 'share-zip', 'share-unlock', 'share-unlock-fail', 'browse-share', 'share-upload'],
+      share: ['share', 'share-edit', 'share-delete', 'share-view', 'share-download', 'share-zip', 'share-unlock', 'share-unlock-fail', 'share-upload'],
       admin: ['member-approve', 'member-reject', 'member-role', 'member-status', 'member-edit', 'member-folders', 'member-password', 'member-discord', 'member-delete', 'member-groups', 'member-limits', 'group-create', 'group-edit', 'group-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'backup', '2fa-reset', 'setup', 'ip-unblock', 'clear-log'],
       fail: ['login-fail', 'share-unlock-fail', 'ip-blocked'],
     };
@@ -405,7 +405,10 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     }
     const k = kinds[req.query.kind ?? ''];
     if (k) {
-      where.push(`a.action IN (${k.map(() => '?').join(',')})`);
+      // A visitor opening a 공유 링크 is a "browse" of s/<id>.
+      const visitor = "(a.action = 'browse' AND a.user_id IS NULL AND a.path LIKE 's/%')";
+      const inKind = `a.action IN (${k.map(() => '?').join(',')})`;
+      where.push(req.query.kind === 'share' ? `(${inKind} OR ${visitor})` : req.query.kind === 'read' ? `(${inKind} AND NOT ${visitor})` : inKind);
       args.push(...k);
     }
     // Later pieces of one download only count toward the daily amount; they aren't lines of their own.
@@ -430,7 +433,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
   /** Top-level folders, for the permission picker. */
   app.get('/api/admin/folders', async () => {
     // Opening a permission window: first catch up with folders renamed or moved on the NAS meanwhile.
-    followMovedFolders();
+    await followMovedFolders();
     const names = fs
       .readdirSync(config.filesRoot, { withFileTypes: true })
       // 컨테이너 is never handed out: each member gets their own by themselves.

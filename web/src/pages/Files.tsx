@@ -155,7 +155,8 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
   const [sortKey, setSortKey] = usePref<SortKey>('aurora:sort', 'name');
   const [sortDir, setSortDir] = usePref<'asc' | 'desc'>('aurora:sortDir', 'asc');
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [preview, setPreview] = useState<number | null>(null);
+  // The open file by its path, not its place: the list may change under it (someone uploads, sorts, deletes).
+  const [preview, setPreview] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [dialog, setDialog] = useState<
     | { type: 'mkdir' }
@@ -180,6 +181,16 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
   const here = dir !== undefined && dir !== BOX ? capsAt(user, dir) : null;
   const capsOf = (e: Entry) => capsAt(user, e.path);
   const previewable = useMemo(() => sorted.filter((e) => PREVIEWABLE.includes(e.kind) && capsAt(user, e.path).open), [sorted, user]);
+  const previewAt = preview === null ? -1 : previewable.findIndex((e) => e.path === preview);
+  useEffect(() => {
+    if (preview !== null && previewAt < 0) setPreview(null); // deleted or moved away meanwhile
+  }, [preview, previewAt]);
+  // Picked files that are gone from the list aren't picked any more.
+  useEffect(() => {
+    if (!entries) return;
+    const there = new Set(entries.map((e) => e.path));
+    setSelected((s) => ([...s].every((p) => there.has(p)) ? s : new Set([...s].filter((p) => there.has(p)))));
+  }, [entries]);
   const picked = sorted.filter((e) => selected.has(e.path));
   const pickedOneFile = picked.length === 1 && picked[0].kind !== 'folder';
   const canPickedDownload = picked.length > 0 && (pickedOneFile ? capsOf(picked[0]).download : picked.every((e) => capsOf(e).zip));
@@ -191,8 +202,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
   const open = (e: Entry) => {
     if (e.kind === 'folder') return navigate(hrefOf(e.path));
     const c = capsOf(e);
-    const i = previewable.findIndex((p) => p.path === e.path);
-    if (i >= 0) setPreview(i);
+    if (previewable.some((p) => p.path === e.path)) setPreview(e.path);
     else if (c.download) startDownload(urls.file(e.path, true));
     else toast.error(c.open ? '이 파일은 미리 볼 수 없고, 내려받을 권한도 없어요.' : '이 파일을 열어 볼 권한이 없어요.');
   };
@@ -623,11 +633,11 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
         </div>
       )}
 
-      {preview !== null && (
+      {previewAt >= 0 && (
         <Preview
           items={previewable}
-          index={preview}
-          onIndex={setPreview}
+          index={previewAt}
+          onIndex={(i) => setPreview(previewable[i].path)}
           onClose={() => setPreview(null)}
           src={fsPreviewSource}
           extra={(e) => (capsOf(e).share ? <SharePanel path={e.path} compact isDir={e.kind === 'folder'} /> : null)}
@@ -796,9 +806,10 @@ export function SearchPage() {
   const [params] = useSearchParams();
   const q = params.get('q') ?? '';
   usePageTitle(`“${q}” 검색`);
+  const isRefresh = useRefreshMark(q);
   const { data, isLoading } = useQuery({
     queryKey: ['search', q],
-    queryFn: () => api.get<{ entries: Entry[]; more?: 'limit' | 'time' | null }>(`/api/fs/search?q=${encodeURIComponent(q)}`),
+    queryFn: () => api.get<{ entries: Entry[]; more?: 'limit' | 'time' | null }>(`/api/fs/search?q=${encodeURIComponent(q)}${isRefresh() ? '&refresh=1' : ''}`),
     enabled: !!q,
   });
   return (

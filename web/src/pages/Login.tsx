@@ -21,7 +21,7 @@ function PasswordInput(props: React.ComponentProps<typeof Input>) {
   const [show, setShow] = useState(false);
   return (
     <div className="relative">
-      <Input {...props} type={show ? 'text' : 'password'} className="pr-12" />
+      <Input {...props} type={show ? 'text' : 'password'} className={cn(props.className, 'pr-12')} />
       <button
         type="button"
         tabIndex={-1}

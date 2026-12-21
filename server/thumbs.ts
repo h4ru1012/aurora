@@ -34,6 +34,7 @@ class Gate {
 }
 const imageGate = new Gate(3);
 const videoGate = new Gate(2);
+const probeGate = new Gate(3);
 const inflight = new Map<string, Promise<string | null>>();
 
 export const THUMB_SIZES = [240, 480, 960] as const;
@@ -218,10 +219,12 @@ export async function mediaInfo(abs: string): Promise<MediaInfo> {
     }
   } else if (kind === 'video' || kind === 'audio') {
     try {
-      const out = await run(
-        ffprobePath(),
-        ['-v', 'error', ...FORMATS, '-print_format', 'json', '-show_entries', 'format=duration:format_tags=creation_time:stream=codec_type,codec_name,width,height', abs],
-        15_000,
+      const out = await probeGate.run(() =>
+        run(
+          ffprobePath(),
+          ['-v', 'error', ...FORMATS, '-print_format', 'json', '-show_entries', 'format=duration:format_tags=creation_time:stream=codec_type,codec_name,width,height', abs],
+          15_000,
+        ),
       );
       const j = JSON.parse(out.toString('utf8')) as {
         format?: { duration?: string; tags?: { creation_time?: string } };

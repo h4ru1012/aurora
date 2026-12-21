@@ -178,6 +178,7 @@ function Row({ r }: { r: ActivityRow }) {
   const place =
     r.action === 'page' && r.detail ? `${r.detail} 접속`
     : r.action !== 'browse' ? null
+    : r.userId === null && r.path.startsWith('s/') ? '공유 링크 열기'
     : r.path === '' ? '스토리지 접속'
     : r.path === '컨테이너' ? '컨테이너 접속'
     : /^컨테이너\/[^/]+$/.test(r.path) ? (r.role === 'admin' ? '컨테이너 열기' : '컨테이너 접속')

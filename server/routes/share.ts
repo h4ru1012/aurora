@@ -8,9 +8,9 @@ import { effectiveGrants } from '../groups.ts';
 import { makeZip } from '../ops.ts';
 import { sendFile } from '../serve.ts';
 import { mediaInfo, thumbnail, THUMB_SIZES } from '../thumbs.ts';
-import { contentDisposition, fail, randomId, sha256 } from '../util.ts';
+import { contentDisposition, fail, randomId, sha256, localDate } from '../util.ts';
 import { handleFsError } from './fs.ts';
-import { audit, auditBrowse, clientInfo } from '../audit.ts';
+import { audit, auditBrowse, clientInfo, sameOpening } from '../audit.ts';
 import { BLOCKED_MESSAGE, isBlockedReq } from '../blocks.ts';
 import { rememberFolders } from '../follow.ts';
 import { limitViewing, through, visitorThrottle } from '../throttle.ts';
@@ -164,9 +164,12 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
     const s = getShare(req.params.id);
     if (!s || !mayManage(req, s)) return fail(reply, 404, '공유 링크를 찾을 수 없어요.');
     const { days, password, maxDownloads } = req.body ?? {};
+    // Everything is checked first: one wrong value, and nothing of it is saved.
+    const max = maxDownloads === undefined ? null : maxDownloadsOf(maxDownloads);
+    if (max === undefined) return fail(reply, 400, '내려받기 횟수는 1~10000번으로 정해 주세요.');
+    const noPassword = password === null || password === '';
+    if (password !== undefined && !noPassword && !(typeof password === 'string' && password.length >= 4)) return fail(reply, 400, '링크 비밀번호는 4자 이상으로 해 주세요.');
     if (maxDownloads !== undefined) {
-      const max = maxDownloadsOf(maxDownloads);
-      if (max === undefined) return fail(reply, 400, '내려받기 횟수는 1~10000번으로 정해 주세요.');
       db.prepare('UPDATE shares SET max_downloads = ? WHERE id = ?').run(max, s.id);
     }
     if (days !== undefined) {
@@ -174,12 +177,17 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
       db.prepare('UPDATE shares SET expires_at = ? WHERE id = ?').run(d ? Date.now() + d * 86_400_000 : null, s.id);
     }
     if (password !== undefined) {
-      if (password === null || password === '') db.prepare('UPDATE shares SET password_hash = NULL WHERE id = ?').run(s.id);
-      else if (typeof password === 'string' && password.length >= 4) db.prepare('UPDATE shares SET password_hash = ? WHERE id = ?').run(hashPassword(password), s.id);
-      else return fail(reply, 400, '링크 비밀번호는 4자 이상으로 해 주세요.');
+      if (noPassword) db.prepare('UPDATE shares SET password_hash = NULL WHERE id = ?').run(s.id);
+      else db.prepare('UPDATE shares SET password_hash = ? WHERE id = ?').run(hashPassword(password as string), s.id);
     }
-    audit(req, 'share-edit', { path: s.path, detail: `/s/${s.id}` });
-    return { share: publicShare(getShare(s.id)!) };
+    const now = getShare(s.id)!;
+    const changed = [
+      days !== undefined ? `기한: ${now.expires_at ? `${localDate(new Date(now.expires_at))}까지` : '없음'}` : '',
+      password !== undefined ? (noPassword ? '비밀번호 없앰' : '비밀번호 정함') : '',
+      maxDownloads !== undefined ? `횟수: ${now.max_downloads ? `${now.max_downloads}번까지` : '제한 없음'}` : '',
+    ];
+    audit(req, 'share-edit', { path: s.path, detail: [`/s/${s.id}`, ...changed].filter(Boolean).join(' · ') });
+    return { share: publicShare(now) };
   });
 
   app.delete<{ Params: { id: string } }>('/api/shares/:id', { preHandler: requireUser }, async (req, reply) => {
@@ -274,7 +282,10 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
         throttle: download || limitViewing() ? visitorThrottle(req) : null,
         onDownload: (bytes) => {
           if (download) db.prepare('UPDATE shares SET downloads = downloads + 1 WHERE id = ?').run(s.id);
-          audit(req, download ? 'share-download' : 'share-view', { path: rel, bytes: download ? bytes : 0, detail: `/s/${s.id}` });
+          if (download || !sameOpening(req, rel)) audit(req, download ? 'share-download' : 'share-view', { path: rel, bytes: download ? bytes : 0, detail: `/s/${s.id}` });
+        },
+        onCached: () => {
+          if (download || !sameOpening(req, rel)) audit(req, download ? 'share-download' : 'share-view', { path: rel, detail: `/s/${s.id}` });
         },
       });
     } catch (err) {

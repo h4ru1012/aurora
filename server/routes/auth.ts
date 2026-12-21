@@ -21,7 +21,7 @@ import { needsSetup } from './setup.ts';
 import { db, DEFAULT_PERMS, nextUserId, type Invite, type User } from '../db.ts';
 import { fail, randomId } from '../util.ts';
 import { checkCode as checkOtp, newRecoveryCodes, newSecret, otpUri, qrSvg, recoveryHash } from '../totp.ts';
-import { audit, auditPage } from '../audit.ts';
+import { audit, auditPage, onceAMinute } from '../audit.ts';
 import { ACCOUNT_LOCKED_MESSAGE, accountLocked, BLOCKED_MESSAGE, isBlockedReq, recordLoginFailure } from '../blocks.ts';
 import { clientInfo } from '../audit.ts';
 import { groups } from '../groups.ts';
@@ -40,6 +40,26 @@ const signupLimiter = new FailureLimiter(5, 60 * 60 * 1000);
 const findLimiter = new FailureLimiter(6, 60 * 60 * 1000);
 // Per address too (from any network), but not so tight that a stranger could keep its owner out for long.
 const findMailLimiter = new FailureLimiter(5, 60 * 60 * 1000);
+/** A wrong id or password: logged, counted, and true when that got the address blocked (which is logged too). */
+function wrongLogin(req: FastifyRequest, u: User | undefined, username: string, where = ''): boolean {
+  audit(req, 'login-fail', { userId: u?.id ?? null, detail: `아이디: ${username.slice(0, 40)}${where ? ` · ${where}` : ''}` });
+  const r = recordLoginFailure(req, username);
+  if (r.blocked) audit(req, 'ip-blocked', { userId: null, detail: `${clientInfo(req).ip}${r.device ? ' · 기기도 차단' : ''} · ${r.failures}번 틀림` });
+  return r.blocked;
+}
+/** Typing one's own password again (2단계 인증, 비밀번호 바꾸기, 탈퇴): a few tries, in case it is someone at an unlocked PC. */
+const ownTries = new FailureLimiter(10, 15 * 60_000);
+function ownPassword(u: User, password: unknown, reply: FastifyReply, wrong = '비밀번호가 맞지 않아요.'): boolean {
+  const key = `u${u.id}`;
+  if (ownTries.isBlocked(key)) {
+    fail(reply, 429, '비밀번호를 여러 번 틀렸어요. 15분 뒤에 다시 해 주세요.');
+    return false;
+  }
+  if (typeof password === 'string' && verifyPassword(password, u.password_hash)) return true;
+  ownTries.recordFailure(key);
+  fail(reply, 400, wrong);
+  return false;
+}
 const FIND_OFF = '이 사이트는 메일을 보낼 수 없어서 찾기를 쓸 수 없어요. 관리자에게 물어봐 주세요.';
 /** Accounts that may get their id or a new password: confirmed address, not switched off by the admin. */
 const recoverable = (email: string) =>
@@ -115,18 +135,14 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       // Locked for a while after many wrong passwords from anywhere: not even the right one gets in meanwhile
       // (or the lock would only slow a guesser down until they hit it).
       if (accountLocked(req, username.trim())) {
-        audit(req, 'login-fail', { userId: users.byUsername(username.trim())?.id ?? null, detail: `아이디: ${username.trim().slice(0, 40)} · 잠긴 아이디` });
+        // Someone may keep hammering a locked id: a line a minute says enough.
+        if (onceAMinute(`locked|${clientInfo(req).ip}|${username.trim().toLowerCase()}`)) audit(req, 'login-fail', { userId: users.byUsername(username.trim())?.id ?? null, detail: `아이디: ${username.trim().slice(0, 40)} · 잠긴 아이디` });
         return fail(reply, 429, ACCOUNT_LOCKED_MESSAGE);
       }
       const u = users.byUsername(username.trim());
       const ok = u ? verifyPassword(password, u.password_hash) : (burnPasswordCheck(password), false);
       if (!u || !ok) {
-        audit(req, 'login-fail', { userId: u?.id ?? null, detail: `아이디: ${username.trim().slice(0, 40)}` });
-        const r = recordLoginFailure(req, username.trim());
-        if (r.blocked) {
-          audit(req, 'ip-blocked', { userId: null, detail: `${clientInfo(req).ip}${r.device ? ' · 기기도 차단' : ''} · ${r.failures}번 틀림` });
-          return fail(reply, 403, BLOCKED_MESSAGE);
-        }
+        if (wrongLogin(req, u, username.trim())) return fail(reply, 403, BLOCKED_MESSAGE);
         return fail(reply, 401, '아이디나 비밀번호가 맞지 않아요.');
       }
       // Status is only revealed after a correct password.
@@ -181,7 +197,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   // Turning it on: password again → a QR code → the first code from the app → recovery codes (shown once).
   app.post<{ Body: { password?: unknown } }>('/api/me/2fa/start', { preHandler: requireUser }, async (req, reply) => {
     const u = currentUser(req)!;
-    if (typeof req.body?.password !== 'string' || !verifyPassword(req.body.password, u.password_hash)) return fail(reply, 400, '비밀번호가 맞지 않아요.');
+    if (!ownPassword(u, req.body?.password, reply)) return reply;
     if (u.totp_on_at) return fail(reply, 409, '이미 켜져 있어요.');
     const secret = newSecret();
     otpPending.set(u.id, { secret, expires: Date.now() + 15 * 60_000 });
@@ -202,7 +218,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   });
   app.post<{ Body: { password?: unknown } }>('/api/me/2fa/recovery', { preHandler: requireUser }, async (req, reply) => {
     const u = currentUser(req)!;
-    if (typeof req.body?.password !== 'string' || !verifyPassword(req.body.password, u.password_hash)) return fail(reply, 400, '비밀번호가 맞지 않아요.');
+    if (!ownPassword(u, req.body?.password, reply)) return reply;
     if (!u.totp_on_at) return fail(reply, 400, '2단계 인증이 꺼져 있어요.');
     const rc = newRecoveryCodes();
     db.prepare('UPDATE users SET totp_recovery = ? WHERE id = ?').run(JSON.stringify(rc.hashes), u.id);
@@ -211,7 +227,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   });
   app.post<{ Body: { password?: unknown } }>('/api/me/2fa/disable', { preHandler: requireUser }, async (req, reply) => {
     const u = currentUser(req)!;
-    if (typeof req.body?.password !== 'string' || !verifyPassword(req.body.password, u.password_hash)) return fail(reply, 400, '비밀번호가 맞지 않아요.');
+    if (!ownPassword(u, req.body?.password, reply)) return reply;
     db.prepare('UPDATE users SET totp_secret = NULL, totp_on_at = NULL, totp_last_step = NULL, totp_recovery = NULL WHERE id = ?').run(u.id);
     audit(req, '2fa-off');
     return { user: publicUser(users.byId(u.id)!) };
@@ -239,10 +255,13 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   app.post<{ Body: { username?: unknown; password?: unknown } }>('/api/auth/resend', async (req, reply) => {
     if (isBlockedReq(req)) return fail(reply, 403, BLOCKED_MESSAGE);
     const { username, password } = req.body ?? {};
-    const u = typeof username === 'string' ? users.byUsername(username.trim()) : undefined;
-    if (!u || typeof password !== 'string' || !verifyPassword(password, u.password_hash)) {
-      if (typeof password === 'string') burnPasswordCheck(password);
-      recordLoginFailure(req, typeof username === 'string' ? username : '');
+    if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) return fail(reply, 400, '아이디와 비밀번호를 입력해 주세요.');
+    // The same as logging in: this form checks the password too, so it mustn't be a way around the lock.
+    if (accountLocked(req, username.trim())) return fail(reply, 429, ACCOUNT_LOCKED_MESSAGE);
+    const u = users.byUsername(username.trim());
+    const ok = u ? verifyPassword(password, u.password_hash) : (burnPasswordCheck(password), false);
+    if (!u || !ok) {
+      if (wrongLogin(req, u, username.trim(), '코드 다시 보내기')) return fail(reply, 403, BLOCKED_MESSAGE);
       return fail(reply, 401, '아이디나 비밀번호가 맞지 않아요.');
     }
     if (u.email_verified_at) return { ok: true, already: true };
@@ -417,9 +436,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   app.post<{ Body: { password?: unknown } }>('/api/me/withdraw', { preHandler: requireUser }, async (req, reply) => {
     const u = currentUser(req)!;
     if (u.role === 'admin') return fail(reply, 400, '관리자는 스스로 탈퇴할 수 없어요. 다른 관리자에게 부탁하거나 관리자 권한을 먼저 넘겨 주세요.');
-    if (typeof req.body?.password !== 'string' || !verifyPassword(req.body.password, u.password_hash)) {
-      return fail(reply, 400, '비밀번호가 맞지 않아요.');
-    }
+    if (!ownPassword(u, req.body?.password, reply)) return reply;
     audit(req, 'withdraw', { detail: `${u.name} (@${u.username})` });
     db.prepare('UPDATE invite_uses SET outcome = ? WHERE user_id = ?').run('deleted', u.id);
     db.prepare('DELETE FROM users WHERE id = ?').run(u.id); // sessions, folders, groups cascade
@@ -517,9 +534,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     async (req, reply) => {
       const u = currentUser(req)!;
       const { current, next } = req.body ?? {};
-      if (typeof current !== 'string' || !verifyPassword(current, u.password_hash)) {
-        return fail(reply, 400, '지금 비밀번호가 맞지 않아요.');
-      }
+      if (!ownPassword(u, current, reply, '지금 비밀번호가 맞지 않아요.')) return reply;
       if (!validPassword(next)) return fail(reply, 400, `새 비밀번호는 ${MIN_PASSWORD}자 이상이어야 해요.`);
       db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(next), u.id);
       destroyUserSessions(u.id, req); // other devices are logged out

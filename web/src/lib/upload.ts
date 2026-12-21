@@ -157,6 +157,9 @@ class UploadManager {
     refreshFiles();
   }
 
+  /** Still wanted? (Asked again after waiting: it may have been canceled meanwhile.) */
+  private going = (item: UploadItem) => item.status === 'uploading';
+
   /** Creates (or resumes) the server-side upload. */
   private start(item: UploadItem): Promise<void> {
     const existing = this.starting.get(item.key);
@@ -183,6 +186,12 @@ class UploadManager {
         map[fp] = info.id;
         writeResume(map);
       }
+      // Canceled while the server was being asked: what it just set aside goes too.
+      if (!this.going(item)) {
+        if (!info.complete) void api.del(`/api/uploads/${info.id}`).catch(() => {});
+        this.forgetResume(item);
+        return;
+      }
       item.uploadId = info.id;
       if (info.complete) {
         this.finish(item);
@@ -200,7 +209,9 @@ class UploadManager {
       item.sent = doneBytes;
       this.emit();
     })()
-      .catch((err: unknown) => this.fail(item, err instanceof ApiError ? err.message : '업로드를 시작하지 못했어요.'))
+      .catch((err: unknown) => {
+        if (this.going(item)) this.fail(item, err instanceof ApiError ? err.message : '업로드를 시작하지 못했어요.');
+      })
       .finally(() => this.starting.delete(item.key));
     this.starting.set(item.key, p);
     return p;

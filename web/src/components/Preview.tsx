@@ -86,6 +86,9 @@ function ConvertedVideo({ at, duration, poster }: { at: (t: number) => string; d
 function TextView({ url }: { url: string }) {
   const { data, isLoading, isError } = useQuery({
     queryKey: ['text', url],
+    // Coming back to the window isn't opening the file again (each load is a line in the activity log).
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     queryFn: async () => {
       const res = await fetch(url, { headers: { range: 'bytes=0-524287' } });
       if (!res.ok && res.status !== 206) throw new Error('fail');
@@ -115,6 +118,7 @@ function TextView({ url }: { url: string }) {
   );
 }
 
+/** Give it the file's path as key: every file starts fresh. */
 function Stage({ entry, src, download }: { entry: Entry; src: PreviewSource; download: boolean }) {
   const [failed, setFailed] = useState(false);
   const [converted, setConverted] = useState(false);
@@ -131,11 +135,6 @@ function Stage({ entry, src, download }: { entry: Entry; src: PreviewSource; dow
     staleTime: 60_000,
   });
   const [useThumb, setUseThumb] = useState(false);
-  useEffect(() => {
-    setFailed(false);
-    setUseThumb(false);
-    setConverted(false);
-  }, [entry.path]);
 
   const cantPlay = (
     <div className="grid place-items-center gap-4 text-center">
@@ -321,6 +320,8 @@ export function Preview({
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest('input, textarea')) return;
       if (e.key === 'Escape') onClose();
+      // In a player the arrows move through the video or sound, not to the next file.
+      else if (e.key.startsWith('Arrow') && (e.target as HTMLElement)?.closest('video, audio')) return;
       else if (e.key === 'ArrowLeft') prev();
       else if (e.key === 'ArrowRight') next();
       else if (e.key.toLowerCase() === 'i') setShowInfo((s) => !s);
@@ -390,7 +391,7 @@ export function Preview({
           }}
           onClick={(e) => e.target === e.currentTarget && onClose()}
         >
-          <Stage entry={entry} src={src} download={mayDownload(entry)} />
+          <Stage key={entry.path} entry={entry} src={src} download={mayDownload(entry)} />
           {index > 0 && (
             <button
               onClick={prev}

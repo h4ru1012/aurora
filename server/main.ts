@@ -292,15 +292,15 @@ if (import.meta.main) {
   const timer = setInterval(() => housekeeping(app.log), 60 * 60 * 1000);
   timer.unref();
   // Folders renamed or moved on the NAS itself: their permissions, links and the like follow them (follow.ts).
-  const follow = () => {
+  const follow = async () => {
     try {
-      for (const [from, to] of followMovedFolders()) app.log.info(`[Aurora] 폴더가 옮겨진 것을 따라감: ${from} → ${to}`);
+      for (const [from, to] of await followMovedFolders()) app.log.info(`[Aurora] 폴더가 옮겨진 것을 따라감: ${from} → ${to}`);
     } catch (err) {
       app.log.warn(`[Aurora] 옮겨진 폴더 따라가기 실패: ${(err as Error).message}`);
     }
   };
-  setTimeout(follow, 5_000).unref();
-  setInterval(follow, 5 * 60_000).unref();
+  setTimeout(() => void follow(), 5_000).unref();
+  setInterval(() => void follow(), 5 * 60_000).unref();
 
   // "Still running" mark: touched every minute, removed on a proper stop. Found at start = the last run
   // ended without a stop signal (power cut, crash, killed), and its time says when it was last alive.
@@ -346,7 +346,7 @@ if (import.meta.main) {
 
   await app.listen({ port: config.port, host: config.host });
   app.log.info(`[Aurora] 실행 중 → ${config.publicUrl}  (파일: ${config.filesRoot})`);
-  void serverAlert('start', { version, lastAlive }, 10_000);
+  void serverAlert('start', { version, lastAlive });
   startUpdateChecks();
   if (needsSetup()) {
     const line = '='.repeat(60);

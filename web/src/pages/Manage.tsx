@@ -517,10 +517,10 @@ const NOTIFY_GROUPS = [
   { value: 'fail', label: '로그인 실패', hint: '비밀번호 틀림, 공유 링크 비밀번호 틀림' },
   { value: 'block', label: 'IP 차단', hint: '너무 많이 틀려서 IP 가 막혔을 때' },
   { value: 'signup', label: '가입 신청', hint: '승인할 사람이 생겼을 때' },
-  { value: 'login', label: '로그인·로그아웃', hint: '아이디·비밀번호 찾기도 여기서 알려요' },
+  { value: 'login', label: '로그인·로그아웃', hint: '비밀번호·이름·이메일 변경, 2단계 인증, 아이디·비밀번호 찾기도 여기서 알려요' },
   { value: 'write', label: '편집', hint: '올리기, 새 폴더, 이름 바꾸기, 옮기기, 삭제, 되살리기' },
   { value: 'share', label: '공유', hint: '공유 링크 만들기·끄기, 방문자가 열거나 내려받음' },
-  { value: 'admin', label: '관리', hint: '승인·거절, 권한, 초대 코드, 설정 변경, IP 차단 풀기' },
+  { value: 'admin', label: '관리', hint: '승인·거절, 권한, 초대 코드, 설정 변경, IP 차단 풀기, 활동 기록 지우기' },
   { value: 'read', label: '읽기', hint: '화면·폴더 열기, 파일 열기·내려받기, 검색' },
 ];
 
@@ -808,8 +808,11 @@ function SettingsForm() {
         legalPrivacy: f!.legalPrivacy === data?.defaults.legalPrivacy ? '' : f!.legalPrivacy,
         ...(bump ? { bumpLegalVersion: true } : {}),
       }),
-    onSuccess: () => {
+    onSuccess: (r) => {
       setBump(false);
+      // What was really saved (the server tidies some values up, "  a " → "a"): shown at once, or a value tidied
+      // back to what it was would look like a change that isn't saved.
+      setF(r.settings);
       void queryClient.invalidateQueries({ queryKey: ['admin-settings'] });
       void queryClient.invalidateQueries({ queryKey: ['legal'] });
       void queryClient.invalidateQueries({ queryKey: ['update'] });

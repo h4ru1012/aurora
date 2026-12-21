@@ -35,6 +35,8 @@ interface SendOptions {
   beforeSend?: (bytes: number) => void;
   /** Called for every response that sends bytes: how many, and where in the file they start. */
   onSent?: (bytes: number, start: number) => void;
+  /** Called when the browser already has this very file and shows its own copy (nothing is sent). */
+  onCached?: () => void;
   cacheSeconds?: number;
   /** Public CDN files: shared cache + any site may load them. */
   publicCache?: boolean;
@@ -68,9 +70,13 @@ export function sendFile(req: FastifyRequest, reply: FastifyReply, abs: string, 
   const type = mimeOf(name);
   const etag = `W/"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
 
+  // Resuming a download ("only if it is still the same file"): a changed file is sent whole, or the pieces won't fit.
+  const same = req.headers['if-range'];
+  const rangeHeader = !same || same === etag || same === st.mtime.toUTCString() ? req.headers.range : undefined;
+
   // Refused (e.g. over the daily download amount) before any file header is set, so the error is plain JSON.
   if (opts.beforeSend && req.method !== 'HEAD' && req.headers['if-none-match'] !== etag) {
-    const r = req.headers.range && st.size > 0 ? parseRange(req.headers.range, st.size) : null;
+    const r = rangeHeader && st.size > 0 ? parseRange(rangeHeader, st.size) : null;
     if (r !== 'invalid') opts.beforeSend(r ? r.end - r.start + 1 : st.size);
   }
 
@@ -91,9 +97,11 @@ export function sendFile(req: FastifyRequest, reply: FastifyReply, abs: string, 
   reply.header('x-frame-options', 'SAMEORIGIN');
   if (opts.cors) reply.header('access-control-allow-origin', '*');
 
-  if (req.headers['if-none-match'] === etag) return reply.code(304).send();
+  if (req.headers['if-none-match'] === etag) {
+    opts.onCached?.();
+    return reply.code(304).send();
+  }
 
-  const rangeHeader = req.headers.range;
   const range = rangeHeader && st.size > 0 ? parseRange(rangeHeader, st.size) : null;
   if (range === 'invalid') {
     reply.header('content-range', `bytes */${st.size}`);

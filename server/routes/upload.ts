@@ -324,6 +324,7 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
       },
     });
     writing.add(key);
+    let failed: NodeJS.ErrnoException | null = null;
     try {
       const sink = fs.createWriteStream(dataPath(s.id), { flags: 'r+', start: offset, highWaterMark: WRITE_BUFFER });
       // Reading slower makes the browser send slower (TCP backpressure); all chunks share one limit.
@@ -331,13 +332,23 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
       const limit = owner ? memberThrottle(owner, 'up') : null;
       await (limit ? pipeline(req.body as Readable, limit, guard, sink) : pipeline(req.body as Readable, guard, sink));
     } catch (err) {
-      req.log.warn({ err: (err as Error).message }, `업로드 조각 중단: ${s.id} #${index}`);
+      failed = err as NodeJS.ErrnoException;
+      // The rest of this piece is still on its way and nobody reads it: the next request must not wait behind it.
+      reply.header('connection', 'close');
+      req.log.warn({ err: failed.message }, `업로드 조각 중단: ${s.id} #${index}`);
     } finally {
       writing.delete(key);
     }
     if (!states.has(s.id)) return fail(reply, 404, '업로드가 취소됐어요.');
-    // Not all of it arrived: say so, so the browser sends this piece again (instead of taking it as done).
-    if (seen !== expected) return reply.code(503).send({ error: '조각이 다 오지 않았어요. 다시 보낼게요.', received: received(s) });
+    if (failed?.code === 'ENOENT') {
+      // What arrived so far is gone from the disk: this upload can only start over.
+      forget(s.id);
+      return fail(reply, 404, '업로드를 찾을 수 없어요. 처음부터 다시 올려 주세요.');
+    }
+    if (failed?.code === 'ENOSPC') return fail(reply, 507, 'NAS 저장 공간이 부족해요.');
+    // Not all of it arrived, or it couldn't be written (every byte may have come in even so): say so, so the
+    // browser sends this piece again (instead of taking it as done).
+    if (failed || seen !== expected) return reply.code(503).send({ error: '조각이 다 오지 않았어요. 다시 보낼게요.', received: received(s) });
     s.doneSet.add(index);
     save(s);
     const complete = s.doneSet.size === chunkCount(s);
@@ -352,9 +363,10 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
   app.put<{ Params: { id: string }; Querystring: { offset?: string } }>('/api/uploads/:id', async (req, reply) => chunk(req, reply, req.params.id));
 
   app.delete<{ Params: { id: string } }>('/api/uploads/:id', async (req, reply) => {
-    if (!loadFor(req, req.params.id)) return fail(reply, 404, '업로드를 찾을 수 없어요.');
+    const s = loadFor(req, req.params.id);
+    if (!s) return fail(reply, 404, '업로드를 찾을 수 없어요.');
     forget(req.params.id);
-    audit(req, 'upload-cancel');
+    audit(req, 'upload-cancel', { path: [s.dir, ...s.sub, s.name].filter(Boolean).join('/') });
     return { ok: true };
   });
 

@@ -35,7 +35,7 @@ import { sendFile } from '../serve.ts';
 import { mediaInfo, thumbnail, THUMB_SIZES } from '../thumbs.ts';
 import { contentDisposition, fail, fsErrorMessage, localDate, randomId } from '../util.ts';
 import { cdnLink } from './cdn.ts';
-import { audit, auditBrowse } from '../audit.ts';
+import { audit, auditBrowse, sameOpening } from '../audit.ts';
 import { assertContainerRoom, assertDownloadAllowed, assertFolderRoom, assertUploadAllowed, folderQuotaFor, filesChanged, filesVersionNow, forgetFolderSizes } from '../limits.ts';
 import { effectiveGrants } from '../groups.ts';
 import { getSettings, updateSettings } from '../settings.ts';
@@ -59,7 +59,12 @@ function relsFrom(input: unknown, user: User): string[] {
   if (input.length > 5000) throw new PathError(400, '한 번에 너무 많이 골랐어요.');
   const rels = [...new Set(input.map((p) => cleanRel(p)))];
   for (const r of rels) assertAccess(user, r);
-  return rels;
+  // A folder and something inside it both picked (search results): the inner one goes along with its folder.
+  const picked = new Set(rels);
+  return rels.filter((r) => {
+    for (let i = r.lastIndexOf('/'); i > 0; i = r.lastIndexOf('/', i - 1)) if (picked.has(r.slice(0, i))) return false;
+    return true;
+  });
 }
 
 /** One-time zip tokens: POST picks the files, the browser then GETs the zip like a normal download. */
@@ -233,10 +238,11 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.get<{ Querystring: { q?: string } }>('/api/fs/search', { preHandler: requireUser }, async (req) => {
+  app.get<{ Querystring: { q?: string; refresh?: string } }>('/api/fs/search', { preHandler: requireUser }, async (req) => {
     const q = (req.query.q ?? '').slice(0, 100);
     const { entries, more } = await search(user(req), q);
-    if (q.trim()) audit(req, 'search', { detail: `"${q.trim()}" · ${entries.length}개${more ? ' (일부)' : ''}` });
+    // The page asking again for what it already shows isn't another search.
+    if (q.trim() && req.query.refresh !== '1') audit(req, 'search', { detail: `"${q.trim()}" · ${entries.length}개${more ? ' (일부)' : ''}` });
     return { entries, more };
   });
 
@@ -262,8 +268,11 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
         beforeSend: counts ? (bytes) => assertDownloadAllowed(u, bytes) : undefined,
         onSent: (bytes, start) => {
           // One log line per start (not per video seek); the later pieces only add to today's amount.
-          if (start === 0) audit(req, download ? 'download' : 'view', { path: rel, bytes: counts ? bytes : 0 });
+          if (start === 0 && (download || !sameOpening(req, rel))) audit(req, download ? 'download' : 'view', { path: rel, bytes: counts ? bytes : 0 });
           else if (counts) audit(req, 'download-part', { path: rel, bytes });
+        },
+        onCached: () => {
+          if (download || !sameOpening(req, rel)) audit(req, download ? 'download' : 'view', { path: rel });
         },
       });
     } catch (err) {
@@ -281,9 +290,15 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       if (kindOf(rel, false) !== 'video' || !fs.statSync(abs).isFile()) throw new PathError(400, '영상 파일이 아니에요.');
       const counts = limitViewing();
       if (counts) assertDownloadAllowed(u, 1);
-      if (transcodeBusy()) throw new PathError(503, '지금 다른 영상을 변환하고 있어요. 잠시 뒤에 다시 해 주세요.');
+      const notBusy = () => {
+        if (transcodeBusy()) throw new PathError(503, '지금 다른 영상을 변환하고 있어요. 잠시 뒤에 다시 해 주세요.');
+      };
+      notBusy();
       const t = Math.max(0, Math.min(Number(req.query.t) || 0, 24 * 3600));
       const info = await mediaInfo(abs);
+      // Meanwhile the viewer may have left (nobody would ever stop the converting), or others may have started.
+      if (reply.raw.destroyed || req.raw.socket.destroyed) return reply;
+      notBusy();
       const { proc, stop } = startTranscode(abs, t, info);
       let sent = 0;
       proc.stdout!.on('data', (b: Buffer) => (sent += b.length));
@@ -528,18 +543,19 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
         const bytes = sizeOf(rels.filter((r) => !(r === cap.path || r.startsWith(cap.path + '/'))));
         if (bytes) assertFolderRoom(dest, bytes);
       }
-      const moved = moveInto(rels, dest);
-      forgetFolderSizes();
-      for (let i = 0; i < rels.length; i++) {
-        if (rels[i] === moved[i]) continue;
-        // Into someone's 컨테이너 from outside: other people's permissions and links must not come along.
-        const box = containerNameOf(moved[i]);
-        if (box && containerNameOf(rels[i]) !== box) dropRefs(rels[i], users.byUsername(box)?.id ?? -1);
-        rewriteRefs(rels[i], moved[i]);
+      try {
+        const moved = moveInto(rels, dest, (from, to) => {
+          // Into someone's 컨테이너 from outside: other people's permissions and links must not come along.
+          const box = containerNameOf(to);
+          if (box && containerNameOf(from) !== box) dropRefs(from, users.byUsername(box)?.id ?? -1);
+          rewriteRefs(from, to);
+          audit(req, 'move', { path: to, detail: `원래 위치: /${from}` });
+        });
+        return { paths: moved };
+      } finally {
+        forgetFolderSizes();
+        bumpGrants();
       }
-      bumpGrants();
-      for (let i = 0; i < rels.length; i++) audit(req, 'move', { path: moved[i], detail: `원래 위치: /${rels[i]}` });
-      return { paths: moved };
     } catch (err) {
       return handleFsError(reply, err);
     }
@@ -550,12 +566,16 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const u = user(req);
       const rels = relsFrom(req.body?.paths, u);
       for (const r of rels) assertChange(u, r, 'delete');
-      const n = trashItems(rels, u.id);
-      for (const r of rels) forgetOwners(r);
-      forgetFolderSizes();
-      for (const r of rels) audit(req, 'delete', { path: r });
-      invalidateUsage();
-      return { trashed: n };
+      try {
+        const n = trashItems(rels, u.id, (r) => {
+          forgetOwners(r);
+          audit(req, 'delete', { path: r });
+        });
+        return { trashed: n };
+      } finally {
+        forgetFolderSizes();
+        invalidateUsage();
+      }
     } catch (err) {
       return handleFsError(reply, err);
     }
@@ -590,11 +610,11 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
         } else assertContainerRoom(parent, item.size);
         for (const p of restoreTrash([item.id])) {
           paths.push(p);
+          audit(req, 'restore', { path: p });
           claimTree(p, item.deleted_by); // theirs again (own-files-only editing, upload quota)
         }
       }
       forgetFolderSizes();
-      for (const p of paths) audit(req, 'restore', { path: p });
       invalidateUsage();
       return { paths };
     } catch (err) {
@@ -608,8 +628,10 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const asked = req.body?.all === true ? 'all' : Array.isArray(req.body?.ids) ? req.body.ids.filter((x): x is string => typeof x === 'string') : [];
       // "비우기" for a member empties only what they deleted.
       const ids = asked === 'all' && u.role === 'admin' ? 'all' : trashOf(u, asked === 'all' ? listTrash(u.id).map((t) => t.id) : asked).map((t) => t.id);
+      const names = ids === 'all' ? [] : listTrash().filter((t) => ids.includes(t.id)).map((t) => t.original_path);
       const purged = purgeTrash(ids);
-      audit(req, 'purge', { detail: asked === 'all' ? `휴지통 비우기 · ${purged}개` : `${purged}개 완전히 삭제` });
+      // Gone for good: say what it was.
+      audit(req, 'purge', { detail: asked === 'all' ? `휴지통 비우기 · ${purged}개` : `${purged}개: ${names.slice(0, 10).join(', ')}${names.length > 10 ? ' …' : ''}` });
       return { purged };
     } catch (err) {
       return handleFsError(reply, err);
@@ -780,16 +802,21 @@ export function subtitlesFor(rel: string): { path: string; label: string; lang: 
   }
   const out: { path: string; label: string; lang: string }[] = [];
   for (const n of names) {
-    const m = /^(.*?)(?:\.([a-z]{2,3}(?:[-_][a-z]{2,4})?))?\.(srt|vtt)$/i.exec(n.normalize('NFC'));
-    if (!m || m[1].toLowerCase() !== stem) continue;
-    const lang = (m[2] ?? '').toLowerCase();
-    const label = LANGS[lang.slice(0, 2)] ?? (lang ? lang.toUpperCase() : '자막');
-    out.push({ path: parent ? `${parent}/${n}` : n, label, lang: lang || 'ko' });
+    const base = /^(.*)\.(?:srt|vtt)$/i.exec(n.normalize('NFC'))?.[1].toLowerCase();
+    if (base === undefined || (base !== stem && !base.startsWith(`${stem}.`))) continue;
+    // The whole name first: "Movie.WEB.srt" belongs to "Movie.WEB.mkv", it isn't "Movie" in a language called WEB.
+    const lang = base.slice(stem.length + 1);
+    if (lang && !/^[a-z]{2,3}(?:[-_][a-z]{2,4})?$/.test(lang)) continue;
+    const main = lang.split(/[-_]/)[0];
+    const label = LANGS[LANG3[main] ?? main] ?? (lang ? lang.toUpperCase() : '자막');
+    out.push({ path: parent ? `${parent}/${n}` : n, label, lang: LANG3[main] ?? (lang || 'ko') });
   }
   return out.slice(0, 20);
 }
 
 const LANGS: Record<string, string> = { ko: '한국어', en: 'English', ja: '日本語', zh: '中文', es: 'Español', fr: 'Français', de: 'Deutsch' };
+/** Three-letter codes (and the common "jp", "kr") of the same languages. */
+const LANG3: Record<string, string> = { kor: 'ko', kr: 'ko', eng: 'en', jpn: 'ja', jp: 'ja', chi: 'zh', zho: 'zh', spa: 'es', fre: 'fr', fra: 'fr', ger: 'de', deu: 'de' };
 
 /** SRT (or VTT) bytes as WebVTT text. Korean subtitles are often saved in the old EUC-KR (CP949) encoding. */
 export function toVtt(buf: Buffer, name: string): string {

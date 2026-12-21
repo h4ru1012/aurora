@@ -3,12 +3,11 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import yazl from 'yazl';
 import { currentUser, FailureLimiter, purgeExpiredSessions, requireAdmin, sessionToken, verifyPassword } from '../auth.ts';
 import { appVersion as version, config } from '../config.ts';
 import { db, topAdminId } from '../db.ts';
 import { internalPath } from '../files.ts';
-import { purgeOldTrash } from '../ops.ts';
+import { newZip, purgeOldTrash } from '../ops.ts';
 import { cleanCdnDomain, getSettings, updateSettings } from '../settings.ts';
 import { SKY_CITIES } from '../skycities.ts';
 import { contentDisposition, fail, localDate, randomId, sha256 } from '../util.ts';
@@ -16,6 +15,7 @@ import { invalidateUsage } from './fs.ts';
 import { purgeStaleUploads } from './upload.ts';
 import { audit } from '../audit.ts';
 import { listBlocks, unblock } from '../blocks.ts';
+import { settingChange } from '../settinglabels.ts';
 import { sendTest } from '../notify.ts';
 import { DEFAULT_PRIVACY, DEFAULT_TERMS } from '../legal.ts';
 import { mailError, mailInfo, sendMail, testMail } from '../mail.ts';
@@ -28,6 +28,8 @@ const startedAt = Date.now();
 // ------------------------------------------------------------ backup
 /** One-time links to a backup copy just made (5 minutes each). */
 const backups = new Map<string, { file: string; expires: number }>();
+/** 유지보수 buttons, as the log names them. (Wiping the log writes its own line afterwards.) */
+const MAINTENANCE: Record<string, string> = { thumbs: '썸네일 캐시 비우기', cleanup: '지금 정리하기', usage: '저장 공간 다시 계산', vacuum: '데이터베이스 정리' };
 const backupTries = new FailureLimiter(5, 15 * 60_000);
 const BACKUP_PREFIX = 'backup-';
 
@@ -221,15 +223,14 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
     const b = backups.get(req.params.token);
     if (!b || b.expires < Date.now() || currentUser(req)!.id !== topAdminId()) return fail(reply, 404, '백업 링크가 만료됐어요. 다시 받아 주세요.');
     backups.delete(req.params.token);
-    const zip = new yazl.ZipFile();
-    zip.addFile(b.file, 'aurora.db');
+    const st = fs.statSync(b.file, { throwIfNoEntry: false });
+    if (!st) return fail(reply, 404, '백업 링크가 만료됐어요. 다시 받아 주세요.');
+    const { zip, out, addFile } = newZip();
+    addFile(b.file, 'aurora.db', st, true);
     zip.addBuffer(Buffer.from(RESTORE_GUIDE.replace('{{date}}', localDate()).replace('{{version}}', version)), '되살리는 방법.txt');
     zip.end();
-    const out = zip.outputStream;
     // The copy is only for this download.
-    const drop = () => fs.rm(b.file, { force: true }, () => {});
-    out.on('end', drop);
-    reply.raw.on('close', drop);
+    out.on('close', () => fs.rm(b.file, { force: true }, () => {}));
     reply.header('content-disposition', contentDisposition('attachment', `aurora-backup-${localDate()}.zip`));
     reply.header('cache-control', 'no-store');
     return reply.type('application/zip').send(out);
@@ -280,9 +281,7 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
       const before = getSettings();
       const after = updateSettings(req.body ?? {});
       const changed = (Object.keys(after) as (keyof typeof after)[]).filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]));
-      const show = (k: string, v: unknown) =>
-        k === 'discordWebhook' ? (v ? '(설정됨)' : '(없음)') : k === 'legalTerms' || k === 'legalPrivacy' ? '(수정됨)' : Array.isArray(v) ? v.join(',') : typeof v === 'object' && v ? JSON.stringify(v) : String(v);
-      if (changed.length) audit(req, 'settings', { detail: changed.map((k) => `${k}: ${show(k, before[k])} → ${show(k, after[k])}`).join(' · ').replace(/\n/g, ' ') });
+      if (changed.length) audit(req, 'settings', { detail: changed.map((k) => settingChange(k, before[k], after[k])).join(' · ') });
       return { settings: after };
     } catch (err) {
       return fail(reply, 400, (err as Error).message);
@@ -351,7 +350,8 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
     const me = currentUser(req)!;
     // Wiping the log would let an admin hide what they did, so only the 최고관리자 may.
     if (req.body?.action === 'activity' && me.id !== topAdminId()) return fail(reply, 403, '활동 기록은 최고관리자만 지울 수 있어요.');
-    if (typeof req.body?.action === 'string') audit(req, 'maintenance', { detail: req.body.action });
+    const what = typeof req.body?.action === 'string' && Object.hasOwn(MAINTENANCE, req.body.action) ? MAINTENANCE[req.body.action] : null;
+    if (what) audit(req, 'maintenance', { detail: what });
     switch (req.body?.action) {
       case 'thumbs': {
         const dir = path.join(config.dataDir, 'thumbs');
@@ -377,7 +377,7 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
       }
       case 'activity': {
         const r = db.prepare('DELETE FROM activity').run();
-        db.prepare('INSERT INTO activity (user_id, action, path, bytes, at) VALUES (?, ?, ?, 0, ?)').run(me.id, 'clear-log', '', Date.now());
+        audit(req, 'clear-log', { detail: `${r.changes}개` }); // the first line of the new log: who, when, from where
         return { message: `활동 기록 ${r.changes}개를 지웠어요.` };
       }
       default:

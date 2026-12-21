@@ -69,6 +69,33 @@ export function audit(req: FastifyRequest | null, action: string, o: AuditOption
   }
 }
 
+const seenAt = new Map<string, number>();
+/** Has this happened within `ms`? (Then it isn't noted again, and the clock keeps its first time.) */
+function again(key: string, ms: number): boolean {
+  const now = Date.now();
+  if ((seenAt.get(key) ?? 0) > now - ms) return true;
+  if (seenAt.size > 5000) seenAt.clear();
+  seenAt.set(key, now);
+  return false;
+}
+/** True once a minute per key. */
+export const onceAMinute = (key: string) => !again(key, 60_000);
+/**
+ * The same person opening the same file again within a few seconds is one opening: players (Safari above all)
+ * ask for the first bytes two or three times before they start.
+ */
+export const sameOpening = (req: FastifyRequest, path: string) => again(`${visitorKey(req)}|${path}`, 5_000);
+
+/** The address of the page in readable form ("%" that isn't an escape: left as it is). */
+function pageOf(req: FastifyRequest): string {
+  const p = req.url.split('?')[0];
+  try {
+    return decodeURIComponent(p).slice(0, 200);
+  } catch {
+    return p.slice(0, 200);
+  }
+}
+
 /**
  * Someone opened the site (the page itself, not each request). Once per 30 minutes per member,
  * or per address for visitors who aren't logged in, so a busy evening is a few lines, not hundreds.
@@ -127,14 +154,14 @@ export function auditVisit(req: FastifyRequest, previewBot = false): void {
       if ((recentVisit.get(key) ?? 0) > now - 30 * 60_000) return;
       if (recentVisit.size > 5000) recentVisit.clear();
       recentVisit.set(key, now);
-      audit(req, 'preview', { detail: decodeURIComponent(req.url.split('?')[0]).slice(0, 200) });
+      audit(req, 'preview', { detail: pageOf(req) });
       return;
     }
     const key = visitorKey(req);
     if ((recentVisit.get(key) ?? 0) > now - 30 * 60_000) return;
     if (recentVisit.size > 5000) recentVisit.clear();
     recentVisit.set(key, now);
-    const page = decodeURIComponent(req.url.split('?')[0]).slice(0, 200);
+    const page = pageOf(req);
     const matches = opensFolder(page);
     const before = lastBrowse.get(key);
     lastBrowse.delete(key);
