@@ -763,6 +763,7 @@ npm run typecheck      # 타입 검사
 - 서버: Node.js 24+ (TypeScript 를 바로 실행), Fastify, `node:sqlite`, sharp, ffmpeg
 - 화면: React 19, Vite, Tailwind CSS 4, TanStack Query, 글꼴 Noto Sans KR
 - `main` 에 push 하면 GitHub Actions 가 amd64·arm64 이미지를 만들어요. `vX.Y.Z` 태그를 push 하면 그 버전 태그가 붙어요.
+- 버전마다 바뀐 점은 [CHANGELOG](CHANGELOG.md), 보안 문제를 알리는 방법은 [SECURITY](SECURITY.md)에 있어요.
 
 ---
 

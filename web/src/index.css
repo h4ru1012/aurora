@@ -14,7 +14,7 @@
 }
 
 /*
- * Design tokens: the indigo design (docs/design/screens-indigo.html). Light values here, dark values below.
+ * Design tokens: the indigo design. Light values here, dark values below.
  * Names are older than the design (glass = card surface, link = accent text); components use the names only.
  */
 :root {

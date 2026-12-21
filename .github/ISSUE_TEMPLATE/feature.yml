@@ -1,0 +1,16 @@
+name: 기능 제안
+description: 있으면 좋겠는 기능이나 바꿨으면 하는 것
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: 무엇을 하고 싶은가요?
+      description: 지금 어떤 점이 불편한지도 적어 주면 좋아요.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: 생각해 둔 방법이 있나요?
+      description: 없으면 비워 두세요.

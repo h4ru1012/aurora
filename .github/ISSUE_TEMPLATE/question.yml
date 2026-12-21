@@ -1,0 +1,11 @@
+name: 질문·사용 허락 문의
+description: 쓰는 방법이나 라이선스(회사에서 쓰기, 고치기, 나눠 주기)를 물어볼 때
+labels: [question]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: 무엇이 궁금한가요?
+      description: 이 글은 누구나 볼 수 있어요. 개인정보는 적지 말아 주세요.
+    validations:
+      required: true
