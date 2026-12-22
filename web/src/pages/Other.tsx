@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/input';
 import { Badge, EmptyState, Progress, Skeleton } from '@/components/ui/misc';
 import { api, type Share, type TrashItem, type Usage, type User } from '@/lib/api';
-import { queryClient, refreshFiles, usePageTitle, useUser, type MeResponse } from '@/lib/query';
+import { logOut, queryClient, refreshFiles, usePageTitle, useUser, type MeResponse } from '@/lib/query';
 import { formatBytes, formatDate, roleLabel, whereLabel } from '@/lib/utils';
 import { Ago } from '@/components/Ago';
 import { permSummary } from '@/lib/perms';
@@ -19,6 +19,7 @@ import { WithdrawDialog } from '@/components/Legal';
 import { CodeStep } from '@/components/EmailCode';
 import { DiscordRow } from '@/components/Discord';
 import { EditShareDialog, QrDialog } from '@/components/ShareTools';
+import { MyDevicesSection, PasskeySection } from '@/components/MyDevices';
 import { TwoFactorSection } from '@/components/TwoFactor';
 
 function PageHead({ title, sub, children }: { title: string; sub: string; children?: React.ReactNode }) {
@@ -303,9 +304,7 @@ export function MePage() {
     onError: (e) => toast.error(errorMessage(e)),
   });
   const logout = async () => {
-    await api.post('/api/auth/logout').catch(() => {});
-    queryClient.clear();
-    queryClient.setQueryData(['me'], (old: object | undefined) => ({ ...(old ?? {}), user: null }));
+    await logOut();
     navigate('/login');
   };
   return (
@@ -402,8 +401,10 @@ export function MePage() {
           </form>
         </section>
       </div>
-      <div className="mt-4">
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <TwoFactorSection />
+        <PasskeySection />
+        <MyDevicesSection />
       </div>
       {usage.data?.container && (
         <section className="glass mt-4 grid gap-4 rounded-2xl p-5">

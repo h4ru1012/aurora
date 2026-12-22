@@ -25,6 +25,8 @@ export interface MeResponse {
   legalRequired?: boolean;
   /** 아이디·비밀번호 찾기 works (a mail server is connected). */
   canRecover?: boolean;
+  /** The address passkeys work at (null: none on this site). */
+  passkeyHost?: string | null;
   /** A test server (SKY_TEST=1): show the '하늘 시험' panel. */
   skyTest?: boolean;
 }
@@ -39,6 +41,14 @@ export function useMe() {
 export function afterLogin(search: string): string {
   const next = new URLSearchParams(search).get('next');
   return next && /^\/(?![/\\])/.test(next) && !next.startsWith('/login') ? next : '/files';
+}
+
+/** Logs out and forgets what was on screen, but not what the login page shows (the site's name, what works here). */
+export async function logOut(): Promise<void> {
+  await api.post('/api/auth/logout').catch(() => {});
+  const me = queryClient.getQueryData<MeResponse>(['me']);
+  queryClient.clear();
+  if (me) queryClient.setQueryData<MeResponse>(['me'], { ...me, user: null });
 }
 
 /** The logged-in user (only use inside the logged-in part of the app). */

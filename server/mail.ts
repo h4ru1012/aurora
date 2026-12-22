@@ -136,4 +136,16 @@ export const idMail = (names: string[]) =>
     '요청한 적이 없다면 이 메일은 무시해 주세요. 누군가 이 주소를 잘못 넣었을 수 있어요.',
   );
 
+/** The admin let them in. */
+export const approvedMail = (username: string) =>
+  layout('가입이 승인됐어요', [`이제 아이디 ${username} 로 로그인할 수 있어요.`], { label: '로그인하기', url: `${config.publicUrl}/login` }, '가입을 신청한 적이 없다면 이 메일은 무시해 주세요.');
+
+export const newDeviceMail = (o: { username: string; device: string; ip: string; country: string | null; at: string }) =>
+  layout(
+    '처음 보는 기기에서 로그인했어요',
+    [`아이디: ${o.username}`, `기기: ${o.device}`, `주소: ${o.ip}${o.country ? ` (${o.country})` : ''}`, `때: ${o.at}`, '내가 한 것이면 아무것도 하지 않아도 돼요. 아니라면 바로 비밀번호를 바꾸고, 내 정보에서 그 기기를 로그아웃시켜 주세요.'],
+    { label: '내 정보 열기', url: `${config.publicUrl}/me` },
+    '이 알림은 내 정보에서 끌 수 있어요.',
+  );
+
 export const testMail = (by: string) => layout('메일 설정 테스트', [`${by} 님이 관리 화면에서 보낸 테스트 메일이에요.`, '이 메일이 보이면 인증 메일도 잘 보내져요.']);

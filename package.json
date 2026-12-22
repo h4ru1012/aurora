@@ -1,6 +1,6 @@
 {
   "name": "aurora",
-  "version": "3.32.0",
+  "version": "3.33.0",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "description": "Web NAS + CDN on a Synology NAS",
@@ -20,6 +20,8 @@
   "dependencies": {
     "@fastify/cookie": "^11.1.6",
     "@fastify/static": "^11.0.0",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
     "exifr": "^7.1.3",
     "fastify": "^5.12.10",
     "heic-decode": "^2.1.0",

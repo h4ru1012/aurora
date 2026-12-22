@@ -286,6 +286,7 @@ export function publicUser(u: User) {
     twoFactorAt: u.totp_on_at ?? null,
     recoveryLeft: u.totp_on_at ? (JSON.parse(u.totp_recovery ?? '[]') as string[]).length : 0,
     termsVersion: u.terms_version ?? null,
+    loginMail: u.login_mail !== 0,
     /** Linked Discord account (null = not linked), and whether linking is on at all / still required. */
     discord: u.discord_id ? { id: u.discord_id, username: u.discord_name ?? '', displayName: u.discord_display ?? null, linkedAt: u.discord_linked_at } : null,
     discordOn: discordConfigured(),

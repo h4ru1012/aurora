@@ -51,6 +51,8 @@ export interface User {
   twoFactorAt?: number | null;
   recoveryLeft?: number;
   termsVersion?: number | null;
+  /** Wants a mail when someone logs in on a new device. */
+  loginMail?: boolean;
   /** Linked Discord account (null = not linked). */
   discord?: { id: string; username: string; displayName: string | null; linkedAt: number | null } | null;
   /** The site has a Discord app set up (DISCORD_CLIENT_ID/SECRET), so members can link. */

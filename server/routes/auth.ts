@@ -12,6 +12,7 @@ import {
   markGone,
   publicUser,
   requireUser,
+  sessionToken,
   users,
   verifyPassword,
 } from '../auth.ts';
@@ -19,17 +20,19 @@ import { config } from '../config.ts';
 import { getSettings } from '../settings.ts';
 import { needsSetup } from './setup.ts';
 import { db, DEFAULT_PERMS, nextUserId, type Invite, type User } from '../db.ts';
-import { fail, randomId } from '../util.ts';
+import { fail, randomId, sha256 } from '../util.ts';
 import { checkCode as checkOtp, newRecoveryCodes, newSecret, otpUri, qrSvg, recoveryHash } from '../totp.ts';
-import { audit, auditPage, onceAMinute } from '../audit.ts';
-import { ACCOUNT_LOCKED_MESSAGE, accountLocked, BLOCKED_MESSAGE, isBlockedReq, recordLoginFailure } from '../blocks.ts';
+import { audit, auditPage, onceAMinute, userAgent } from '../audit.ts';
+import { shortUA } from '../ua.ts';
+import { finishAdding, finishLogin as finishPasskey, passkeyHost, passkeysOf, removePasskey, startAdding, startLogin as startPasskey } from '../passkeys.ts';
+import { ACCOUNT_LOCKED_MESSAGE, accountLocked, BLOCKED_MESSAGE, deviceOf, isBlockedReq, recordLoginFailure } from '../blocks.ts';
 import { clientInfo } from '../audit.ts';
 import { groups } from '../groups.ts';
 import { usageOf } from '../limits.ts';
 import { retireAccountFiles } from './fs.ts';
 import { legalDocs } from '../legal.ts';
 import { checkCode, cleanEmail, EMAIL_RE, emailRequired, emailTaken, MailRateError, pendingEmail, sendCode } from '../email.ts';
-import { idMail, mailError, mailInfo, sendMail } from '../mail.ts';
+import { idMail, newDeviceMail, mailError, mailInfo, sendMail } from '../mail.ts';
 import { BROWSER_COOKIE, browserCookieOptions, discordConfigured, fetchAccount, passOwner, signupNeedsDiscord, signupPass, startLogin, takeState } from '../discord.ts';
 
 export const USERNAME_RE = /^[A-Za-z0-9]{4,20}$/;
@@ -90,8 +93,23 @@ function passSecondStep(u: User, typed: string): 'code' | 'recovery' | null {
   return null;
 }
 
+/** Notes the browser; a mail goes out when this member logged in before, but never with this one. */
+function noteDevice(req: FastifyRequest, u: User): void {
+  const device = deviceOf(req);
+  const known = db.prepare('SELECT device FROM known_devices WHERE user_id = ? ORDER BY at DESC').all(u.id) as { device: string }[];
+  // Only a fingerprint of its id is kept (the id itself gets past a device block).
+  const print = device && sha256(`known|${device}`).slice(0, 32);
+  if (print) db.prepare('INSERT OR REPLACE INTO known_devices (user_id, device, at) VALUES (?, ?, ?)').run(u.id, print, Date.now());
+  for (const k of known.slice(50)) db.prepare('DELETE FROM known_devices WHERE user_id = ? AND device = ?').run(u.id, k.device);
+  if (!known.length || known.some((k) => k.device === print) || !u.login_mail || !u.email || !u.email_verified_at || !mailInfo().configured) return;
+  const { ip, country } = clientInfo(req);
+  const mail = newDeviceMail({ username: u.username, device: shortUA(userAgent(req)), ip, country, at: new Date().toLocaleString('ko-KR') });
+  sendMail(u.email, '처음 보는 기기에서 로그인했어요', mail).catch((err) => req.log.warn({ err }, 'new device mail'));
+}
+
 function finishLogin(req: FastifyRequest, reply: FastifyReply, u: User, remember: boolean, detail?: string) {
   createSession(reply, u.id, remember);
+  noteDevice(req, u);
   audit(req, 'login', { userId: u.id, detail: [remember ? '로그인 상태 유지' : '', detail ?? ''].filter(Boolean).join(' · ') || undefined });
   db.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?').run(Date.now(), u.id);
   return { user: publicUser(u) };
@@ -119,6 +137,8 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       legalRequired: s.legalRequired,
       // 아이디·비밀번호 찾기 needs a mail server.
       canRecover: mailInfo().configured,
+      // Where 패스키 works (null: not on this site).
+      passkeyHost: passkeyHost(),
       // Test servers only: the sky test panel.
       ...(config.skyTest ? { skyTest: true } : {}),
     };
@@ -230,6 +250,75 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     if (!ownPassword(u, req.body?.password, reply)) return reply;
     db.prepare('UPDATE users SET totp_secret = NULL, totp_on_at = NULL, totp_last_step = NULL, totp_recovery = NULL WHERE id = ?').run(u.id);
     audit(req, '2fa-off');
+    return { user: publicUser(users.byId(u.id)!) };
+  });
+
+  // ------------------------------------------------------------ 패스키
+  // The device asks for a fingerprint, face or PIN itself, so this stands for the password and the second step.
+  app.post('/api/auth/passkey/start', async (req, reply) => {
+    if (isBlockedReq(req)) return fail(reply, 403, BLOCKED_MESSAGE);
+    if (!passkeyHost()) return fail(reply, 404, '이 사이트에서는 패스키를 쓸 수 없어요.');
+    return startPasskey();
+  });
+  app.post<{ Body: { ticket?: unknown; response?: unknown; remember?: unknown } }>('/api/auth/passkey/finish', async (req, reply) => {
+    if (isBlockedReq(req)) return fail(reply, 403, BLOCKED_MESSAGE);
+    const { ticket, response, remember } = req.body ?? {};
+    const who = passkeyHost() && typeof ticket === 'string' ? await finishPasskey(ticket, response) : null;
+    const u = who ? users.byId(who.userId) : undefined;
+    if (!who || !u) return fail(reply, 401, '이 패스키로는 로그인할 수 없어요. 비밀번호로 로그인해 주세요.');
+    if (u.status !== 'active') {
+      audit(req, 'login-fail', { userId: u.id, detail: '정지된 계정 · 패스키' });
+      return fail(reply, 403, '정지된 계정이에요. 관리자에게 문의해 주세요.');
+    }
+    return finishLogin(req, reply, u, remember === true, `패스키 (${who.name})`);
+  });
+  app.get('/api/me/passkeys', { preHandler: requireUser }, async (req) => ({ passkeys: passkeysOf(currentUser(req)!.id) }));
+  app.post<{ Body: { password?: unknown } }>('/api/me/passkeys/start', { preHandler: requireUser }, async (req, reply) => {
+    const u = currentUser(req)!;
+    if (!passkeyHost()) return fail(reply, 404, '이 사이트에서는 패스키를 쓸 수 없어요.');
+    if (!ownPassword(u, req.body?.password, reply)) return reply;
+    return (await startAdding(u)) ?? fail(reply, 400, '패스키가 너무 많아요. 안 쓰는 것을 먼저 지워 주세요.');
+  });
+  app.post<{ Body: { response?: unknown; name?: unknown } }>('/api/me/passkeys/finish', { preHandler: requireUser }, async (req, reply) => {
+    const u = currentUser(req)!;
+    const name = (typeof req.body?.name === 'string' && req.body.name.trim().slice(0, 40)) || shortUA(userAgent(req));
+    if (!(await finishAdding(u, req.body?.response, name))) return fail(reply, 400, '패스키를 확인하지 못했어요. 처음부터 다시 해 주세요.');
+    audit(req, 'passkey-add', { detail: name });
+    return { ok: true };
+  });
+  app.delete<{ Params: { id: string } }>('/api/me/passkeys/:id', { preHandler: requireUser }, async (req, reply) => {
+    const name = removePasskey(currentUser(req)!.id, req.params.id);
+    if (name === null) return fail(reply, 404, '없는 패스키예요.');
+    audit(req, 'passkey-delete', { detail: name });
+    return { ok: true };
+  });
+
+  // ------------------------------------------------------------ my own devices (the id is the start of the token's hash)
+  app.get('/api/me/sessions', { preHandler: requireUser }, async (req) => {
+    const mine = sha256(sessionToken(req)!);
+    const rows = db
+      .prepare('SELECT token_hash, created_at, ip, country, ua, last_seen_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY COALESCE(last_seen_at, created_at) DESC')
+      .all(currentUser(req)!.id, Date.now()) as { token_hash: string; created_at: number; ip: string | null; country: string | null; ua: string | null; last_seen_at: number | null }[];
+    return {
+      sessions: rows.map((r) => ({ id: r.token_hash.slice(0, 16), createdAt: r.created_at, lastSeenAt: r.last_seen_at ?? r.created_at, ip: r.ip, country: r.country, ua: r.ua, current: r.token_hash === mine })),
+    };
+  });
+  app.delete<{ Params: { id: string } }>('/api/me/sessions/:id', { preHandler: requireUser }, async (req, reply) => {
+    const u = currentUser(req)!;
+    const s = db.prepare('SELECT token_hash, ip, ua FROM sessions WHERE user_id = ? AND substr(token_hash, 1, 16) = ?').get(u.id, req.params.id) as { token_hash: string; ip: string | null; ua: string | null } | undefined;
+    if (!s) return fail(reply, 404, '이미 로그아웃된 기기예요.');
+    db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(s.token_hash);
+    audit(req, 'session-end', { detail: `내 기기 · ${shortUA(s.ua)}${s.ip ? ` · ${s.ip}` : ''}` });
+    return { ok: true };
+  });
+  app.post('/api/me/sessions/revoke-others', { preHandler: requireUser }, async (req) => {
+    destroyUserSessions(currentUser(req)!.id, req);
+    audit(req, 'session-end-all', { detail: '내 다른 기기 모두' });
+    return { ok: true };
+  });
+  app.post<{ Body: { on?: unknown } }>('/api/me/login-mail', { preHandler: requireUser }, async (req) => {
+    const u = currentUser(req)!;
+    db.prepare('UPDATE users SET login_mail = ? WHERE id = ?').run(req.body?.on === true ? 1 : 0, u.id);
     return { user: publicUser(users.byId(u.id)!) };
   });
 

@@ -22,7 +22,7 @@ import {
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '@/lib/api';
-import { queryClient, refreshFiles, useMe, useUser } from '@/lib/query';
+import { logOut, refreshFiles, useMe, useUser } from '@/lib/query';
 import { useLiveUpdates } from '@/lib/live';
 import { useMoveDrop } from '@/lib/dragmove';
 import { filesFromInput } from '@/lib/upload';
@@ -292,9 +292,7 @@ function UserMenu() {
   const theme = useTheme();
   const navigate = useNavigate();
   const logout = async () => {
-    await api.post('/api/auth/logout').catch(() => {});
-    queryClient.clear();
-    queryClient.setQueryData(['me'], (old: object | undefined) => ({ ...(old ?? {}), user: null }));
+    await logOut();
     navigate('/login');
   };
   return (

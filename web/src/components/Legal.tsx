@@ -11,7 +11,7 @@ import { Input } from './ui/input';
 import { Spinner } from './ui/misc';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { api, type User } from '@/lib/api';
-import { queryClient, usePageTitle, type MeResponse } from '@/lib/query';
+import { logOut, queryClient, usePageTitle, type MeResponse } from '@/lib/query';
 import { cn } from '@/lib/utils';
 
 export interface LegalDocs {
@@ -97,9 +97,7 @@ export function ConsentGate({ user }: { user: User }) {
     },
   });
   const logout = async () => {
-    await api.post('/api/auth/logout').catch(() => {});
-    queryClient.clear();
-    queryClient.setQueryData(['me'], (old: object | undefined) => ({ ...(old ?? {}), user: null }));
+    await logOut();
     navigate('/login');
   };
   const again = user.termsVersion !== null && user.termsVersion !== undefined;

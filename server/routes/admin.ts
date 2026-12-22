@@ -11,6 +11,7 @@ import { validPassword } from './auth.ts';
 import { audit } from '../audit.ts';
 import { bumpGrants, groups } from '../groups.ts';
 import { emailRequired } from '../email.ts';
+import { approvedMail, mailInfo, sendMail } from '../mail.ts';
 import { CONTAINER_DIR } from '../containers.ts';
 import { retireAccountFiles } from './fs.ts';
 import { activeShares } from './share.ts';
@@ -218,6 +219,10 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         throw err;
       }
       for (const [action, detail] of lines) audit(req, action, { detail });
+      // Let in: they hear it by mail (only at an address that was confirmed). Nobody waits for the mail server.
+      if (target.status === 'pending' && status === 'active' && target.email && target.email_verified_at && mailInfo().configured) {
+        sendMail(target.email, '가입이 승인됐어요', approvedMail(target.username)).catch((err) => req.log.warn({ err }, 'approved mail'));
+      }
       rememberFolders(); // newly given folders: followed if renamed or moved on the NAS later
       bumpGrants(); // approval or suspension changes whether their 컨테이너 counts
       return { user: publicUser(users.byId(target.id)!) };
@@ -397,7 +402,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       args.push(Number(req.query.user));
     }
     const kinds: Record<string, string[]> = {
-      auth: ['visit', 'preview', 'login', 'login-fail', 'logout', 'signup', 'password', 'profile', 'consent', 'withdraw', 'email-verified', 'email-change', 'discord-link', '2fa-on', '2fa-off', '2fa-recovery', 'find-id', 'password-reset-request', 'password-reset'],
+      auth: ['visit', 'preview', 'login', 'login-fail', 'logout', 'signup', 'password', 'profile', 'consent', 'withdraw', 'email-verified', 'email-change', 'discord-link', '2fa-on', '2fa-off', '2fa-recovery', 'passkey-add', 'passkey-delete', 'find-id', 'password-reset-request', 'password-reset'],
       read: ['browse', 'page', 'view', 'download', 'zip', 'search'],
       write: ['upload', 'upload-cancel', 'mkdir', 'rename', 'move', 'copy', 'unzip', 'edit', 'delete', 'restore', 'purge'],
       share: ['share', 'share-edit', 'share-delete', 'share-view', 'share-download', 'share-zip', 'share-unlock', 'share-unlock-fail', 'share-upload'],

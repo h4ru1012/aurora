@@ -67,6 +67,8 @@ const ACTIONS: Record<string, { label: string; icon: ReactNode; tone: Tone }> = 
   '2fa-on': { label: '2단계 인증 켬', icon: <ShieldCheck />, tone: 'auth' },
   '2fa-off': { label: '2단계 인증 끔', icon: <ShieldAlert />, tone: 'auth' },
   '2fa-recovery': { label: '복구 코드 새로 받음', icon: <ShieldCheck />, tone: 'auth' },
+  'passkey-add': { label: '패스키 만듦', icon: <KeyRound />, tone: 'auth' },
+  'passkey-delete': { label: '패스키 지움', icon: <KeyRound />, tone: 'auth' },
   browse: { label: '폴더 열기', icon: <FolderOpen />, tone: 'read' },
   page: { label: '화면 열기', icon: <AppWindow />, tone: 'read' },
   view: { label: '열어 보기', icon: <Eye />, tone: 'read' },

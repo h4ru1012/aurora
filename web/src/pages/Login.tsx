@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
-import { CheckCircle2, Cloud, CloudFog, CloudRain, CloudSnow, Eye, EyeOff, Moon, ShieldCheck, Sun, Ticket } from 'lucide-react';
+import { startAuthentication } from '@simplewebauthn/browser';
+import { CheckCircle2, Cloud, CloudFog, CloudRain, CloudSnow, Eye, EyeOff, Fingerprint, Moon, ShieldCheck, Sun, Ticket } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Logo } from '@/components/FileIcon';
@@ -15,6 +16,7 @@ import { api, ApiError, type User } from '@/lib/api';
 import { afterLogin, queryClient, useMe, usePageTitle, type MeResponse } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import { CodeStep } from '@/components/EmailCode';
+import { passkeysHere } from '@/components/MyDevices';
 import { SIGNUP_RESULT, SignupDiscordStep } from '@/components/Discord';
 
 function PasswordInput(props: React.ComponentProps<typeof Input>) {
@@ -269,6 +271,15 @@ function LoginForm({ onSwitch }: { onSwitch: () => void }) {
       else if (r.user) loggedIn(r.user);
     },
   });
+  const host = useMe().data?.passkeyHost;
+  const passkey = useMutation({
+    mutationFn: async () => {
+      const { ticket, options } = await api.post<{ ticket: string; options: Parameters<typeof startAuthentication>[0]['optionsJSON'] }>('/api/auth/passkey/start');
+      const response = await startAuthentication({ optionsJSON: options }).catch(() => null); // closed by the person
+      return response && api.post<{ user: User }>('/api/auth/passkey/finish', { ticket, response, remember });
+    },
+    onSuccess: (r) => r && loggedIn(r.user),
+  });
   const loggedIn = (user: User) => {
     queryClient.setQueryData<MeResponse>(['me'], (old) => ({ ...old, siteName: old?.siteName ?? 'Aurora', user }));
     navigate(afterLogin(window.location.search), { replace: true });
@@ -343,10 +354,15 @@ function LoginForm({ onSwitch }: { onSwitch: () => void }) {
           </button>
         </span>
       </div>
-      <ErrorText>{login.error ? errorMessage(login.error) : undefined}</ErrorText>
+      <ErrorText>{login.error ? errorMessage(login.error) : passkey.error ? errorMessage(passkey.error) : undefined}</ErrorText>
       <Button type="submit" variant="primary" size="lg" disabled={login.isPending} className="sweep">
         {login.isPending ? <span className="animate-pulse">로그인하는 중…</span> : '로그인'}
       </Button>
+      {passkeysHere(host) && (
+        <Button type="button" variant="glass" size="lg" disabled={passkey.isPending} onClick={() => (login.reset(), passkey.mutate())}>
+          <Fingerprint /> 패스키로 로그인
+        </Button>
+      )}
       <SwitchLine question="처음이신가요?" action="회원가입" onClick={onSwitch} />
     </form>
   );
@@ -400,7 +416,7 @@ function SignupForm({ onDone, inviteOnly, emailRequired, legalRequired = true }:
       <div className="stagger grid h-full content-center justify-items-center gap-4 text-center">
         <CheckCircle2 className="size-12 text-ok" />
         <div className="text-lg font-bold">{codeFor ? '이메일 인증까지 끝났어요.' : '가입 신청을 보냈어요.'}</div>
-        <p className="max-w-[300px] text-sm leading-relaxed text-muted-foreground">관리자가 승인하면 알림 없이 바로 로그인돼요. 조금 뒤에 다시 들어와 주세요. 승인하기 전에 본인 확인을 위해 관리자가 연락할 수 있어요.</p>
+        <p className="max-w-[300px] text-sm leading-relaxed text-muted-foreground">{codeFor ? '관리자가 승인하면 메일로 알려 드려요.' : '관리자가 승인하면 바로 로그인돼요. 조금 뒤에 다시 들어와 주세요.'} 승인하기 전에 본인 확인을 위해 관리자가 연락할 수 있어요.</p>
         <Button variant="glass" onClick={onDone}>
           로그인 화면으로
         </Button>
@@ -478,7 +494,7 @@ function SignupForm({ onDone, inviteOnly, emailRequired, legalRequired = true }:
       </Button>
       {/* One line that is either the hint or the error, so nothing below moves. */}
       <p role={err ? 'alert' : undefined} className={cn('min-h-[18px] text-center text-xs', err ? 'text-danger-soft' : 'text-muted-foreground')}>
-        {err ?? (inviteOnly ? '지금은 초대 코드로만 가입할 수 있어요.' : '관리자가 승인하면 알림 없이 바로 로그인돼요.')}
+        {err ?? (inviteOnly ? '지금은 초대 코드로만 가입할 수 있어요.' : emailRequired ? '관리자가 승인하면 메일로 알려 드려요.' : '관리자가 승인하면 바로 로그인돼요.')}
       </p>
       <SwitchLine question="이미 계정이 있나요?" action="로그인" onClick={onDone} />
     </form>
