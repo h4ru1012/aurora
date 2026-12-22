@@ -231,7 +231,7 @@ export function StoragePage() {
     <div className={cn('mx-auto w-full max-w-[1280px] px-3 pt-5 sm:px-6 lg:px-8', paletteVars)}>
       <h1 className="sr-only">저장 공간</h1>
       {isLoading ? (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
           <Skeleton className="h-80 rounded-2xl" />
           <Skeleton className="h-80 rounded-2xl" />
         </div>
@@ -239,7 +239,7 @@ export function StoragePage() {
         <div className={cn(card, 'text-sm text-muted-foreground')}>이 폴더의 용량을 볼 수 없어요.</div>
       ) : (
         <>
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
             <section className={card} aria-labelledby="folders-title">
               <div className={label}>
                 <PieChart /> <span id="folders-title">폴더별 용량</span>
@@ -278,7 +278,7 @@ export function StoragePage() {
             {f && <Largest files={f.largest} me={me} />}
           </div>
 
-          <div className="mt-4 grid gap-4 md:grid-cols-[repeat(auto-fit,minmax(260px,1fr))]">
+          <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[repeat(auto-fit,minmax(260px,1fr))]">
             {data.byKind && <KindsCard byKind={data.byKind} />}
             {data.app && <AppCard app={data.app} />}
             <DiskCard data={data} />
@@ -370,7 +370,7 @@ function Breakdown({ parts, total, files, onOpen }: { parts: Part[]; total: numb
   });
 
   return (
-    <div className="mt-3 grid items-center gap-6 md:grid-cols-[240px_minmax(0,1fr)]">
+    <div className="mt-3 grid grid-cols-[minmax(0,1fr)] items-center gap-6 md:grid-cols-[240px_minmax(0,1fr)]">
       <div className="relative mx-auto size-[232px]">
         <svg viewBox="0 0 220 220" className="size-full -rotate-90" role="img" aria-label="폴더와 그 안 폴더의 용량 원형 차트 (옆 목록과 같은 내용)">
           <circle cx="110" cy="110" r={R} fill="none" stroke="currentColor" strokeWidth={W} className="text-tint/[0.06]" />

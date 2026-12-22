@@ -96,6 +96,8 @@ const defaults = {
   discordLinkRequired: true,
   /** Ask ghcr.io now and then whether a newer Aurora is out (only the 최고관리자 is told). */
   updateCheck: true,
+  /** 드라이브 연결 (WebDAV) at /dav. */
+  webdav: false,
   /** A copy of the database every day, and how many of them stay (0 = none are made). */
   backupKeep: 7,
   /** Told in Discord and the log when the disk is this full (percent; 0 = never). */
@@ -200,6 +202,7 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
       case 'discordLinkRequired':
       case 'cdnSitePath':
       case 'updateCheck':
+      case 'webdav':
       case 'skyWeather':
       case 'skyViewer':
         if (typeof v !== 'boolean') throw new Error('설정 값이 올바르지 않아요.');

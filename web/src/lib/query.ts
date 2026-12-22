@@ -27,6 +27,8 @@ export interface MeResponse {
   canRecover?: boolean;
   /** The address passkeys work at (null: none on this site). */
   passkeyHost?: string | null;
+  /** 드라이브 연결 (WebDAV) is on. */
+  webdav?: boolean;
   /** A test server (SKY_TEST=1): show the '하늘 시험' panel. */
   skyTest?: boolean;
 }

@@ -112,6 +112,7 @@ interface Settings {
   emailVerification: boolean;
   discordLinkRequired: boolean;
   updateCheck: boolean;
+  webdav: boolean;
   backupKeep: number;
   diskAlertPercent: number;
   skyCity: string;
@@ -953,6 +954,10 @@ function SettingsForm() {
 
         <Field label="새 버전 알림" hint="서버가 매시 정각에 ghcr.io 에 Aurora 새 버전이 있는지 물어봐요(이 사이트에 대한 것은 보내지 않아요). 새 버전이 나오면 최고관리자 화면 위쪽에 알려요.">
           <Switch checked={f.updateCheck} onCheckedChange={(v) => set('updateCheck', v)} />
+        </Field>
+
+        <Field label="드라이브 연결 (WebDAV)" hint="윈도우 탐색기나 다른 앱에서 이 사이트를 네트워크 드라이브처럼 써요. 켜면 회원마다 내 정보에서 앱 비밀번호를 만들어 연결해요. 권한과 용량·속도 제한은 사이트와 똑같아요. 안 쓰면 꺼 두세요.">
+          <Switch checked={f.webdav} onCheckedChange={(v) => set('webdav', v)} aria-label="드라이브 연결" />
         </Field>
 
         <Field label="자동 백업" hint="하루에 한 번 회원·설정·기록이 든 데이터베이스를 데이터 폴더의 backups 에 복사해 둬요. 0 이면 만들지 않아요. 실제 파일은 들어 있지 않고, 같은 디스크에 있으니 데이터 폴더는 NAS 백업으로도 지켜 주세요.">

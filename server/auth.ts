@@ -119,6 +119,9 @@ export function destroyUserSessions(userId: number, exceptReq?: FastifyRequest):
 
 const cache = new WeakMap<FastifyRequest, User | null>();
 
+/** This request came with another proof of who it is (an 앱 비밀번호), not a login cookie. */
+export const actAs = (req: FastifyRequest, u: User) => void cache.set(req, u);
+
 /** The logged-in, active user for this request (or null). */
 export function currentUser(req: FastifyRequest): User | null {
   if (cache.has(req)) return cache.get(req)!;

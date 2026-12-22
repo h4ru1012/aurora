@@ -20,6 +20,7 @@ import { WithdrawDialog } from '@/components/Legal';
 import { CodeStep } from '@/components/EmailCode';
 import { DiscordRow } from '@/components/Discord';
 import { EditShareDialog, QrDialog } from '@/components/ShareTools';
+import { DriveSection } from '@/components/Drive';
 import { MyDevicesSection, PasskeySection } from '@/components/MyDevices';
 import { TwoFactorSection } from '@/components/TwoFactor';
 
@@ -440,9 +441,10 @@ export function MePage() {
           </form>
         </section>
       </div>
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
         <TwoFactorSection />
         <PasskeySection />
+        <DriveSection />
         <MyDevicesSection />
       </div>
       {usage.data?.container && (

@@ -19,6 +19,7 @@ import { storageRoutes } from './storage.ts';
 import { localOnlyUntilSetup, needsSetup, setupRoutes } from './routes/setup.ts';
 import { getSettings } from './settings.ts';
 import { purgeStaleUploads, uploadRoutes } from './routes/upload.ts';
+import { webdavRoutes } from './routes/webdav.ts';
 import { fail, fsErrorMessage, sendStatus } from './util.ts';
 import { PathError } from './files.ts';
 import { auditVisit } from './audit.ts';
@@ -129,6 +130,7 @@ export async function buildApp() {
   await app.register(setupRoutes);
   await app.register(eventRoutes);
   await app.register(photoRoutes);
+  await app.register(webdavRoutes);
 
   app.get('/healthz', async () => ({ ok: true }));
   // Lets phones and computers install the site like an app (home screen icon, its own window), under the site's name.

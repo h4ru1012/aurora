@@ -241,6 +241,98 @@ async function walkRecent(user: User, limit: number): Promise<Entry[]> {
   return found.map((f) => statEntry(f.rel, f.name)).filter((e): e is Entry => e !== null);
 }
 
+// ------------------------------------------------------------ changing things (the pages and /dav alike)
+
+export function makeFolder(req: FastifyRequest, u: User, parent: string, name: string): string {
+  const rel = parent ? `${parent}/${name}` : name;
+  assertCan(u, parent, 'mkdir');
+  fs.mkdirSync(absPath(rel));
+  newAt(rel);
+  setOwner(rel, u.id);
+  audit(req, 'mkdir', { path: rel });
+  return rel;
+}
+
+/** Gives it another name in the same folder; whether they may is checked by the caller. Returns the new path. */
+export function doRename(req: FastifyRequest, rel: string, name: string): string {
+  const parent = rel.split('/').slice(0, -1).join('/');
+  const nextRel = parent ? `${parent}/${name}` : name;
+  if (nextRel === rel) return rel;
+  const from = absPath(rel);
+  const to = absPath(nextRel);
+  // Something with that name already there: only OK when it is this very item (a case-only rename,
+  // "a.jpg" → "A.jpg", on a disk that ignores case). On the NAS both names can be different files.
+  if (fs.existsSync(to)) {
+    const a = fs.statSync(from);
+    const b = fs.statSync(to);
+    if (a.ino !== b.ino || a.dev !== b.dev) throw new PathError(409, '같은 이름이 이미 있어요.');
+  }
+  moveFs(from, to);
+  newAt(nextRel);
+  rewriteRefs(rel, nextRel);
+  forgetFolderSizes();
+  bumpGrants();
+  audit(req, 'rename', { path: nextRel, detail: `원래 이름: ${rel.split('/').pop()}` });
+  return nextRel;
+}
+
+/** Into another folder, after every check; returns where each one is now. onlyCheck: throws if it isn't allowed, moves nothing. */
+export function moveItems(req: FastifyRequest, u: User, rels: string[], dest: string, onlyCheck = false): string[] {
+  for (const r of rels) assertChange(u, r, 'move');
+  assertCan(u, dest, 'move');
+  // Taking something out of a folder (into another one, or into their own 컨테이너) removes it for
+  // everyone else there, the same as deleting it: that needs the delete permission where it was.
+  if (u.role !== 'admin') {
+    const area = (rel: string) => grantFor(u, rel)?.path ?? null;
+    for (const r of rels) if (area(r) !== area(dest)) assertChange(u, r, 'delete');
+  }
+  const sizeOf = (list: string[]) =>
+    list.reduce((n, r) => {
+      const st = fs.statSync(absPath(r));
+      return n + (st.isDirectory() ? dirSize(absPath(r)) : st.size);
+    }, 0);
+  // Moving things into a 컨테이너 from outside it counts against its size like an upload would.
+  const into = containerNameOf(dest);
+  if (into) {
+    const bytes = sizeOf(rels.filter((r) => containerNameOf(r) !== into));
+    if (bytes) assertContainerRoom(dest, bytes);
+  }
+  // The same for a folder with a size cap, for members. (Admins may go over it while tidying up.)
+  const cap = u.role === 'admin' ? null : folderQuotaFor(dest);
+  if (cap) {
+    const bytes = sizeOf(rels.filter((r) => !(r === cap.path || r.startsWith(cap.path + '/'))));
+    if (bytes) assertFolderRoom(dest, bytes);
+  }
+  if (onlyCheck) return [];
+  try {
+    const moved = moveInto(rels, dest, (from, to) => {
+      // Into someone's 컨테이너 from outside: other people's permissions and links must not come along.
+      const box = containerNameOf(to);
+      if (box && containerNameOf(from) !== box) dropRefs(from, users.byUsername(box)?.id ?? -1);
+      newAt(to);
+      rewriteRefs(from, to);
+      audit(req, 'move', { path: to, detail: `원래 위치: /${from}` });
+    });
+    return moved;
+  } finally {
+    forgetFolderSizes();
+    bumpGrants();
+  }
+}
+
+export function trashFor(req: FastifyRequest, u: User, rels: string[]): number {
+  for (const r of rels) assertChange(u, r, 'delete');
+  try {
+    return trashItems(rels, u.id, (r) => {
+      forgetOwners(r);
+      audit(req, 'delete', { path: r });
+    });
+  } finally {
+    forgetFolderSizes();
+    invalidateUsage();
+  }
+}
+
 export async function fsRoutes(app: FastifyInstance): Promise<void> {
   const user = (req: FastifyRequest) => currentUser(req)!;
 
@@ -457,15 +549,8 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
 
   app.post<{ Body: { path?: unknown; name?: unknown } }>('/api/fs/mkdir', { preHandler: requireUser }, async (req, reply) => {
     try {
-      const parent = cleanRel(req.body?.path);
-      const name = cleanName(req.body?.name);
-      const rel = parent ? `${parent}/${name}` : name;
-      assertCan(user(req), parent, 'mkdir');
-      fs.mkdirSync(absPath(rel));
-      newAt(rel);
-      setOwner(rel, user(req).id);
-      audit(req, 'mkdir', { path: rel });
-      return reply.code(201).send({ entry: statEntry(rel, name) });
+      const rel = makeFolder(req, user(req), cleanRel(req.body?.path), cleanName(req.body?.name));
+      return reply.code(201).send({ entry: statEntry(rel, rel.split('/').pop()!) });
     } catch (err) {
       return handleFsError(reply, err);
     }
@@ -512,26 +597,8 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const rel = cleanRel(req.body?.path);
       if (!rel) throw new PathError(400, '최상위는 이름을 바꿀 수 없어요.');
       assertChange(user(req), rel, 'rename');
-      const name = cleanName(req.body?.name);
-      const parent = rel.split('/').slice(0, -1).join('/');
-      const nextRel = parent ? `${parent}/${name}` : name;
-      if (nextRel === rel) return { entry: statEntry(rel, name) };
-      const from = absPath(rel);
-      const to = absPath(nextRel);
-      // Something with that name already there: only OK when it is this very item (a case-only rename,
-      // "a.jpg" → "A.jpg", on a disk that ignores case). On the NAS both names can be different files.
-      if (fs.existsSync(to)) {
-        const a = fs.statSync(from);
-        const b = fs.statSync(to);
-        if (a.ino !== b.ino || a.dev !== b.dev) throw new PathError(409, '같은 이름이 이미 있어요.');
-      }
-      moveFs(from, to);
-      newAt(nextRel);
-      rewriteRefs(rel, nextRel);
-      forgetFolderSizes();
-      bumpGrants();
-      audit(req, 'rename', { path: nextRel, detail: `원래 이름: ${rel.split('/').pop()}` });
-      return { entry: statEntry(nextRel, name) };
+      const next = doRename(req, rel, cleanName(req.body?.name));
+      return { entry: statEntry(next, next.split('/').pop()!) };
     } catch (err) {
       return handleFsError(reply, err);
     }
@@ -540,47 +607,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
   app.post<{ Body: { paths?: unknown; to?: unknown } }>('/api/fs/move', { preHandler: requireUser }, async (req, reply) => {
     try {
       const u = user(req);
-      const rels = relsFrom(req.body?.paths, u);
-      const dest = cleanRel(req.body?.to);
-      for (const r of rels) assertChange(u, r, 'move');
-      assertCan(u, dest, 'move');
-      // Taking something out of a folder (into another one, or into their own 컨테이너) removes it for
-      // everyone else there, the same as deleting it: that needs the delete permission where it was.
-      if (u.role !== 'admin') {
-        const area = (rel: string) => grantFor(u, rel)?.path ?? null;
-        for (const r of rels) if (area(r) !== area(dest)) assertChange(u, r, 'delete');
-      }
-      const sizeOf = (list: string[]) =>
-        list.reduce((n, r) => {
-          const st = fs.statSync(absPath(r));
-          return n + (st.isDirectory() ? dirSize(absPath(r)) : st.size);
-        }, 0);
-      // Moving things into a 컨테이너 from outside it counts against its size like an upload would.
-      const into = containerNameOf(dest);
-      if (into) {
-        const bytes = sizeOf(rels.filter((r) => containerNameOf(r) !== into));
-        if (bytes) assertContainerRoom(dest, bytes);
-      }
-      // The same for a folder with a size cap, for members. (Admins may go over it while tidying up.)
-      const cap = u.role === 'admin' ? null : folderQuotaFor(dest);
-      if (cap) {
-        const bytes = sizeOf(rels.filter((r) => !(r === cap.path || r.startsWith(cap.path + '/'))));
-        if (bytes) assertFolderRoom(dest, bytes);
-      }
-      try {
-        const moved = moveInto(rels, dest, (from, to) => {
-          // Into someone's 컨테이너 from outside: other people's permissions and links must not come along.
-          const box = containerNameOf(to);
-          if (box && containerNameOf(from) !== box) dropRefs(from, users.byUsername(box)?.id ?? -1);
-          newAt(to);
-          rewriteRefs(from, to);
-          audit(req, 'move', { path: to, detail: `원래 위치: /${from}` });
-        });
-        return { paths: moved };
-      } finally {
-        forgetFolderSizes();
-        bumpGrants();
-      }
+      return { paths: moveItems(req, u, relsFrom(req.body?.paths, u), cleanRel(req.body?.to)) };
     } catch (err) {
       return handleFsError(reply, err);
     }
@@ -589,18 +616,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
   app.post<{ Body: { paths?: unknown } }>('/api/fs/delete', { preHandler: requireUser }, async (req, reply) => {
     try {
       const u = user(req);
-      const rels = relsFrom(req.body?.paths, u);
-      for (const r of rels) assertChange(u, r, 'delete');
-      try {
-        const n = trashItems(rels, u.id, (r) => {
-          forgetOwners(r);
-          audit(req, 'delete', { path: r });
-        });
-        return { trashed: n };
-      } finally {
-        forgetFolderSizes();
-        invalidateUsage();
-      }
+      return { trashed: trashFor(req, u, relsFrom(req.body?.paths, u)) };
     } catch (err) {
       return handleFsError(reply, err);
     }

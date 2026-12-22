@@ -5,7 +5,7 @@ import { shortUA } from './ua.ts';
 
 export const NOTIFY_GROUPS: Record<string, string[]> = {
   visit: ['visit'],
-  login: ['login', 'logout', 'password', 'profile', 'consent', 'withdraw', 'email-change', 'discord-link', '2fa-on', '2fa-off', '2fa-recovery', 'passkey-add', 'passkey-delete', 'find-id', 'password-reset-request', 'password-reset'],
+  login: ['login', 'logout', 'password', 'profile', 'consent', 'withdraw', 'email-change', 'discord-link', '2fa-on', '2fa-off', '2fa-recovery', 'passkey-add', 'passkey-delete', 'app-password-add', 'app-password-delete', 'find-id', 'password-reset-request', 'password-reset'],
   fail: ['login-fail', 'share-unlock-fail'],
   block: ['ip-blocked'],
   server: ['server-start', 'server-stop', 'server-crash', 'disk-low', 'disk-ok'],
@@ -22,7 +22,7 @@ export const NOTIFY_GROUPS: Record<string, string[]> = {
 /** Every kind of line in the log, in words (Discord, and the file for Excel). */
 export const ACTION_NAMES: Record<string, string> = {
   visit: '사이트 접속', preview: '링크 미리보기',
-  login: '로그인', 'email-verified': '메일 인증 완료', 'email-change': '이메일 변경', 'discord-link': '디스코드 연결', '2fa-on': '2단계 인증 켬', '2fa-off': '2단계 인증 끔', '2fa-recovery': '복구 코드 새로 받음', '2fa-reset': '2단계 인증 풀어 줌', 'passkey-add': '패스키 만듦', 'passkey-delete': '패스키 지움', consent: '약관 동의', withdraw: '회원 탈퇴', 'login-fail': '로그인 실패', logout: '로그아웃', signup: '가입 신청', password: '비밀번호 변경', 'find-id': '아이디 찾기', 'password-reset-request': '비밀번호 찾기 코드 보냄', 'password-reset': '비밀번호 찾기로 새로 정함', profile: '이름 변경',
+  login: '로그인', 'email-verified': '메일 인증 완료', 'email-change': '이메일 변경', 'discord-link': '디스코드 연결', '2fa-on': '2단계 인증 켬', '2fa-off': '2단계 인증 끔', '2fa-recovery': '복구 코드 새로 받음', '2fa-reset': '2단계 인증 풀어 줌', 'passkey-add': '패스키 만듦', 'passkey-delete': '패스키 지움', 'app-password-add': '앱 비밀번호 만듦', 'app-password-delete': '앱 비밀번호 지움', consent: '약관 동의', withdraw: '회원 탈퇴', 'login-fail': '로그인 실패', logout: '로그아웃', signup: '가입 신청', password: '비밀번호 변경', 'find-id': '아이디 찾기', 'password-reset-request': '비밀번호 찾기 코드 보냄', 'password-reset': '비밀번호 찾기로 새로 정함', profile: '이름 변경',
   browse: '폴더 열기', page: '화면 열기', view: '열어 보기', download: '내려받기', zip: 'zip 내려받기', search: '검색',
   upload: '올리기', 'upload-cancel': '올리기 취소', mkdir: '새 폴더', rename: '이름 바꾸기', move: '옮기기', copy: '복사', unzip: '압축 풀기', edit: '글 고치기', delete: '휴지통으로', restore: '되살리기', purge: '완전히 삭제',
   share: '공유 링크 만들기', 'share-edit': '공유 링크 수정', 'share-delete': '공유 링크 끄기', 'share-view': '공유 링크로 열어 보기',

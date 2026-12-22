@@ -62,7 +62,7 @@ export const deviceOf = (req: FastifyRequest): string | null => {
 
 /** onRequest hook (after the cookie plugin): gives a browser its device id the first time it comes. */
 export async function deviceCookie(req: FastifyRequest, reply: FastifyReply) {
-  if (deviceOf(req) || req.url.startsWith('/cdn/') || req.url === '/healthz') return;
+  if (deviceOf(req) || req.url.startsWith('/cdn/') || req.url === '/dav' || req.url.startsWith('/dav/') || req.url === '/healthz') return;
   reply.setCookie(DEVICE_COOKIE, crypto.randomBytes(24).toString('base64url'), {
     path: '/',
     httpOnly: true,

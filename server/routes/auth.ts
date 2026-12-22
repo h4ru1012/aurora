@@ -24,6 +24,7 @@ import { fail, randomId, sha256 } from '../util.ts';
 import { checkCode as checkOtp, newRecoveryCodes, newSecret, otpUri, qrSvg, recoveryHash } from '../totp.ts';
 import { audit, auditPage, onceAMinute, userAgent } from '../audit.ts';
 import { shortUA } from '../ua.ts';
+import { addAppPassword, appPasswordsOf, removeAppPassword, removeAppPasswords } from '../apppass.ts';
 import { finishAdding, finishLogin as finishPasskey, passkeyHost, passkeysOf, removePasskey, startAdding, startLogin as startPasskey } from '../passkeys.ts';
 import { ACCOUNT_LOCKED_MESSAGE, accountLocked, BLOCKED_MESSAGE, deviceOf, isBlockedReq, recordLoginFailure } from '../blocks.ts';
 import { clientInfo } from '../audit.ts';
@@ -44,7 +45,7 @@ const findLimiter = new FailureLimiter(6, 60 * 60 * 1000);
 // Per address too (from any network), but not so tight that a stranger could keep its owner out for long.
 const findMailLimiter = new FailureLimiter(5, 60 * 60 * 1000);
 /** A wrong id or password: logged, counted, and true when that got the address blocked (which is logged too). */
-function wrongLogin(req: FastifyRequest, u: User | undefined, username: string, where = ''): boolean {
+export function wrongLogin(req: FastifyRequest, u: User | undefined, username: string, where = ''): boolean {
   audit(req, 'login-fail', { userId: u?.id ?? null, detail: `아이디: ${username.slice(0, 40)}${where ? ` · ${where}` : ''}` });
   const r = recordLoginFailure(req, username);
   if (r.blocked) audit(req, 'ip-blocked', { userId: null, detail: `${clientInfo(req).ip}${r.device ? ' · 기기도 차단' : ''} · ${r.failures}번 틀림` });
@@ -139,6 +140,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       canRecover: mailInfo().configured,
       // Where 패스키 works (null: not on this site).
       passkeyHost: passkeyHost(),
+      webdav: getSettings().webdav,
       // Test servers only: the sky test panel.
       ...(config.skyTest ? { skyTest: true } : {}),
     };
@@ -293,6 +295,27 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true };
   });
 
+  // ------------------------------------------------------------ 앱 비밀번호 (드라이브 연결)
+  app.get('/api/me/app-passwords', { preHandler: requireUser }, async (req) => ({ passwords: appPasswordsOf(currentUser(req)!.id) }));
+  app.post<{ Body: { password?: unknown; name?: unknown } }>('/api/me/app-passwords', { preHandler: requireUser }, async (req, reply) => {
+    const u = currentUser(req)!;
+    if (!getSettings().webdav) return fail(reply, 403, '드라이브 연결이 꺼져 있어요.');
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 40) : '';
+    if (!name) return fail(reply, 400, '어디에 쓸 것인지 이름을 적어 주세요.');
+    if (!ownPassword(u, req.body?.password, reply)) return reply;
+    const made = addAppPassword(u.id, name);
+    if (!made) return fail(reply, 400, '앱 비밀번호가 너무 많아요. 안 쓰는 것을 먼저 지워 주세요.');
+    audit(req, 'app-password-add', { detail: name });
+    reply.header('cache-control', 'no-store');
+    return reply.code(201).send({ password: made });
+  });
+  app.delete<{ Params: { id: string } }>('/api/me/app-passwords/:id', { preHandler: requireUser }, async (req, reply) => {
+    const name = removeAppPassword(currentUser(req)!.id, Number(req.params.id));
+    if (name === null) return fail(reply, 404, '없는 앱 비밀번호예요.');
+    audit(req, 'app-password-delete', { detail: name });
+    return { ok: true };
+  });
+
   // ------------------------------------------------------------ my own devices (the id is the start of the token's hash)
   app.get('/api/me/sessions', { preHandler: requireUser }, async (req) => {
     const mine = sha256(sessionToken(req)!);
@@ -423,6 +446,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const r = checkCode(u.id, code, 'reset');
     if (!r.ok) return fail(reply, 400, NOPE);
     db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), u.id);
+    removeAppPasswords(u.id);
     destroyUserSessions(u.id); // whoever was logged in with the old password is logged out
     audit(req, 'password-reset', { userId: u.id });
     return { ok: true };
@@ -628,6 +652,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       if (!ownPassword(u, current, reply, '지금 비밀번호가 맞지 않아요.')) return reply;
       if (!validPassword(next)) return fail(reply, 400, `새 비밀번호는 ${MIN_PASSWORD}자 이상이어야 해요.`);
       db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(next), u.id);
+      removeAppPasswords(u.id);
       destroyUserSessions(u.id, req); // other devices are logged out
       audit(req, 'password');
       return { ok: true };

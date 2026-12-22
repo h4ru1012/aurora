@@ -105,7 +105,8 @@ test('screens: log in, files, a preview, 관리 and the license list open withou
     assert.ok(await page.getByRole('link', { name: '라이선스' }).isVisible());
 
     await logIn(page, 'boss', 'boss-password');
-    await page.getByText('사진', { exact: true }).first().click();
+    // (The folder in the list, not the 사진 page in the menu.)
+    await page.locator('main').getByText('사진', { exact: true }).first().click();
     await page.waitForURL(/\/files\/%EC%82%AC%EC%A7%84|\/files\/사진/);
     await page.getByText('메모.txt').first().click();
     await page.getByText('화면 테스트').waitFor();

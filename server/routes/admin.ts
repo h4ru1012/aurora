@@ -14,6 +14,7 @@ import { bumpGrants, groups } from '../groups.ts';
 import { emailRequired } from '../email.ts';
 import { approvedMail, mailInfo, sendMail } from '../mail.ts';
 import { CONTAINER_DIR } from '../containers.ts';
+import { removeAppPasswords } from '../apppass.ts';
 import { findDuplicates, forgetDuplicates, lastDuplicates, safeToTrash } from '../duplicates.ts';
 import { runJob } from '../jobs.ts';
 import { forgetFolderSizes } from '../limits.ts';
@@ -211,6 +212,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
           if (isSelf) throw new Refused('내 비밀번호는 내 정보에서 바꿔 주세요.');
           if (!validPassword(password)) throw new Refused('비밀번호는 8자 이상이어야 해요.');
           db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), target.id);
+          removeAppPasswords(target.id);
           destroyUserSessions(target.id);
           log('member-password', '비밀번호 새로 정함');
         }
@@ -418,7 +420,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       args.push(Number(req.query.user));
     }
     const kinds: Record<string, string[]> = {
-      auth: ['visit', 'preview', 'login', 'login-fail', 'logout', 'signup', 'password', 'profile', 'consent', 'withdraw', 'email-verified', 'email-change', 'discord-link', '2fa-on', '2fa-off', '2fa-recovery', 'passkey-add', 'passkey-delete', 'find-id', 'password-reset-request', 'password-reset'],
+      auth: ['visit', 'preview', 'login', 'login-fail', 'logout', 'signup', 'password', 'profile', 'consent', 'withdraw', 'email-verified', 'email-change', 'discord-link', '2fa-on', '2fa-off', '2fa-recovery', 'passkey-add', 'passkey-delete', 'app-password-add', 'app-password-delete', 'find-id', 'password-reset-request', 'password-reset'],
       read: ['browse', 'page', 'view', 'download', 'zip', 'search'],
       write: ['upload', 'upload-cancel', 'mkdir', 'rename', 'move', 'copy', 'unzip', 'edit', 'delete', 'restore', 'purge'],
       share: ['share', 'share-edit', 'share-delete', 'share-view', 'share-download', 'share-zip', 'share-unlock', 'share-unlock-fail', 'share-upload'],
