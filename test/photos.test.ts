@@ -40,6 +40,9 @@ test('newest first by the camera, else by the name, else by the file; page by pa
   const all = await settled(s.admin);
   assert.deepEqual(all.photos.map((p) => p.path), ['비밀/s.jpg', '사진/KakaoTalk_20250203_111213.jpg', '사진/a.jpg', '사진/그냥.jpg']);
   assert.equal(new Date(all.photos[1].taken).getHours(), 11);
+  // The same date in the preview's details.
+  const info = (await s.admin.req('GET', `/api/fs/info?path=${enc('사진/a.jpg')}`)).json.media as { takenAt: number; width: number };
+  assert.deepEqual([info.width, new Date(info.takenAt).getMonth()], [40, 4]);
   const one = await list(s.admin, '?limit=2');
   assert.equal(one.more, true);
   const last = one.photos[1];

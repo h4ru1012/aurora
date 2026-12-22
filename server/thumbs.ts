@@ -189,10 +189,35 @@ export interface MediaInfo {
   codec?: string;
 }
 
+const EXIF_HEAD = 1024 * 1024;
+const EXIF_WHOLE = 100 * 1024 * 1024;
+/**
+ * What a photo says about itself. The file is read here and only its contents are handed over: given a path, exifr
+ * leaves the file open, which Node 26 takes for an error that can end the whole server. The start of the file is
+ * enough, except for the kinds that may keep it further back.
+ */
+async function exifOf(abs: string, options: Parameters<typeof exifr.parse>[1]): Promise<Record<string, unknown> | null> {
+  const h = await fs.promises.open(abs, 'r');
+  try {
+    const { size } = await h.stat();
+    const whole = size <= EXIF_WHOLE && /\.(heic|heif|avif|tiff?)$/i.test(abs);
+    const buf = Buffer.alloc(whole ? size : Math.min(size, EXIF_HEAD));
+    let got = 0;
+    while (got < buf.length) {
+      const { bytesRead } = await h.read(buf, got, buf.length - got, got);
+      if (!bytesRead) break;
+      got += bytesRead;
+    }
+    return ((await exifr.parse(buf.subarray(0, got), options)) as Record<string, unknown> | undefined) ?? null;
+  } finally {
+    await h.close();
+  }
+}
+
 /** When a photo or video says it was taken (null: it doesn't). */
 export async function takenAt(abs: string): Promise<number | null> {
   if (kindOf(abs, false) === 'video') return (await mediaInfo(abs)).takenAt ?? null;
-  const ex = (await exifr.parse(abs, ['DateTimeOriginal', 'CreateDate']).catch(() => null)) as { DateTimeOriginal?: unknown; CreateDate?: unknown } | null;
+  const ex = await exifOf(abs, ['DateTimeOriginal', 'CreateDate']).catch(() => null);
   const when = ex?.DateTimeOriginal ?? ex?.CreateDate;
   return when instanceof Date && !Number.isNaN(when.getTime()) ? when.getTime() : null;
 }
@@ -210,7 +235,7 @@ export async function mediaInfo(abs: string): Promise<MediaInfo> {
       // unsupported format
     }
     try {
-      const ex = await exifr.parse(abs, {
+      const ex = await exifOf(abs, {
         pick: ['Make', 'Model', 'LensModel', 'DateTimeOriginal', 'CreateDate', 'ExposureTime', 'FNumber', 'ISO', 'FocalLength', 'latitude', 'longitude'],
         gps: true,
       });
