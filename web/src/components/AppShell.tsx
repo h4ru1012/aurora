@@ -24,7 +24,8 @@ import { api } from '@/lib/api';
 import { queryClient, refreshFiles, useMe, useUser } from '@/lib/query';
 import { useLiveUpdates } from '@/lib/live';
 import { useMoveDrop } from '@/lib/dragmove';
-import { filesFromInput, uploads } from '@/lib/upload';
+import { filesFromInput } from '@/lib/upload';
+import { addUploads, SameNamesDialog } from './SameNames';
 import { cn, formatBytes, hrefOf, roleLabel, versionLabel } from '@/lib/utils';
 import { Logo } from './FileIcon';
 import { StorageHero } from '@/pages/Storage';
@@ -637,7 +638,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const pick = (kind: 'files' | 'folder') => (kind === 'files' ? filesInput : folderInput).current?.click();
   const onPicked = (list: FileList | null) => {
-    if (list?.length) uploads.add(filesFromInput(list), uploadDir);
+    if (list?.length) void addUploads(filesFromInput(list), uploadDir);
   };
 
   return (
@@ -673,6 +674,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
       <MobileNav />
       <UploadPanel />
+      <SameNamesDialog />
       <input ref={filesInput} type="file" multiple hidden onChange={(e) => (onPicked(e.target.files), (e.target.value = ''))} />
       <input
         ref={folderInput}

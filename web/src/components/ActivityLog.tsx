@@ -33,6 +33,9 @@ import {
   MessageCircle,
   Database,
   AppWindow,
+  Copy,
+  FilePen,
+  PackageOpen,
 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Avatar } from './AppShell';
@@ -75,6 +78,9 @@ const ACTIONS: Record<string, { label: string; icon: ReactNode; tone: Tone }> = 
   mkdir: { label: '새 폴더', icon: <FolderPlus />, tone: 'write' },
   rename: { label: '이름 바꾸기', icon: <Pencil />, tone: 'write' },
   move: { label: '옮기기', icon: <FolderInput />, tone: 'write' },
+  copy: { label: '복사', icon: <Copy />, tone: 'write' },
+  unzip: { label: '압축 풀기', icon: <PackageOpen />, tone: 'write' },
+  edit: { label: '글 고치기', icon: <FilePen />, tone: 'write' },
   delete: { label: '휴지통으로', icon: <Trash2 />, tone: 'write' },
   restore: { label: '되살리기', icon: <RotateCcw />, tone: 'write' },
   purge: { label: '완전히 삭제', icon: <Trash2 />, tone: 'write' },

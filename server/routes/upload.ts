@@ -6,8 +6,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { currentUser, requireUser, users } from '../auth.ts';
 import type { User } from '../db.ts';
 import { config } from '../config.ts';
-import { absPath, assertCan, cleanRel, freeName, incomingName, internalPath, PathError, setOwner, statEntry } from '../files.ts';
-import { moveFs, newAt } from '../ops.ts';
+import { absPath, assertCan, assertReplace, canAccess, cleanRel, freeName, incomingName, internalPath, PathError, setOwner, statEntry } from '../files.ts';
+import { moveFs, newAt, trashItems } from '../ops.ts';
 import { fail, randomId } from '../util.ts';
 import { countReceived, receiveLink } from './share.ts';
 import { BLOCKED_MESSAGE, isBlockedReq } from '../blocks.ts';
@@ -39,6 +39,8 @@ interface UploadState {
   /** Sent by a visitor through this 받기 링크 (userId is then the link's maker), and the name they gave. */
   via?: string;
   from?: string;
+  /** A file of that name is there already: this one takes its place (the old one goes to the trash). */
+  replace?: boolean;
 }
 
 const ID_RE = /^[A-Za-z0-9]{16}$/;
@@ -162,7 +164,19 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
     }
     const dirAbs = absPath(dirRel);
     if (!fs.existsSync(dirAbs)) fs.mkdirSync(dirAbs, { recursive: true });
-    const name = freeName(dirAbs, s.name);
+    const sameRel = dirRel ? `${dirRel}/${s.name}` : s.name;
+    const over = s.replace === true && fs.statSync(path.join(dirAbs, s.name), { throwIfNoEntry: false })?.isFile() === true;
+    if (over) {
+      const owner = users.byId(s.userId)!;
+      try {
+        assertReplace(owner, sameRel);
+      } catch (err) {
+        forget(s.id);
+        throw err;
+      }
+      trashItems([sameRel], owner.id, undefined, true);
+    }
+    const name = over ? s.name : freeName(dirAbs, s.name);
     const target = path.join(dirAbs, name);
     moveFs(dataPath(s.id), target);
     if (s.mtime) {
@@ -176,13 +190,13 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
     fs.rmSync(statePath(s.id), { force: true });
     states.delete(s.id);
     const rel = dirRel ? `${dirRel}/${name}` : name;
-    newAt(rel);
+    if (!over) newAt(rel);
     setOwner(rel, s.userId, s.size);
     addFolderSize(rel, s.size);
     if (s.via) {
       countReceived(s.via);
       audit(req, 'share-upload', { userId: null, path: rel, bytes: s.size, detail: `/s/${s.via}${s.from ? ` · 보낸 사람: ${s.from}` : ''}` });
-    } else audit(req, 'upload', { userId: s.userId, path: rel, bytes: s.size });
+    } else audit(req, 'upload', { userId: s.userId, path: rel, bytes: s.size, detail: over ? '덮어쓰기 (전의 것은 휴지통에)' : undefined });
     invalidateUsage();
     return statEntry(rel, name);
   }
@@ -211,7 +225,7 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
   async function start(
     req: FastifyRequest,
     reply: FastifyReply,
-    o: { owner: User; dirRel: string; sub: string[]; name: string; size: unknown; mtime: unknown; via?: string; from?: string },
+    o: { owner: User; dirRel: string; sub: string[]; name: string; size: unknown; mtime: unknown; via?: string; from?: string; replace?: boolean },
   ) {
     const { owner, dirRel, sub: subParts, size, mtime } = o;
     if (subParts.length > 20) throw new PathError(400, '폴더가 너무 깊어요.');
@@ -246,6 +260,7 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
       done: [],
       createdAt: Date.now(),
       mtime: typeof mtime === 'number' && mtime > 0 ? mtime : undefined,
+      ...(o.replace ? { replace: true } : {}),
       ...(o.via ? { via: o.via, from: o.from } : {}),
       doneSet: new Set<number>(),
     };
@@ -259,7 +274,7 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
     return reply.code(201).send({ id, chunkSize: s.chunkSize, done: [], received: 0, complete: false });
   }
 
-  app.post<{ Body: { dir?: unknown; name?: unknown; size?: unknown; sub?: unknown; mtime?: unknown } }>('/api/uploads', async (req, reply) => {
+  app.post<{ Body: { dir?: unknown; name?: unknown; size?: unknown; sub?: unknown; mtime?: unknown; replace?: unknown } }>('/api/uploads', async (req, reply) => {
     try {
       const { dir, name, size, sub, mtime } = req.body ?? {};
       return await start(req, reply, {
@@ -269,7 +284,46 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
         sub: Array.isArray(sub) ? sub.map((p) => incomingName(p)) : [],
         size,
         mtime,
+        replace: req.body?.replace === true,
       });
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
+  // Which of these files are there already (so the page can ask what to do), and which of those may be replaced.
+  app.post<{ Body: { dir?: unknown; files?: unknown } }>('/api/uploads/check', { bodyLimit: 16 * 1024 * 1024 }, async (req, reply) => {
+    try {
+      const u = currentUser(req)!;
+      const dir = cleanRel(req.body?.dir);
+      assertCan(u, dir, 'upload');
+      const list = Array.isArray(req.body?.files) ? (req.body.files as { sub?: unknown; name?: unknown }[]).slice(0, 50_000) : [];
+      const folders = new Map<string, Set<string>>();
+      const same: { index: number; replace: boolean }[] = [];
+      for (const [index, f] of list.entries()) {
+        let parent: string;
+        let name: string;
+        try {
+          parent = [dir, ...(Array.isArray(f?.sub) ? f.sub.map((p) => incomingName(p)) : [])].filter(Boolean).join('/');
+          name = incomingName(f?.name);
+        } catch {
+          continue; // refused anyway once it is sent
+        }
+        let names = folders.get(parent);
+        if (!names) {
+          const found = canAccess(u, parent) ? await fs.promises.readdir(absPath(parent), { withFileTypes: true }).catch(() => []) : [];
+          folders.set(parent, (names = new Set(found.filter((e) => e.isFile()).map((e) => e.name))));
+        }
+        if (!names.has(name)) continue;
+        let replace = true;
+        try {
+          assertReplace(u, parent ? `${parent}/${name}` : name);
+        } catch {
+          replace = false;
+        }
+        same.push({ index, replace });
+      }
+      return { same };
     } catch (err) {
       return handleFsError(reply, err);
     }

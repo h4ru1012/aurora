@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { api, ApiError, type Entry, type Share } from '@/lib/api';
 import { useMe, useUser } from '@/lib/query';
+import { runJob } from '@/lib/jobs';
 import { capsAt } from '@/lib/perms';
 import { BOX, cn, formatDate, inBox, whereLabel } from '@/lib/utils';
 import { FileIcon, FOLDER_ICON_CHOICES } from './FileIcon';
@@ -277,12 +278,15 @@ export function MoveDialog({
   paths,
   start,
   onMoved,
+  copy = false,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   paths: string[];
   start: string;
   onMoved: () => void;
+  /** Copy instead of moving. */
+  copy?: boolean;
 }) {
   const user = useUser();
   const isAdmin = user.role === 'admin';
@@ -301,10 +305,17 @@ export function MoveDialog({
     queryFn: () => api.get<{ entries: Entry[] }>(`/api/fs/list?refresh=1&path=${encodeURIComponent(dir)}`),
     enabled: open && place !== null,
   });
-  const folders = (data?.entries ?? []).filter((e) => e.kind === 'folder' && !paths.includes(e.path)).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  const folders = (data?.entries ?? []).filter((e) => e.kind === 'folder' && (copy || !paths.includes(e.path))).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   const move = useMutation({
-    mutationFn: () => api.post('/api/fs/move', { paths, to: dir }),
+    mutationFn: async () => {
+      if (!copy) return void (await api.post('/api/fs/move', { paths, to: dir }));
+      // It may take minutes: the window closes and a notice counts up.
+      onOpenChange(false);
+      if (await runJob('/api/fs/copy', { paths, to: dir }, '복사하는 중')) toast.success(`${paths.length}개를 복사했어요.`);
+      onMoved();
+    },
     onSuccess: () => {
+      if (copy) return;
       toast.success(`${paths.length}개를 옮겼어요.`);
       onMoved();
       onOpenChange(false);
@@ -320,7 +331,7 @@ export function MoveDialog({
   const rest = dir === root ? [] : dir.slice(root ? root.length + 1 : 0).split('/');
   const at = (i: number) => [root, ...rest.slice(0, i + 1)].filter(Boolean).join('/');
   // Only where this person may put things (the list of everyone's 컨테이너 itself takes nothing directly).
-  const noRight = place !== null && (!capsAt(user, dir).move || dir === BOX);
+  const noRight = place !== null && (!capsAt(user, dir)[copy ? 'upload' : 'move'] || dir === BOX);
   const blocked = place === null || noRight || paths.some((p) => dir === p || dir.startsWith(p + '/'));
   const section = (p: 'storage' | 'box', label: string, icon: ReactNode, hint: string) => (
     <div className={cn('overflow-hidden rounded-xl border border-border', place === p && 'border-primary/40')}>
@@ -380,20 +391,20 @@ export function MoveDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[520px]">
         <DialogHeader>
-          <DialogTitle>어디로 옮길까요?</DialogTitle>
+          <DialogTitle>{copy ? '어디에 복사할까요?' : '어디로 옮길까요?'}</DialogTitle>
           <DialogDescription>{paths.length}개 항목</DialogDescription>
         </DialogHeader>
         <div className="grid gap-2">
           {section('storage', '스토리지', <HardDrive />, '함께 쓰는 폴더')}
           {boxRoot && section('box', BOX, <Box />, isAdmin ? '회원마다 하나씩' : '나만 쓰는 공간')}
         </div>
-        <p className="min-h-5 truncate text-[13px] text-muted-foreground">{place === null ? '스토리지나 컨테이너를 눌러서 열어 주세요.' : noRight ? '여기에는 옮길 수 없어요. 안의 폴더를 골라 주세요.' : `옮길 곳: ${whereLabel(dir, !isAdmin)}`}</p>
+        <p className="min-h-5 truncate text-[13px] text-muted-foreground">{place === null ? '스토리지나 컨테이너를 눌러서 열어 주세요.' : noRight ? `여기에는 ${copy ? '복사할' : '옮길'} 수 없어요. 안의 폴더를 골라 주세요.` : `${copy ? '복사할' : '옮길'} 곳: ${whereLabel(dir, !isAdmin)}`}</p>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             취소
           </Button>
           <Button variant="primary" disabled={move.isPending || blocked} onClick={() => move.mutate()}>
-            <FolderInput /> 여기로 옮기기
+            {copy ? <Copy /> : <FolderInput />} {copy ? '여기에 복사' : '여기로 옮기기'}
           </Button>
         </DialogFooter>
       </DialogContent>

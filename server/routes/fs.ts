@@ -12,6 +12,7 @@ import {
   assertCan,
   canAccess,
   assertChange,
+  assertReplace,
   ownedSet,
   permsAt,
   dirSize,
@@ -36,10 +37,12 @@ import {
 import { listTrash, makeZip, moveFs, moveInto, newAt, purgeTrash, restoreTrash, trashItems } from '../ops.ts';
 import { sendFile } from '../serve.ts';
 import { mediaInfo, thumbnail, THUMB_SIZES } from '../thumbs.ts';
-import { contentDisposition, fail, fsErrorMessage, localDate, randomId } from '../util.ts';
+import { jobView, runJob, stopJob } from '../jobs.ts';
+import { assertDiskRoom, copyInto, unzip } from '../transfer.ts';
+import { contentDisposition, fail, fsErrorMessage, localDate, randomId, sha256 } from '../util.ts';
 import { cdnLink } from './cdn.ts';
 import { audit, auditBrowse, sameOpening } from '../audit.ts';
-import { assertContainerRoom, assertDownloadAllowed, assertFolderRoom, assertUploadAllowed, folderQuotaFor, filesChanged, filesVersionNow, forgetFolderSizes } from '../limits.ts';
+import { addFolderSize, assertContainerRoom, assertDownloadAllowed, assertFolderRoom, assertUploadAllowed, folderQuotaFor, filesChanged, filesVersionNow, forgetFolderSizes } from '../limits.ts';
 import { effectiveGrants } from '../groups.ts';
 import { getSettings, updateSettings } from '../settings.ts';
 import { CONTAINER_DIR, containerNameOf, ensureContainer, isContainerRoot, retireContainer } from '../containers.ts';
@@ -248,8 +251,8 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       // The admin's 컨테이너 list has every approved member, whether or not they have logged in since.
       if (rel === CONTAINER_DIR && u.role === 'admin') for (const m of users.all()) ensureContainer(m);
       const list = listDir(u, rel);
-      // "Own files only": tell the UI which entries are theirs, so it only offers what will work.
-      const mine = here.ownOnly ? ownedSet(u.id, list.map((e) => e.path)) : null;
+      // Which entries are theirs, so the page only offers what will work ("own files only", editing).
+      const mine = u.role !== 'admin' ? ownedSet(u.id, list.map((e) => e.path)) : null;
       const icons = folderIcons(list.filter((e) => e.kind === 'folder').map((e) => e.path));
       const entries = list.map((e) => ({
         ...e,
@@ -613,6 +616,113 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
+  // ------------------------------------------------------------ copying, unpacking, editing
+
+  app.post<{ Body: { paths?: unknown; to?: unknown } }>('/api/fs/copy', { preHandler: requireUser }, async (req, reply) => {
+    try {
+      const u = user(req);
+      const rels = relsFrom(req.body?.paths, u);
+      const dest = cleanRel(req.body?.to);
+      assertCan(u, dest, 'upload');
+      if (!fs.statSync(absPath(dest)).isDirectory()) throw new PathError(400, '복사할 곳이 폴더가 아니에요.');
+      for (const r of rels) {
+        if (!r) throw new PathError(400, '최상위는 복사할 수 없어요.');
+        if (dest === r || dest.startsWith(`${r}/`)) throw new PathError(400, '폴더를 자기 안으로 복사할 수 없어요.');
+        // A copy is theirs to keep: the same right as taking it home.
+        assertCan(u, r, fs.statSync(absPath(r)).isDirectory() ? 'zip' : 'download');
+      }
+      const allow = u.role === 'admin' ? undefined : (rel: string) => can(u, rel, 'list') && can(u, rel, 'download');
+      return await runJob(u.id, async (job) => {
+        for (const r of rels) {
+          const st = await fs.promises.stat(absPath(r));
+          job.total += st.isDirectory() ? (await dirSizeFull(absPath(r))).bytes : st.size;
+        }
+        assertUploadAllowed(u, dest, job.total);
+        assertDiskRoom(job.total);
+        const paths: string[] = [];
+        for (const r of rels) {
+          const to = await copyInto(r, dest, u.id, job, allow);
+          paths.push(to);
+          audit(req, 'copy', { path: to, detail: `원본: /${r}` });
+        }
+        invalidateUsage();
+        return { paths };
+      });
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
+  app.post<{ Body: { path?: unknown } }>('/api/fs/unzip', { preHandler: requireUser }, async (req, reply) => {
+    try {
+      const u = user(req);
+      const rel = cleanRel(req.body?.path);
+      assertCan(u, rel, 'download');
+      const parent = rel.split('/').slice(0, -1).join('/');
+      assertCan(u, parent, 'upload');
+      if (!/\.zip$/i.test(rel) || !fs.statSync(absPath(rel)).isFile()) throw new PathError(400, 'zip 파일만 풀 수 있어요.');
+      return await runJob(u.id, async (job) => {
+        const to = await unzip(rel, u.id, job, (bytes) => assertUploadAllowed(u, parent, bytes));
+        audit(req, 'unzip', { path: to, bytes: job.total, detail: `zip: /${rel}` });
+        invalidateUsage();
+        return { paths: [to] };
+      });
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
+  app.get<{ Params: { id: string } }>('/api/jobs/:id', { preHandler: requireUser }, async (req, reply) => jobView(req.params.id, user(req).id) ?? fail(reply, 404, '끝났거나 없는 작업이에요.'));
+  app.delete<{ Params: { id: string } }>('/api/jobs/:id', { preHandler: requireUser }, async (req, reply) =>
+    stopJob(req.params.id, user(req).id) ? { ok: true } : fail(reply, 404, '끝났거나 없는 작업이에요.'),
+  );
+
+  // A text file as a whole, to edit it. `version` goes back with the change, so two people can't undo each other's.
+  app.get<{ Querystring: { path?: string } }>('/api/fs/text', { preHandler: requireUser }, async (req, reply) => {
+    try {
+      const rel = cleanRel(req.query.path);
+      assertReplace(user(req), rel);
+      const { text, encoding, version } = readText(rel);
+      reply.header('cache-control', 'no-store');
+      return { text: text.replace(/\r\n?/g, '\n'), encoding, version };
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+  app.put<{ Body: { path?: unknown; text?: unknown; version?: unknown } }>('/api/fs/text', { preHandler: requireUser, bodyLimit: 4 * TEXT_MAX }, async (req, reply) => {
+    try {
+      const u = user(req);
+      const rel = cleanRel(req.body?.path);
+      assertReplace(u, rel);
+      if (typeof req.body?.text !== 'string') throw new PathError(400, '내용이 올바르지 않아요.');
+      const was = readText(rel);
+      if (req.body.version !== was.version) throw new PathError(409, '그사이 다른 곳에서 이 파일이 바뀌었어요. 고친 글을 복사해 두고 다시 열어 주세요.');
+      // Kept as it was: Windows line ends, and the mark some programs want at the start. Always UTF-8 from now on.
+      let text = req.body.text.replace(/\r\n?/g, '\n');
+      if (/\r\n/.test(was.text)) text = text.replace(/\n/g, '\r\n');
+      const buf = Buffer.from((was.bom ? '\uFEFF' : '') + text);
+      if (buf.length > TEXT_MAX) throw new PathError(413, '2MB 까지만 고칠 수 있어요.');
+      const grow = buf.length - was.size;
+      if (grow > 0) assertUploadAllowed(u, rel.split('/').slice(0, -1).join('/'), grow);
+      // Written beside it first: a power cut leaves the old text or the new one, never half.
+      const abs = absPath(rel);
+      const tmp = `${abs}.${randomId(8)}.tmp`;
+      try {
+        fs.writeFileSync(tmp, buf, { flag: 'wx', mode: was.mode });
+        fs.renameSync(tmp, abs);
+      } catch (err) {
+        fs.rmSync(tmp, { force: true });
+        throw err;
+      }
+      db.prepare('UPDATE file_owners SET size = ? WHERE path = ?').run(buf.length, rel);
+      addFolderSize(rel, grow);
+      audit(req, 'edit', { path: rel, bytes: buf.length });
+      return { version: readText(rel).version };
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+
   // --------------------------------------------------------------- trash
 
   app.get('/api/trash', { preHandler: requireUser }, async (req) => ({
@@ -701,6 +811,27 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       return handleFsError(reply, err);
     }
   });
+}
+
+const TEXT_MAX = 2 * 1024 * 1024;
+/** A text file's contents, whichever of the two encodings it is in, and what is needed to write it back the same way. */
+function readText(rel: string) {
+  const abs = absPath(rel);
+  const st = fs.statSync(abs);
+  if (!st.isFile() || kindOf(rel, false) !== 'text') throw new PathError(400, '글 파일만 고칠 수 있어요.');
+  if (st.size > TEXT_MAX) throw new PathError(413, '2MB 까지만 고칠 수 있어요.');
+  const buf = fs.readFileSync(abs);
+  if (buf.includes(0)) throw new PathError(400, '글 파일이 아니에요.');
+  let text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(buf);
+  let encoding = 'utf-8';
+  if (text.includes('\uFFFD')) {
+    text = new TextDecoder('euc-kr').decode(buf);
+    encoding = 'euc-kr';
+    // Neither: saving would destroy it.
+    if (text.includes('\uFFFD')) throw new PathError(400, '글자 형식을 알 수 없어서 고칠 수 없어요.');
+  }
+  const bom = text.startsWith('\uFEFF');
+  return { text: bom ? text.slice(1) : text, encoding, bom, size: st.size, mode: st.mode, version: sha256(`${st.size}|${st.mtimeMs}|${st.ino}`).slice(0, 16) };
 }
 
 /** Icons a folder can be given by hand (web/src/components/FileIcon.tsx draws them: keep the two lists the same). */

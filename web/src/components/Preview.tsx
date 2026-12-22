@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { Camera, ChevronLeft, ChevronRight, Download, Info, MapPin, X, CalendarDays, Ruler, HardDrive, Clock3, Aperture } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Camera, ChevronLeft, ChevronRight, Download, Info, MapPin, X, CalendarDays, Ruler, HardDrive, Clock3, Aperture, Pencil } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Entry, MediaInfo } from '@/lib/api';
 import { cn, formatBytes, formatDate, formatDuration } from '@/lib/utils';
 import { FileIcon, KIND_LABEL } from './FileIcon';
+import { TextEditor } from './TextEditor';
 import { Button } from './ui/button';
 import { Spinner } from './ui/misc';
 
@@ -119,7 +120,7 @@ function TextView({ url }: { url: string }) {
 }
 
 /** Give it the file's path as key: every file starts fresh. */
-function Stage({ entry, src, download }: { entry: Entry; src: PreviewSource; download: boolean }) {
+function Stage({ entry, src, download, edit }: { entry: Entry; src: PreviewSource; download: boolean; edit: { on: boolean; onDirty: (d: boolean) => void; onDone: () => void } }) {
   const [failed, setFailed] = useState(false);
   const [converted, setConverted] = useState(false);
   const media = useQuery({
@@ -211,7 +212,7 @@ function Stage({ entry, src, download }: { entry: Entry; src: PreviewSource; dow
     case 'pdf':
       return <iframe key={entry.path} src={src.file(entry.path)} title={entry.name} className="h-full w-full max-w-5xl rounded-xl bg-white" />;
     case 'text':
-      return <TextView url={src.file(entry.path)} />;
+      return edit.on ? <TextEditor path={entry.path} onDirty={edit.onDirty} onDone={edit.onDone} /> : <TextView url={src.file(entry.path)} />;
     default:
       return cantPlay;
   }
@@ -297,6 +298,8 @@ export function Preview({
   src,
   extra,
   canDownload,
+  canEdit,
+  editNow = false,
 }: {
   items: Entry[];
   index: number;
@@ -307,19 +310,34 @@ export function Preview({
   extra?: (entry: Entry) => ReactNode;
   /** Whether the download button shows (permissions); default yes. */
   canDownload?: (entry: Entry) => boolean;
+  /** Text files that may be changed here; editNow opens the first one that way (a file just made). */
+  canEdit?: (entry: Entry) => boolean;
+  editNow?: boolean;
 }) {
   const mayDownload = (e: Entry) => canDownload?.(e) ?? true;
   const entry = items[index];
   const [showInfo, setShowInfo] = useState(() => window.innerWidth >= 1100);
   const strip = useRef<HTMLDivElement>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
-  const prev = () => index > 0 && onIndex(index - 1);
-  const next = () => index < items.length - 1 && onIndex(index + 1);
+  const [editing, setEditing] = useState<string | null>(() => (editNow && entry ? entry.path : null));
+  const dirty = useRef(false);
+  const onDirty = useCallback((d: boolean) => void (dirty.current = d), []);
+  /** Anything that leaves the text being written asks first. */
+  const leave = (go: () => void) => {
+    if (dirty.current && !window.confirm('저장하지 않은 글이 있어요. 그냥 나갈까요?')) return;
+    dirty.current = false;
+    setEditing(null);
+    go();
+  };
+  const close = () => leave(onClose);
+  const goTo = (i: number) => leave(() => onIndex(i));
+  const prev = () => index > 0 && goTo(index - 1);
+  const next = () => index < items.length - 1 && goTo(index + 1);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest('input, textarea')) return;
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') close();
       // In a player the arrows move through the video or sound, not to the next file.
       else if (e.key.startsWith('Arrow') && (e.target as HTMLElement)?.closest('video, audio')) return;
       else if (e.key === 'ArrowLeft') prev();
@@ -350,7 +368,7 @@ export function Preview({
     <div className="anim-fade force-dark fixed inset-0 z-50 flex bg-[#0b0b10]" role="dialog" aria-modal="true" aria-label={entry.name}>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 shrink-0 items-center gap-2 px-3 sm:px-5">
-          <Button variant="ghost" size="icon" onClick={onClose}>
+          <Button variant="ghost" size="icon" onClick={close}>
             <X />
             <span className="sr-only">닫기</span>
           </Button>
@@ -364,6 +382,11 @@ export function Preview({
             <Info />
             <span className="sr-only">정보</span>
           </Button>
+          {canEdit?.(entry) && editing !== entry.path && (
+            <Button variant="glass" onClick={() => setEditing(entry.path)}>
+              <Pencil /> <span className="hidden sm:inline">고치기</span>
+            </Button>
+          )}
           {mayDownload(entry) && (
             <Button variant="glass" asChild>
               <a href={src.file(entry.path, true)}>
@@ -390,9 +413,9 @@ export function Preview({
             const dy = e.changedTouches[0].clientY - t.y;
             if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) (dx < 0 ? next : prev)();
           }}
-          onClick={(e) => e.target === e.currentTarget && onClose()}
+          onClick={(e) => e.target === e.currentTarget && close()}
         >
-          <Stage key={entry.path} entry={entry} src={src} download={mayDownload(entry)} />
+          <Stage key={entry.path} entry={entry} src={src} download={mayDownload(entry)} edit={{ on: editing === entry.path, onDirty, onDone: () => leave(() => {}) }} />
           {index > 0 && (
             <button
               onClick={prev}
@@ -419,7 +442,7 @@ export function Preview({
               <button
                 key={it.path}
                 data-i={i}
-                onClick={() => onIndex(i)}
+                onClick={() => goTo(i)}
                 className={cn(
                   'size-14 shrink-0 overflow-hidden rounded-lg opacity-50 outline-none ring-offset-2 ring-offset-black transition-opacity hover:opacity-90',
                   i === index && 'opacity-100 ring-2 ring-primary',

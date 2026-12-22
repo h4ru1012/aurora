@@ -10,7 +10,7 @@ export const NOTIFY_GROUPS: Record<string, string[]> = {
   server: ['server-start', 'server-stop', 'server-crash'],
   signup: ['signup', 'email-verified'],
   read: ['browse', 'page', 'view', 'download', 'zip', 'search'],
-  write: ['upload', 'upload-cancel', 'mkdir', 'rename', 'move', 'delete', 'restore', 'purge'],
+  write: ['upload', 'upload-cancel', 'mkdir', 'rename', 'move', 'copy', 'unzip', 'edit', 'delete', 'restore', 'purge'],
   share: ['share', 'share-edit', 'share-delete', 'share-view', 'share-download', 'share-zip', 'share-unlock', 'share-upload'],
   admin: [
     'member-approve', 'member-reject', 'member-role', 'member-status', 'member-edit', 'member-folders', 'member-password', 'member-discord',
@@ -22,7 +22,7 @@ const LABEL: Record<string, string> = {
   visit: '사이트 접속',
   login: '로그인', 'email-verified': '메일 인증 완료', 'email-change': '이메일 변경', 'discord-link': '디스코드 연결', '2fa-on': '2단계 인증 켬', '2fa-off': '2단계 인증 끔', '2fa-recovery': '복구 코드 새로 받음', '2fa-reset': '2단계 인증 풀어 줌', consent: '약관 동의', withdraw: '회원 탈퇴', 'login-fail': '로그인 실패', logout: '로그아웃', signup: '가입 신청', password: '비밀번호 변경', 'find-id': '아이디 찾기', 'password-reset-request': '비밀번호 찾기 코드 보냄', 'password-reset': '비밀번호 찾기로 새로 정함', profile: '이름 변경',
   browse: '폴더 열기', page: '화면 열기', view: '열어 보기', download: '내려받기', zip: 'zip 내려받기', search: '검색',
-  upload: '올리기', 'upload-cancel': '올리기 취소', mkdir: '새 폴더', rename: '이름 바꾸기', move: '옮기기', delete: '휴지통으로', restore: '되살리기', purge: '완전히 삭제',
+  upload: '올리기', 'upload-cancel': '올리기 취소', mkdir: '새 폴더', rename: '이름 바꾸기', move: '옮기기', copy: '복사', unzip: '압축 풀기', edit: '글 고치기', delete: '휴지통으로', restore: '되살리기', purge: '완전히 삭제',
   share: '공유 링크 만들기', 'share-edit': '공유 링크 수정', 'share-delete': '공유 링크 끄기', 'share-view': '공유 링크로 열어 보기',
   'share-download': '공유 링크로 내려받기', 'share-upload': '받기 링크로 받음', 'share-zip': '공유 링크 zip', 'share-unlock': '공유 링크 비밀번호 통과', 'share-unlock-fail': '공유 링크 비밀번호 틀림',
   'member-approve': '가입 승인', 'member-reject': '가입 거절', 'member-role': '권한 변경', 'member-status': '정지/해제', 'member-edit': '회원 정보 변경',

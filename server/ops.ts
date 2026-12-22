@@ -60,7 +60,8 @@ export function moveInto(rels: string[], destRel: string, onMoved?: (from: strin
   return out;
 }
 
-export function trashItems(rels: string[], userId: number, onTrashed?: (rel: string) => void): number {
+/** keepLinks: something takes its place right away (overwriting), so links stay with the path. */
+export function trashItems(rels: string[], userId: number, onTrashed?: (rel: string) => void, keepLinks = false): number {
   fs.mkdirSync(TRASH, { recursive: true });
   let n = 0;
   for (const rel of rels) {
@@ -77,7 +78,7 @@ export function trashItems(rels: string[], userId: number, onTrashed?: (rel: str
     db.prepare(
       `INSERT INTO trash_owners (trash_id, path, user_id, at, size) SELECT ?, substr(path, ?), user_id, at, size FROM file_owners WHERE ${UNDER}`,
     ).run(id, [...rel].length + 1, ...under(rel));
-    db.prepare(`UPDATE shares SET trash_id = ?, trash_rel = substr(path, ?) WHERE trash_id IS NULL AND ${UNDER}`).run(id, [...rel].length + 1, ...under(rel));
+    if (!keepLinks) db.prepare(`UPDATE shares SET trash_id = ?, trash_rel = substr(path, ?) WHERE trash_id IS NULL AND ${UNDER}`).run(id, [...rel].length + 1, ...under(rel));
     onTrashed?.(rel);
     n++;
   }

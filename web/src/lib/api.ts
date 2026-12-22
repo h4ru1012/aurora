@@ -69,7 +69,7 @@ export interface Entry {
   cdn?: string | null;
   /** The CDN folder itself: changed only from the settings. */
   locked?: boolean;
-  /** Only when the folder is "own files only": whether this user uploaded/created it. */
+  /** For members: whether they uploaded/created it. */
   mine?: boolean;
   /** A member's top level: each granted folder's permissions. */
   perms?: Perm[];
@@ -173,6 +173,7 @@ export async function request<T>(method: string, url: string, body?: Json): Prom
 export const api = {
   get: <T>(url: string) => request<T>('GET', url),
   post: <T>(url: string, body: Json = {}) => request<T>('POST', url, body),
+  put: <T>(url: string, body: Json) => request<T>('PUT', url, body),
   patch: <T>(url: string, body: Json) => request<T>('PATCH', url, body),
   del: <T>(url: string) => request<T>('DELETE', url),
 };

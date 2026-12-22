@@ -11,6 +11,8 @@ export interface UploadItem {
   file: File;
   dir: string;
   sub: string[];
+  /** Takes the place of the file of this name (else it gets a free name). */
+  replace?: boolean;
   name: string;
   size: number;
   sent: number;
@@ -96,10 +98,10 @@ class UploadManager {
     return this.configLoaded;
   }
 
-  add(files: { file: File; sub?: string[] }[], dir: string) {
+  add(files: { file: File; sub?: string[]; replace?: boolean }[], dir: string) {
     if (!this.items.some((i) => i.status === 'queued' || i.status === 'uploading')) this.batch++;
-    for (const { file, sub = [] } of files) {
-      this.items.push({ key: `u${++this.seq}`, file, dir, sub, name: file.name, size: file.size, sent: 0, status: 'queued', batch: this.batch });
+    for (const { file, sub = [], replace } of files) {
+      this.items.push({ key: `u${++this.seq}`, file, dir, sub, replace, name: file.name, size: file.size, sent: 0, status: 'queued', batch: this.batch });
     }
     this.emit();
     void this.loadConfig().then(() => this.pump());
@@ -182,6 +184,7 @@ class UploadManager {
           name: item.name,
           size: item.size,
           sub: item.sub,
+          replace: item.replace,
           mtime: item.file.lastModified,
         });
         const map = readResume();

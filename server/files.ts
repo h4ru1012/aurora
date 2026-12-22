@@ -174,8 +174,8 @@ const ownerOf = (rel: string) => (db.prepare('SELECT user_id FROM file_owners WH
 export function ownedSet(userId: number, rels: string[]): Set<string> {
   if (!rels.length) return new Set();
   const rows = db
-    .prepare(`SELECT path FROM file_owners WHERE user_id = ? AND path IN (${rels.map(() => '?').join(',')})`)
-    .all(userId, ...rels) as { path: string }[];
+    .prepare('SELECT path FROM file_owners WHERE user_id = ? AND path IN (SELECT value FROM json_each(?))')
+    .all(userId, JSON.stringify(rels)) as { path: string }[];
   return new Set(rows.map((r) => r.path));
 }
 
@@ -237,6 +237,16 @@ export function assertChange(user: User, rel: string, perm: ChangePerm): void {
       }
     }
   }
+}
+
+/**
+ * Putting other contents into an existing file: allowed for who may put files there, on their own files, or on others'
+ * when they may delete those (for everyone else there the old contents are gone just the same).
+ */
+export function assertReplace(user: User, rel: string): void {
+  assertCan(user, rel.split('/').slice(0, -1).join('/'), 'upload');
+  assertCan(user, rel, 'open');
+  if (user.role !== 'admin' && ownerOf(rel) !== user.id) assertChange(user, rel, 'delete');
 }
 
 /** What the UI should offer in this folder. */

@@ -61,6 +61,15 @@ export function canChange(user: User, e: Entry, perm: 'rename' | 'move' | 'delet
   return c[perm] && (!c.ownOnly || e.mine === true);
 }
 
+/** May this person copy it (like taking it home)? */
+export const canCopy = (user: User, e: Entry) => capsAt(user, e.path)[e.kind === 'folder' ? 'zip' : 'download'] && !(e.path.startsWith('컨테이너') && e.path.split('/').length <= 1);
+
+/** May this person put other contents into this file? (server: assertReplace) */
+export function canReplace(user: User, e: Entry): boolean {
+  if (e.kind === 'folder' || !capsAt(user, e.path).open || !capsAt(user, e.path.split('/').slice(0, -1).join('/')).upload) return false;
+  return user.role === 'admin' || e.mine === true || canChange(user, e, 'delete');
+}
+
 /** "목록·열기·받기" */
 export function permSummary(g: Grant): string {
   if (!g.perms.length) return '숨김';

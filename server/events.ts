@@ -18,7 +18,7 @@ const ADMIN_ONLY = new Set<Topic>(['members', 'admin', 'activity', 'sessions', '
 /** What a logged action changes, as the kinds of things a page shows. */
 export function topicsFor(action: string): Topic[] {
   const t: Topic[] = ['activity'];
-  if (['upload', 'mkdir', 'rename', 'move', 'share-upload'].includes(action)) t.push('files');
+  if (['upload', 'mkdir', 'rename', 'move', 'copy', 'unzip', 'edit', 'share-upload'].includes(action)) t.push('files');
   if (['delete', 'restore', 'purge'].includes(action)) t.push('files', 'trash');
   if (['share', 'share-edit', 'share-delete', 'share-download', 'share-zip', 'share-upload'].includes(action)) t.push('shares');
   if (/^(signup|email-verified|email-change|member-|discord-link|withdraw|profile|consent|2fa-)/.test(action)) t.push('members');

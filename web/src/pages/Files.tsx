@@ -3,6 +3,7 @@ import { useRefreshMark } from '@/lib/refresh';
 import {
   ArrowDownUp,
   ChevronRight,
+  Copy,
   Download,
   Eye,
   FolderInput,
@@ -14,6 +15,7 @@ import {
   Link2,
   List,
   MoreVertical,
+  PackageOpen,
   Pencil,
   Shapes,
   Plus,
@@ -44,14 +46,16 @@ import { Tooltip } from '@/components/ui/tooltip';
 import { api, downloadZip, startDownload, urls, type Entry, type MediaInfo } from '@/lib/api';
 import { PREVIEWABLE } from '@/lib/kind';
 import { queryClient, refreshFiles, useMe, useUser, usePageTitle } from '@/lib/query';
-import { filesFromDrop, uploads } from '@/lib/upload';
+import { filesFromDrop } from '@/lib/upload';
+import { addUploads } from '@/components/SameNames';
+import { runJob } from '@/lib/jobs';
 import { BOX, cn, formatBytes, hrefOf, inBox, parentOf, whereLabel } from '@/lib/utils';
 import { Ago } from '@/components/Ago';
 
 /** One member's own 컨테이너 (컨테이너/<name>): named after the member, so its icon never guesses from the name. */
 const isBoxRoot = (p: string) => inBox(p) && p.split('/').length === 2;
 import { beginDrag, draggedPaths, endDrag, useMoveDrop } from '@/lib/dragmove';
-import { canChange, capsAt } from '@/lib/perms';
+import { canChange, canCopy, canReplace, capsAt } from '@/lib/perms';
 
 type SortKey = 'name' | 'mtime' | 'size' | 'kind';
 type View = 'list' | 'grid';
@@ -157,6 +161,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
   const [selected, setSelected] = useState<Set<string>>(new Set());
   // The open file by its path, not its place: the list may change under it (someone uploads, sorts, deletes).
   const [preview, setPreview] = useState<string | null>(null);
+  const [editNow, setEditNow] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [dialog, setDialog] = useState<
     | { type: 'mkdir' }
@@ -164,6 +169,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
     | { type: 'rename'; entry: Entry }
     | { type: 'icon'; entry: Entry }
     | { type: 'move'; paths: string[] }
+    | { type: 'copy'; paths: string[] }
     | { type: 'delete'; paths: string[] }
     | { type: 'share'; entry: Entry }
     | null
@@ -222,6 +228,16 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
     try {
       await downloadZip(paths);
       toast.success('zip 파일을 만드는 대로 내려받아요.');
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  };
+
+  const unzip = async (e: Entry) => {
+    try {
+      const done = await runJob<{ paths: string[] }>('/api/fs/unzip', { path: e.path }, '압축을 푸는 중');
+      if (done) toast.success(`'${done.paths[0].split('/').pop()}' 폴더에 풀었어요.`);
+      refreshFiles();
     } catch (err) {
       toast.error(errorMessage(err));
     }
@@ -298,6 +314,16 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
             <FolderInput /> 옮기기
           </DropdownMenuItem>
         )}
+        {canCopy(user, e) && (
+          <DropdownMenuItem onSelect={() => setDialog({ type: 'copy', paths: [e.path] })}>
+            <Copy /> 복사
+          </DropdownMenuItem>
+        )}
+        {/\.zip$/i.test(e.name) && e.kind === 'archive' && capsOf(e).download && capsAt(user, parentOf(e.path)).upload && (
+          <DropdownMenuItem onSelect={() => void unzip(e)}>
+            <PackageOpen /> 여기에 압축 풀기
+          </DropdownMenuItem>
+        )}
         {canChange(user, e, 'delete') && (
           <>
             <DropdownMenuSeparator />
@@ -353,7 +379,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
         dragDepth.current = 0;
         setDragging(false);
         const files = await filesFromDrop(e.dataTransfer);
-        if (files.length) uploads.add(files, dir!);
+        await addUploads(files, dir!);
       }}
     >
       <section className="mb-5 flex flex-wrap items-end gap-3">
@@ -606,6 +632,11 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
               <FolderInput /> <span className="hidden sm:inline">이동</span>
             </Button>
           )}
+          {picked.every((e) => canCopy(user, e)) && (
+            <Button variant="ghost" size="sm" onClick={() => setDialog({ type: 'copy', paths: [...selected] })}>
+              <Copy /> <span className="hidden sm:inline">복사</span>
+            </Button>
+          )}
           {picked.length === 1 && capsOf(picked[0]).share && (
             <Button variant="ghost" size="sm" onClick={() => setDialog({ type: 'share', entry: picked[0] })}>
               <Link2 /> <span className="hidden sm:inline">공유</span>
@@ -638,10 +669,12 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
           items={previewable}
           index={previewAt}
           onIndex={(i) => setPreview(previewable[i].path)}
-          onClose={() => setPreview(null)}
+          onClose={() => (setPreview(null), setEditNow(false))}
           src={fsPreviewSource}
           extra={(e) => (capsOf(e).share ? <SharePanel path={e.path} compact isDir={e.kind === 'folder'} /> : null)}
           canDownload={(e) => capsOf(e).download}
+          canEdit={(e) => e.kind === 'text' && e.size <= 2 * 1024 * 1024 && canReplace(user, e)}
+          editNow={editNow}
         />
       )}
 
@@ -663,8 +696,14 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
         label="파일 이름 (예: 메모.txt)"
         submitLabel="만들기"
         onSubmit={async (name) => {
-          await api.post('/api/fs/newfile', { path: dir, name });
+          // Without an ending it is a note.
+          const r = await api.post<{ entry: Entry }>('/api/fs/newfile', { path: dir, name: name.includes('.') ? name : `${name}.txt` });
+          await queryClient.refetchQueries({ queryKey: ['list', dir] });
           refreshFiles();
+          if (r.entry.kind === 'text') {
+            setEditNow(true);
+            setPreview(r.entry.path);
+          }
         }}
       />
       <NameDialog
@@ -688,9 +727,10 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
         onSaved={() => refreshFiles()}
       />
       <MoveDialog
-        open={dialog?.type === 'move'}
+        open={dialog?.type === 'move' || dialog?.type === 'copy'}
+        copy={dialog?.type === 'copy'}
         onOpenChange={(o) => !o && setDialog(null)}
-        paths={dialog?.type === 'move' ? dialog.paths : []}
+        paths={dialog?.type === 'move' || dialog?.type === 'copy' ? dialog.paths : []}
         start={dir ?? ''}
         onMoved={() => {
           setSelected(new Set());
