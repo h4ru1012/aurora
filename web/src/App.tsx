@@ -7,6 +7,7 @@ import { afterLogin, useMe } from '@/lib/query';
 import { FilesPage, RecentPage, SearchPage } from '@/pages/Files';
 import { PhotosPage } from '@/pages/Photos';
 import { StoragePage } from '@/pages/Storage';
+import { IncomingPage } from '@/pages/Incoming';
 import { LoginPage } from '@/pages/Login';
 import { MePage, SharesPage, TrashPage } from '@/pages/Other';
 import { ShareViewPage } from '@/pages/ShareView';
@@ -80,6 +81,7 @@ export function App() {
         <Route path="/container/*" element={<RequireUser><FilesPage box /></RequireUser>} />
         <Route path="/search" element={<RequireUser><SearchPage /></RequireUser>} />
         <Route path="/recent" element={<RequireUser><RecentPage /></RequireUser>} />
+        <Route path="/incoming" element={<RequireUser><IncomingPage /></RequireUser>} />
         <Route path="/photos" element={<RequireUser><PhotosPage /></RequireUser>} />
         <Route path="/storage" element={<RequireUser admin><StoragePage /></RequireUser>} />
         <Route path="/me" element={<RequireUser><MePage /></RequireUser>} />

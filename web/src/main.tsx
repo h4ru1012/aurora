@@ -8,6 +8,7 @@ import { queryClient } from '@/lib/query';
 import { App } from './App';
 import './index.css';
 import { startRipple } from '@/lib/motion';
+import { startShareTarget } from '@/lib/incoming';
 import { startSmoothScroll } from '@/lib/smoothScroll';
 import { applyTheme, useTheme } from '@/lib/theme';
 
@@ -43,6 +44,7 @@ function Toasts() {
   );
 }
 startSmoothScroll();
+startShareTarget();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

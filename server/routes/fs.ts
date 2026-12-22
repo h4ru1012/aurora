@@ -42,7 +42,7 @@ import { assertDiskRoom, copyInto, unzip } from '../transfer.ts';
 import { contentDisposition, fail, fsErrorMessage, localDate, randomId, sha256 } from '../util.ts';
 import { cdnLink } from './cdn.ts';
 import { audit, auditBrowse, sameOpening } from '../audit.ts';
-import { addFolderSize, assertContainerRoom, assertDownloadAllowed, assertFolderRoom, assertUploadAllowed, folderQuotaFor, filesChanged, filesVersionNow, forgetFolderSizes } from '../limits.ts';
+import { addFolderSize, fmtSize, assertContainerRoom, assertDownloadAllowed, assertFolderRoom, assertUploadAllowed, folderQuotaFor, filesChanged, filesVersionNow, forgetFolderSizes } from '../limits.ts';
 import { effectiveGrants } from '../groups.ts';
 import { getSettings, updateSettings } from '../settings.ts';
 import { CONTAINER_DIR, containerNameOf, ensureContainer, isContainerRoot, retireContainer } from '../containers.ts';
@@ -73,6 +73,8 @@ function relsFrom(input: unknown, user: User): string[] {
     return true;
   });
 }
+
+const KIND_KO: Record<string, string> = { folder: '폴더', image: '사진', video: '영상', audio: '음악', doc: '문서', archive: '압축', other: '기타' };
 
 /** One-time zip tokens: POST picks the files, the browser then GETs the zip like a normal download. */
 const zipTokens = new Map<string, { userId: number; paths: string[]; name: string; expires: number; bytes: number }>();
@@ -272,11 +274,15 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.get<{ Querystring: { q?: string; refresh?: string } }>('/api/fs/search', { preHandler: requireUser }, async (req) => {
+  app.get<{ Querystring: { q?: string; refresh?: string; kind?: string; since?: string; min?: string; max?: string } }>('/api/fs/search', { preHandler: requireUser }, async (req) => {
     const q = (req.query.q ?? '').slice(0, 100);
-    const { entries, more } = await search(user(req), q);
+    const num = (v: string | undefined) => (Number(v) > 0 ? Number(v) : undefined);
+    const kind = /^(folder|image|video|audio|doc|archive|other)$/.test(req.query.kind ?? '') ? req.query.kind : undefined;
+    const filter = { kind, since: num(req.query.since), minSize: num(req.query.min), maxSize: num(req.query.max) };
+    const { entries, more } = await search(user(req), q, filter);
+    const by = [kind && KIND_KO[kind], filter.since && `${localDate(new Date(filter.since))}부터`, filter.minSize && `${fmtSize(filter.minSize)} 이상`, filter.maxSize && `${fmtSize(filter.maxSize)} 이하`].filter(Boolean).join('·');
     // The page asking again for what it already shows isn't another search.
-    if (q.trim() && req.query.refresh !== '1') audit(req, 'search', { detail: `"${q.trim()}" · ${entries.length}개${more ? ' (일부)' : ''}` });
+    if ((q.trim() || by) && req.query.refresh !== '1') audit(req, 'search', { detail: `"${q.trim()}"${by ? ` (${by})` : ''} · ${entries.length}개${more ? ' (일부)' : ''}` });
     return { entries, more };
   });
 
@@ -727,23 +733,32 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const u = user(req);
       const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((x): x is string => typeof x === 'string') : [];
       const paths: string[] = [];
+      // Several at once: one that can't be put back doesn't stop the others.
+      let failed = 0;
+      let why: unknown = null;
       for (const item of trashOf(u, ids)) {
-        const parent = item.original_path.split('/').slice(0, -1).join('/');
-        // A member puts things back only where they may still put things, within their limits.
-        if (u.role !== 'admin') {
-          assertCan(u, parent, 'upload');
-          assertUploadAllowed(u, parent, item.size);
-        } else assertContainerRoom(parent, item.size);
-        for (const p of restoreTrash([item.id])) {
-          paths.push(p);
-          audit(req, 'restore', { path: p });
-          // Its owners came back with it. Deleted by an older version: nobody noted them, so it goes to who deleted it.
-          if (!item.owners_kept) claimTree(p, item.deleted_by);
+        try {
+          const parent = item.original_path.split('/').slice(0, -1).join('/');
+          // A member puts things back only where they may still put things, within their limits.
+          if (u.role !== 'admin') {
+            assertCan(u, parent, 'upload');
+            assertUploadAllowed(u, parent, item.size);
+          } else assertContainerRoom(parent, item.size);
+          for (const p of restoreTrash([item.id])) {
+            paths.push(p);
+            audit(req, 'restore', { path: p });
+            // Its owners came back with it. Deleted by an older version: nobody noted them, so it goes to who deleted it.
+            if (!item.owners_kept) claimTree(p, item.deleted_by);
+          }
+        } catch (err) {
+          failed++;
+          why ??= err;
         }
       }
       forgetFolderSizes();
       invalidateUsage();
-      return { paths };
+      if (why && !paths.length) throw why;
+      return { paths, failed };
     } catch (err) {
       return handleFsError(reply, err);
     }

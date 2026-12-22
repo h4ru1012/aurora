@@ -7,6 +7,7 @@ import { Avatar } from '@/components/AppShell';
 import { FileIcon } from '@/components/FileIcon';
 import { ConfirmDialog, copyText, errorMessage } from '@/components/dialogs';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input, Label } from '@/components/ui/input';
 import { Badge, EmptyState, Progress, Skeleton } from '@/components/ui/misc';
 import { api, type Share, type TrashItem, type Usage, type User } from '@/lib/api';
@@ -122,14 +123,19 @@ export function TrashPage() {
   const isAdmin = user.role === 'admin';
   const { data, isLoading } = useQuery({ queryKey: ['trash'], queryFn: () => api.get<{ items: TrashItem[]; days: number }>('/api/trash') });
   const [confirm, setConfirm] = useState<string[] | 'all' | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const items = data?.items ?? [];
+  const chosen = items.filter((t) => picked.has(t.id)).map((t) => t.id);
   const reload = () => {
+    setPicked(new Set());
     void queryClient.invalidateQueries({ queryKey: ['trash'] });
     refreshFiles();
   };
   const restore = useMutation({
-    mutationFn: (ids: string[]) => api.post<{ paths: string[] }>('/api/trash/restore', { ids }),
+    mutationFn: (ids: string[]) => api.post<{ paths: string[]; failed?: number }>('/api/trash/restore', { ids }),
     onSuccess: (r) => {
       toast.success(r.paths.length === 1 ? `${whereLabel(r.paths[0], !isAdmin)} 으로 되살렸어요.` : `${r.paths.length}개를 되살렸어요.`);
+      if (r.failed) toast.error(`${r.failed}개는 되살리지 못했어요. 하나씩 해 보면 까닭이 나와요.`);
       reload();
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -150,9 +156,41 @@ export function TrashPage() {
           <EmptyState art="trash" icon={<Trash2 />} title="휴지통이 비어 있어요." />
         </div>
       ) : (
+        <>
+        <div className="mb-2 flex min-h-9 flex-wrap items-center gap-2 px-4 text-sm">
+          <label className="flex cursor-pointer items-center gap-3 text-muted-foreground">
+            <Checkbox
+              checked={chosen.length === items.length ? true : chosen.length ? 'indeterminate' : false}
+              onCheckedChange={(c) => setPicked(c === true ? new Set(items.map((t) => t.id)) : new Set())}
+            />
+            {chosen.length ? `${chosen.length}개 고름` : '모두 고르기'}
+          </label>
+          {!!chosen.length && (
+            <span className="ml-auto flex gap-2">
+              <Button variant="glass" size="sm" disabled={restore.isPending} onClick={() => restore.mutate(chosen)}>
+                <RotateCcw /> 고른 것 되살리기
+              </Button>
+              <Button variant="danger-ghost" size="sm" onClick={() => setConfirm(chosen)}>
+                <Trash2 /> 완전히 지우기
+              </Button>
+            </span>
+          )}
+        </div>
         <ul className="stagger glass divide-y divide-border/60 overflow-hidden rounded-2xl">
           {data.items.map((t) => (
             <li key={t.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+              <Checkbox
+                checked={picked.has(t.id)}
+                onCheckedChange={(c) =>
+                  setPicked((s) => {
+                    const n = new Set(s);
+                    if (c === true) n.add(t.id);
+                    else n.delete(t.id);
+                    return n;
+                  })
+                }
+                aria-label={`${t.name} 고르기`}
+              />
               <FileIcon kind={t.kind} name={t.name} />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-semibold">{t.name}</div>
@@ -172,11 +210,12 @@ export function TrashPage() {
             </li>
           ))}
         </ul>
+        </>
       )}
       <ConfirmDialog
         open={!!confirm}
         onOpenChange={(o) => !o && setConfirm(null)}
-        title={confirm === 'all' ? '휴지통을 비울까요?' : '완전히 지울까요?'}
+        title={confirm === 'all' ? '휴지통을 비울까요?' : confirm && confirm.length > 1 ? `${confirm.length}개를 완전히 지울까요?` : '완전히 지울까요?'}
         description="되살릴 수 없어요."
         confirmLabel="완전히 지우기"
         danger

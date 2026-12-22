@@ -220,6 +220,30 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
       else n.delete(path);
       return n;
     });
+  // Shift: everything from the last one touched to this one.
+  const anchor = useRef<string | null>(null);
+  const rangeTo = (path: string) => {
+    const a = sorted.findIndex((e) => e.path === anchor.current);
+    const b = sorted.findIndex((e) => e.path === path);
+    if (a < 0 || b < 0) return toggle(path, true);
+    setSelected((s) => new Set([...s, ...sorted.slice(Math.min(a, b), Math.max(a, b) + 1).map((e) => e.path)]));
+  };
+  /** A click on a row or its box: true when it was about picking (Ctrl, Shift), not opening. */
+  const pickClick = (ev: React.MouseEvent, path: string): boolean => {
+    if (ev.shiftKey) rangeTo(path);
+    else if (ev.ctrlKey || ev.metaKey) toggle(path);
+    anchor.current = path;
+    return ev.shiftKey || ev.ctrlKey || ev.metaKey;
+  };
+  const boxClick = (ev: React.MouseEvent, path: string) => {
+    if (ev.shiftKey && anchor.current) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      rangeTo(path);
+    }
+    anchor.current = path;
+  };
+  const noText = (ev: React.MouseEvent) => ev.shiftKey && ev.preventDefault(); // Shift would mark the names as text
   const allChecked = sorted.length > 0 && selected.size === sorted.length ? true : selected.size ? 'indeterminate' : false;
 
   const download = async (paths: string[]) => {
@@ -255,6 +279,25 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
       toast.error(errorMessage(err));
     }
   };
+
+  // Ctrl+A everything, Delete to the trash, F2 a new name, Esc nothing picked. Only for the list itself: not while
+  // typing, and not under an open window, menu or preview.
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
+  keys.current = (e) => {
+    if (e.defaultPrevented || e.altKey || (e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]') || document.querySelector('[role="dialog"], [role="menu"]')) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && sorted.length) setSelected(new Set(sorted.map((x) => x.path)));
+    else if (e.ctrlKey || e.metaKey) return;
+    else if (e.key === 'Delete' && canPickedDelete) setDialog({ type: 'delete', paths: picked.map((x) => x.path) });
+    else if (e.key === 'F2' && picked.length === 1 && canChange(user, picked[0], 'rename')) setDialog({ type: 'rename', entry: picked[0] });
+    else if (e.key === 'Escape' && selected.size) setSelected(new Set());
+    else return;
+    e.preventDefault();
+  };
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => keys.current(e);
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, []);
 
   const menu = (e: Entry) => (
     <DropdownMenu>
@@ -484,7 +527,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
       </section>
 
       {top}
-      {top && !!sorted.length && (
+      {top && dir !== undefined && !!sorted.length && (
         <div className="anim-rise mb-1 flex items-baseline gap-2 text-[14px] font-bold [animation-delay:120ms]">
           폴더 <span className="text-[12.5px] font-medium text-muted-foreground">{sorted.length}개</span>
         </div>
@@ -521,14 +564,15 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
                 <li
                   key={e.path}
                   {...dragRow(e)}
-                  onClick={(ev) => (ev.ctrlKey || ev.metaKey ? toggle(e.path) : open(e))}
+                  onMouseDown={noText}
+                  onClick={(ev) => pickClick(ev, e.path) || open(e)}
                   className={cn(
                     'hover-pop group grid min-h-[60px] cursor-pointer grid-cols-[40px_1fr_44px] items-center border-b border-border/70 px-1 transition-colors last:border-b-0 hover:bg-hover sm:min-h-[52px] sm:grid-cols-[40px_1fr_110px_150px_44px]',
                     isSel && 'bg-selected hover:bg-selected',
                     drop.over === e.path && 'bg-selected shadow-[inset_0_0_0_2px_var(--primary)]',
                   )}
                 >
-                  <span className="grid place-items-center" onClick={(ev) => ev.stopPropagation()}>
+                  <span className="grid place-items-center" onClick={(ev) => ev.stopPropagation()} onClickCapture={(ev) => boxClick(ev, e.path)}>
                     <Checkbox checked={isSel} onCheckedChange={(c) => toggle(e.path, c === true)} aria-label={`${e.name} 선택`} />
                   </span>
                   <span className="flex min-w-0 items-center gap-3 py-1.5 pl-1">
@@ -560,7 +604,8 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
               <li
                 key={e.path}
                 {...dragRow(e)}
-                onClick={(ev) => (ev.ctrlKey || ev.metaKey ? toggle(e.path) : open(e))}
+                onMouseDown={noText}
+                  onClick={(ev) => pickClick(ev, e.path) || open(e)}
                 className="group relative min-w-0 cursor-pointer"
               >
                 <div
@@ -588,6 +633,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
                   <span
                     className={cn('absolute left-2 top-2 rounded-md bg-black/45 p-1 opacity-0 transition-opacity group-hover:opacity-100 [@media(hover:none)]:opacity-100', isSel && 'opacity-100')}
                     onClick={(ev) => ev.stopPropagation()}
+                    onClickCapture={(ev) => boxClick(ev, e.path)}
                   >
                     <Checkbox checked={isSel} onCheckedChange={(c) => toggle(e.path, c === true)} aria-label={`${e.name} 선택`} />
                   </span>
@@ -842,26 +888,77 @@ export function FilesPage({ box }: { box?: boolean }) {
   );
 }
 
+const SEARCH_KINDS = [['', '모든 종류'], ['image', '사진'], ['video', '영상'], ['audio', '음악'], ['doc', '문서'], ['archive', '압축 파일'], ['folder', '폴더'], ['other', '기타']] as const;
+const SEARCH_WHEN = [['', '언제든'], ['1', '오늘·어제'], ['7', '일주일 안'], ['30', '한 달 안'], ['365', '1년 안']] as const;
+const MB = 1024 * 1024;
+const SEARCH_SIZE: Record<string, [label: string, min: number, max: number]> = {
+  '': ['모든 크기', 0, 0],
+  s: ['1MB 이하', 0, MB],
+  m: ['1~100MB', MB, 100 * MB],
+  l: ['100MB 이상', 100 * MB, 0],
+  xl: ['1GB 이상', 1024 * MB, 0],
+};
+
 export function SearchPage() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
-  usePageTitle(`“${q}” 검색`);
-  const isRefresh = useRefreshMark(q);
+  const [kind, when, size] = [params.get('kind') ?? '', params.get('when') ?? '', params.get('size') ?? ''];
+  const [, min, max] = SEARCH_SIZE[size] ?? SEARCH_SIZE[''];
+  const filtered = !!(kind || when || min || max);
+  usePageTitle(q ? `“${q}” 검색` : '검색');
+  const key = [q, kind, when, size].join('|');
+  const isRefresh = useRefreshMark(key);
   const { data, isLoading } = useQuery({
-    queryKey: ['search', q],
-    queryFn: () => api.get<{ entries: Entry[]; more?: 'limit' | 'time' | null }>(`/api/fs/search?q=${encodeURIComponent(q)}${isRefresh() ? '&refresh=1' : ''}`),
-    enabled: !!q,
+    queryKey: ['search', q, kind, when, size],
+    queryFn: () => {
+      const p = new URLSearchParams({ q });
+      if (kind) p.set('kind', kind);
+      // From midnight that many days ago.
+      if (when) p.set('since', String(new Date(new Date().setHours(0, 0, 0, 0)).getTime() - Number(when) * 86_400_000));
+      if (min) p.set('min', String(min));
+      if (max) p.set('max', String(max));
+      if (isRefresh()) p.set('refresh', '1');
+      return api.get<{ entries: Entry[]; more?: 'limit' | 'time' | null }>(`/api/fs/search?${p}`);
+    },
+    enabled: !!q || filtered,
   });
+  const set = (k: string, v: string) => {
+    const p = new URLSearchParams(params);
+    if (v) p.set(k, v);
+    else p.delete(k);
+    setParams(p, { replace: true });
+  };
+  const pick = (k: string, value: string, label: string, options: readonly (readonly [string, string])[]) => (
+    <select value={value} onChange={(e) => set(k, e.target.value)} aria-label={label} className={cn('h-9 rounded-lg border border-border bg-tint/[0.03] px-3 text-[13px] text-text-2 outline-none focus-visible:border-primary/60', value && 'border-primary/50 bg-selected text-foreground')}>
+      {options.map(([v, text]) => (
+        <option key={v} value={v}>
+          {text}
+        </option>
+      ))}
+    </select>
+  );
   return (
     <FileBrowser
       key={q}
-      title={`“${q}” 검색 결과`}
+      title={q ? `“${q}” 검색 결과` : '검색 결과'}
       crumbs={
         <p className="text-[13px] text-muted-foreground">
           {data ? `${data.entries.length}개 찾았어요.` : '찾는 중…'}
           {data?.more === 'limit' && ' 더 있어요. 낱말을 더 자세히 적으면 나머지도 찾을 수 있어요.'}
           {data?.more === 'time' && ' 폴더가 아주 많아서 일부만 찾았어요. 낱말을 더 자세히 적어 보세요.'}
         </p>
+      }
+      top={
+        <div className="mb-4 flex flex-wrap gap-2">
+          {pick('kind', kind, '종류', SEARCH_KINDS)}
+          {pick('when', when, '바뀐 때', SEARCH_WHEN)}
+          {pick('size', size, '크기', Object.entries(SEARCH_SIZE).map(([v, [label]]) => [v, label] as const))}
+          {filtered && (
+            <Button variant="ghost" onClick={() => setParams(q ? { q } : {}, { replace: true })}>
+              <X /> 거르기 풀기
+            </Button>
+          )}
+        </div>
       }
       entries={data?.entries}
       loading={isLoading}

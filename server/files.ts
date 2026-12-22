@@ -427,8 +427,22 @@ export interface SearchResult {
  * Reads folders without blocking the server (other people's downloads keep going while it looks),
  * nearest folders first, and says so when it had to stop early.
  */
-export async function search(user: User, query: string, limit = 300): Promise<SearchResult> {
-  const match = nameMatcher(query);
+/** Is it worth asking the disk about a file of this kind? */
+const kindMay = (want: string, is: Kind) => is === want || (want === 'doc' && (is === 'pdf' || is === 'text'));
+
+export interface SearchFilter {
+  kind?: string;
+  /** Changed at or after this time (ms). */
+  since?: number;
+  minSize?: number;
+  maxSize?: number;
+}
+export async function search(user: User, query: string, filter: SearchFilter = {}, limit = 300): Promise<SearchResult> {
+  const { kind, since = 0, minSize = 0, maxSize = Infinity } = filter;
+  const sized = minSize > 0 || maxSize < Infinity;
+  // Without words a filter is enough ("every video over 1 GB").
+  const match = nameMatcher(query) ?? (kind || since || sized ? () => 1 : null);
+  const fits = (e: Entry) => (!kind || e.kind === kind || (kind === 'doc' && (e.kind === 'pdf' || e.kind === 'text'))) && e.mtime >= since && (!sized || (e.kind !== 'folder' && e.size >= minSize && e.size <= maxSize));
   if (!match) return { entries: [], more: null };
   const roots = allowedRoots(user) ?? [''];
   const out: { e: Entry; score: number }[] = [];
@@ -441,7 +455,7 @@ export async function search(user: User, query: string, limit = 300): Promise<Se
       const name = r.split('/').pop()!;
       const score = match(name);
       const e = score ? statEntry(r, name) : null;
-      if (e) out.push({ e, score });
+      if (e && fits(e)) out.push({ e, score });
     }
     queue.push({ rel: r, depth: 0 });
   }
@@ -462,8 +476,8 @@ export async function search(user: User, query: string, limit = 300): Promise<Se
           more = 'limit';
           return;
         }
-        const e = statEntry(childRel, d.name);
-        if (e) out.push({ e, score });
+        const e = kind && !d.isSymbolicLink() && !kindMay(kind, kindOf(d.name, d.isDirectory())) ? null : statEntry(childRel, d.name);
+        if (e && fits(e)) out.push({ e, score });
       }
       if (d.isDirectory() && depth < 24) queue.push({ rel: childRel, depth: depth + 1 });
     }
@@ -475,7 +489,7 @@ export async function search(user: User, query: string, limit = 300): Promise<Se
     }
     await Promise.all(queue.splice(0, 8).map(visit));
   }
-  const entries = out.sort((a, b) => b.score - a.score || a.e.name.localeCompare(b.e.name, 'ko')).map((x) => x.e);
+  const entries = out.sort((a, b) => b.score - a.score || (nameMatcher(query) ? 0 : b.e.mtime - a.e.mtime) || a.e.name.localeCompare(b.e.name, 'ko')).map((x) => x.e);
   return { entries, more };
 }
 

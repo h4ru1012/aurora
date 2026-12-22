@@ -67,6 +67,8 @@ export async function buildApp() {
     reply.header('cross-origin-opener-policy', 'same-origin');
     // Over HTTPS (through the reverse proxy): browsers keep using HTTPS for this site for half a year.
     if (req.protocol === 'https') reply.header('strict-transport-security', 'max-age=15552000');
+    // Shared from another app before the page could set up its helper (sw.js): nothing is taken in here.
+    if (req.method === 'POST' && req.url === '/share-target') return reply.redirect('/incoming?failed=1', 303);
     // Cross-site writes (CSRF) are refused: browsers always send Origin on these.
     if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
       // A browser that marks the request as coming from another site is refused even without Origin.
@@ -143,6 +145,8 @@ export async function buildApp() {
         display: 'standalone',
         background_color: '#0e0f16',
         theme_color: '#1e1b4b',
+        // Android: the installed site shows up in other apps' share menus (web/public/sw.js takes the files).
+        share_target: { action: '/share-target', method: 'POST', enctype: 'multipart/form-data', params: { title: 'title', text: 'text', url: 'url', files: [{ name: 'files', accept: ['*/*'] }] } },
         icons: [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
           { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
@@ -162,6 +166,7 @@ export async function buildApp() {
       setHeaders(res, filePath) {
         // Vite puts a content hash in every asset name.
         if (filePath.includes(`${path.sep}assets${path.sep}`)) res.header('cache-control', 'public, max-age=31536000, immutable');
+        else if (filePath.endsWith('sw.js')) res.header('cache-control', 'no-cache');
       },
     });
   }

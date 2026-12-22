@@ -363,7 +363,11 @@ function SearchBox() {
       className="relative h-full w-full"
       onSubmit={(e) => {
         e.preventDefault();
-        if (q.trim()) navigate(`/search?q=${encodeURIComponent(q.trim())}`);
+        if (!q.trim()) return;
+        // On the search page the chosen filters stay.
+        const p = new URLSearchParams(location.pathname === '/search' ? location.search : '');
+        p.set('q', q.trim());
+        navigate(`/search?${p}`);
       }}
     >
       <Search className="pointer-events-none absolute left-[var(--search-icon,1rem)] top-1/2 size-5 -translate-y-1/2 text-link sm:left-5" />

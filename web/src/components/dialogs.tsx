@@ -280,6 +280,7 @@ export function MoveDialog({
   start,
   onMoved,
   copy = false,
+  onPick,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -288,6 +289,8 @@ export function MoveDialog({
   onMoved: () => void;
   /** Copy instead of moving. */
   copy?: boolean;
+  /** Only choose a folder to put something new into. */
+  onPick?: (dir: string) => void;
 }) {
   const user = useUser();
   const isAdmin = user.role === 'admin';
@@ -332,8 +335,9 @@ export function MoveDialog({
   const rest = dir === root ? [] : dir.slice(root ? root.length + 1 : 0).split('/');
   const at = (i: number) => [root, ...rest.slice(0, i + 1)].filter(Boolean).join('/');
   // Only where this person may put things (the list of everyone's 컨테이너 itself takes nothing directly).
-  const noRight = place !== null && (!capsAt(user, dir)[copy ? 'upload' : 'move'] || dir === BOX);
+  const noRight = place !== null && (!capsAt(user, dir)[copy || onPick ? 'upload' : 'move'] || dir === BOX);
   const blocked = place === null || noRight || paths.some((p) => dir === p || dir.startsWith(p + '/'));
+  const verb = onPick ? '올릴' : copy ? '복사할' : '옮길';
   const section = (p: 'storage' | 'box', label: string, icon: ReactNode, hint: string) => (
     <div className={cn('overflow-hidden rounded-xl border border-border', place === p && 'border-primary/40')}>
       <button
@@ -392,20 +396,20 @@ export function MoveDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[520px]">
         <DialogHeader>
-          <DialogTitle>{copy ? '어디에 복사할까요?' : '어디로 옮길까요?'}</DialogTitle>
-          <DialogDescription>{paths.length}개 항목</DialogDescription>
+          <DialogTitle>{onPick ? '어디에 올릴까요?' : copy ? '어디에 복사할까요?' : '어디로 옮길까요?'}</DialogTitle>
+          <DialogDescription>{onPick ? '폴더를 골라 주세요.' : `${paths.length}개 항목`}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-2">
           {section('storage', '스토리지', <HardDrive />, '함께 쓰는 폴더')}
           {boxRoot && section('box', BOX, <Box />, isAdmin ? '회원마다 하나씩' : '나만 쓰는 공간')}
         </div>
-        <p className="min-h-5 truncate text-[13px] text-muted-foreground">{place === null ? '스토리지나 컨테이너를 눌러서 열어 주세요.' : noRight ? `여기에는 ${copy ? '복사할' : '옮길'} 수 없어요. 안의 폴더를 골라 주세요.` : `${copy ? '복사할' : '옮길'} 곳: ${whereLabel(dir, !isAdmin)}`}</p>
+        <p className="min-h-5 truncate text-[13px] text-muted-foreground">{place === null ? '스토리지나 컨테이너를 눌러서 열어 주세요.' : noRight ? `여기에는 ${verb} 수 없어요. 안의 폴더를 골라 주세요.` : `${verb} 곳: ${whereLabel(dir, !isAdmin)}`}</p>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             취소
           </Button>
-          <Button variant="primary" disabled={move.isPending || blocked} onClick={() => move.mutate()}>
-            {copy ? <Copy /> : <FolderInput />} {copy ? '여기에 복사' : '여기로 옮기기'}
+          <Button variant="primary" disabled={move.isPending || blocked} onClick={() => (onPick ? (onOpenChange(false), onPick(dir)) : move.mutate())}>
+            {copy ? <Copy /> : <FolderInput />} {onPick ? '여기에 올리기' : copy ? '여기에 복사' : '여기로 옮기기'}
           </Button>
         </DialogFooter>
       </DialogContent>
