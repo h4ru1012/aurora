@@ -113,7 +113,7 @@ export const fsPreviewSource: PreviewSource = {
   thumb: (rel, size) => urls.thumb(rel, size),
   info: (rel) => api.get<{ media: MediaInfo }>(`/api/fs/info?path=${encodeURIComponent(rel)}`),
   subtitles: (rel) => api.get(`/api/fs/subtitles?path=${encodeURIComponent(rel)}`),
-  subtitle: (rel) => `/api/fs/subtitle?path=${encodeURIComponent(rel)}`,
+  subtitle: (rel, from = 0) => `/api/fs/subtitle?path=${encodeURIComponent(rel)}${from ? `&from=${Math.round(from)}` : ''}`,
   play: (rel, t) => `/api/fs/play?path=${encodeURIComponent(rel)}&t=${Math.round(t)}`,
 };
 

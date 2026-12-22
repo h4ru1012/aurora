@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Box, Check, ChevronDown, ChevronRight, Copy, CornerLeftUp, FolderInput, HardDrive, Link2, Lock } from 'lucide-react';
+import { Box, Check, ChevronDown, ChevronRight, Copy, CornerLeftUp, FolderInput, HardDrive, Link2, Lock, QrCode } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { api, ApiError, type Entry, type Share } from '@/lib/api';
@@ -8,6 +8,7 @@ import { runJob } from '@/lib/jobs';
 import { capsAt } from '@/lib/perms';
 import { BOX, cn, formatDate, inBox, whereLabel } from '@/lib/utils';
 import { FileIcon, FOLDER_ICON_CHOICES } from './FileIcon';
+import { Choices, FILE_LIMITS, QrDialog, SIZE_LIMITS } from './ShareTools';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog';
 import { Input, Label } from './ui/input';
@@ -435,6 +436,9 @@ export function SharePanel({ path, compact, isDir }: { path: string; compact?: b
   const [pw, setPw] = useState('');
   const [times, setTimes] = useState<number | null>(null);
   const [receive, setReceive] = useState(false);
+  const [files, setFiles] = useState<number | null>(null);
+  const [size, setSize] = useState<number | null>(null);
+  const [qr, setQr] = useState(false);
   const [share, setShare] = useState<Share | null>(null);
   useEffect(() => {
     setShare(null);
@@ -443,9 +447,11 @@ export function SharePanel({ path, compact, isDir }: { path: string; compact?: b
     setUsePw(false);
     setTimes(null);
     setReceive(false);
+    setFiles(null);
+    setSize(null);
   }, [path]);
   const create = useMutation({
-    mutationFn: () => api.post<{ share: Share }>('/api/shares', { path, days, password: usePw ? pw : null, maxDownloads: receive ? null : times, receive }),
+    mutationFn: () => api.post<{ share: Share }>('/api/shares', { path, days, password: usePw ? pw : null, maxDownloads: receive ? files : times, maxGB: receive ? size : null, receive }),
     onSuccess: (r) => setShare(r.share),
     onError: (err) => toast.error(errorMessage(err)),
   });
@@ -516,6 +522,18 @@ export function SharePanel({ path, compact, isDir }: { path: string; compact?: b
           ))}
         </div>
       </div>
+      {receive && (
+        <>
+          <div className="grid gap-2">
+            <span className="text-xs text-muted-foreground">받을 파일 수</span>
+            <Choices value={files} onChange={(v) => change(() => setFiles(v))} options={FILE_LIMITS} />
+          </div>
+          <div className="grid gap-2">
+            <span className="text-xs text-muted-foreground">받을 용량 (모두 합쳐서)</span>
+            <Choices value={size} onChange={(v) => change(() => setSize(v))} options={SIZE_LIMITS} />
+          </div>
+        </>
+      )}
       <label className="flex items-center justify-between gap-3">
         <span className="flex items-center gap-2 text-sm text-text-2">
           <Lock className="size-4 text-muted-foreground" /> 비밀번호 걸기
@@ -531,10 +549,15 @@ export function SharePanel({ path, compact, isDir }: { path: string; compact?: b
               <Copy />
               <span className="sr-only">복사</span>
             </Button>
+            <Button variant="glass" size="icon" onClick={() => setQr(true)}>
+              <QrCode />
+              <span className="sr-only">QR 코드</span>
+            </Button>
           </div>
+          <QrDialog share={qr ? share : null} onClose={() => setQr(false)} />
           <p className="flex items-center gap-1.5 text-xs text-ok-soft">
             <Check className="size-3.5" /> 링크를 만들었어요{share.expiresAt ? ` · ${formatDate(share.expiresAt)}까지` : ' · 기한 없음'}
-            {share.maxDownloads ? ` · ${share.maxDownloads}번까지` : ''}
+            {share.maxDownloads ? ` · ${share.maxDownloads}${share.receive ? '개' : '번'}까지` : ''}
           </p>
         </div>
       ) : (

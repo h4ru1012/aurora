@@ -287,6 +287,9 @@ addColumn('trash', 'owners_kept', 'INTEGER');
 // Share links that stop after so many downloads (NULL = no limit).
 addColumn('shares', 'max_downloads', 'INTEGER');
 addColumn('shares', 'mode', 'TEXT');
+// 받기 링크: how much it may take in all (max_downloads: how many files), and how much came so far.
+addColumn('shares', 'max_bytes', 'INTEGER');
+addColumn('shares', 'got_bytes', 'INTEGER NOT NULL DEFAULT 0');
 // The shared thing is in the trash (this item, at this place inside it): the link sleeps until it is put back.
 addColumn('shares', 'trash_id', 'TEXT');
 addColumn('shares', 'trash_rel', 'TEXT');
@@ -319,6 +322,8 @@ export interface Share {
   /** 'receive' = a 받기 링크: visitors may only send files into the folder (downloads counts files received). */
   mode: string | null;
   trash_id: string | null;
+  max_bytes: number | null;
+  got_bytes: number;
 }
 
 export interface TrashItem {

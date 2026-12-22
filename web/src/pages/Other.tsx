@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Copy, Link2, Lock, LogOut, RotateCcw, Trash2, Upload, X } from 'lucide-react';
+import { Copy, Link2, Lock, LogOut, Pencil, QrCode, RotateCcw, Trash2, Upload, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -18,6 +18,7 @@ import { ActivityLog } from '@/components/ActivityLog';
 import { WithdrawDialog } from '@/components/Legal';
 import { CodeStep } from '@/components/EmailCode';
 import { DiscordRow } from '@/components/Discord';
+import { EditShareDialog, QrDialog } from '@/components/ShareTools';
 import { TwoFactorSection } from '@/components/TwoFactor';
 
 function PageHead({ title, sub, children }: { title: string; sub: string; children?: React.ReactNode }) {
@@ -37,6 +38,8 @@ const Page = ({ children }: { children: React.ReactNode }) => <div className="mx
 
 export function SharesPage() {
   const { data, isLoading } = useQuery({ queryKey: ['shares'], queryFn: () => api.get<{ shares: Share[] }>('/api/shares') });
+  const [edit, setEdit] = useState<Share | null>(null);
+  const [qr, setQr] = useState<Share | null>(null);
   const del = useMutation({
     mutationFn: (id: string) => api.del(`/api/shares/${id}`),
     onSuccess: () => {
@@ -68,8 +71,9 @@ export function SharesPage() {
                   <div className="truncate text-sm font-semibold">{s.name}</div>
                   <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                     <span className="truncate">/{s.path}</span>
-                    <span>· {s.trashed ? '파일이 휴지통에 있음' : s.used ? '횟수를 다 씀' : expired ? '만료됨' : s.expiresAt ? `${formatDate(s.expiresAt)}까지` : '기한 없음'}</span>
-                    <span>· {s.receive ? `받은 파일 ${s.downloads}개` : `다운로드 ${s.downloads}${s.maxDownloads ? `/${s.maxDownloads}` : ''}번`}</span>
+                    <span>· {s.trashed ? '파일이 휴지통에 있음' : s.used ? (s.receive ? '다 받음' : '횟수를 다 씀') : expired ? '만료됨' : s.expiresAt ? `${formatDate(s.expiresAt)}까지` : '기한 없음'}</span>
+                    <span>· {s.receive ? `받은 파일 ${s.downloads}${s.maxDownloads ? `/${s.maxDownloads}` : ''}개${s.maxBytes ? ` · ${formatBytes(s.gotBytes)} / ${formatBytes(s.maxBytes)}` : ''}` : `다운로드 ${s.downloads}${s.maxDownloads ? `/${s.maxDownloads}` : ''}번`}</span>
+                    {s.maker && <span>· {s.maker} 님이 만듦</span>}
                   </div>
                 </div>
                 {s.receive && (
@@ -84,6 +88,14 @@ export function SharesPage() {
                 )}
                 {expired && <Badge>{s.trashed ? '멈춤' : '만료'}</Badge>}
                 <div className="flex gap-1">
+                  <Button variant="ghost" size="icon-sm" onClick={() => setEdit(s)}>
+                    <Pencil />
+                    <span className="sr-only">링크 고치기</span>
+                  </Button>
+                  <Button variant="ghost" size="icon-sm" onClick={() => setQr(s)} disabled={expired}>
+                    <QrCode />
+                    <span className="sr-only">QR 코드</span>
+                  </Button>
                   <Button variant="ghost" size="icon-sm" onClick={() => void copyText(s.url)} disabled={expired}>
                     <Copy />
                     <span className="sr-only">링크 복사</span>
@@ -98,6 +110,8 @@ export function SharesPage() {
           })}
         </ul>
       )}
+      <EditShareDialog share={edit} onClose={() => setEdit(null)} />
+      <QrDialog share={qr} onClose={() => setQr(null)} />
     </Page>
   );
 }

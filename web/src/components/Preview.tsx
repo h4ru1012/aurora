@@ -15,9 +15,9 @@ export interface PreviewSource {
   file: (rel: string, download?: boolean) => string;
   thumb: (rel: string, size?: number) => string;
   info: (rel: string) => Promise<{ media: MediaInfo }>;
-  /** Subtitle files beside a video (logged-in pages only). */
+  /** Subtitle files beside a video. */
   subtitles?: (rel: string) => Promise<{ tracks: { path: string; label: string; lang: string }[] }>;
-  subtitle?: (rel: string) => string;
+  subtitle?: (rel: string, from?: number) => string;
   /** The video converted on the server (H.264/AAC) from `t` seconds on, for what the browser can't play. */
   play?: (rel: string, t: number) => string;
 }
@@ -34,7 +34,7 @@ function mayNotPlay(codec?: string): boolean {
 }
 
 /** A converted stream can't be seeked by the player itself: a bar of our own starts a new stream at that spot. */
-function ConvertedVideo({ at, duration, poster, path }: { at: (t: number) => string; duration?: number; poster: string; path: string }) {
+function ConvertedVideo({ at, duration, poster, path, tracks }: { tracks: { label: string; lang: string; src: (from: number) => string }[]; at: (t: number) => string; duration?: number; poster: string; path: string }) {
   const [t, setT] = useState(() => leftOffAt(path));
   const [now, setNow] = useState(0);
   const [drag, setDrag] = useState<number | null>(null);
@@ -69,7 +69,12 @@ function ConvertedVideo({ at, duration, poster, path }: { at: (t: number) => str
             }
           }}
           onError={() => setFailed(true)}
-        />
+        >
+          {/* The stream starts at 0 wherever it was cut: so do its subtitles. */}
+          {tracks.map((x, i) => (
+            <track key={x.label + i} kind="subtitles" src={x.src(t)} srcLang={x.lang} label={x.label} default={i === 0} />
+          ))}
+        </video>
       )}
       {!!duration && (
         <div className="flex w-full max-w-2xl items-center gap-3 text-xs tabular-nums text-muted-foreground">
@@ -180,7 +185,9 @@ function Stage({ entry, src, download, edit, onEnded }: { entry: Entry; src: Pre
         />
       );
     case 'video':
-      if (converted && src.play) return <ConvertedVideo at={(t) => src.play!(entry.path, t)} duration={media.data?.media.duration} poster={src.thumb(entry.path, 960)} path={entry.path} />;
+      if (converted && src.play && subs.isLoading) return <Spinner />;
+      if (converted && src.play)
+        return <ConvertedVideo tracks={(src.subtitle && subs.data?.tracks ? subs.data.tracks : []).map((x) => ({ label: x.label, lang: x.lang, src: (from) => src.subtitle!(x.path, from) }))} at={(t) => src.play!(entry.path, t)} duration={media.data?.media.duration} poster={src.thumb(entry.path, 960)} path={entry.path} />;
       if (failed) return cantPlay;
       // A moment for the subtitle list: a track added after the video starts isn't turned on by itself.
       if (subs.isLoading) return <Spinner />;
@@ -212,7 +219,7 @@ function Stage({ entry, src, download, edit, onEnded }: { entry: Entry; src: Pre
               'max-h-full max-w-full rounded-lg bg-black shadow-[0_30px_80px_rgba(0,0,0,0.5)]',
               src.play && mayNotPlay(media.data?.media.codec) && 'max-h-[calc(100dvh-12rem)]',
             )}
-            // Not playable here: the server converts it instead (logged-in pages).
+            // Not playable here: the server converts it instead.
             onError={() => (src.play ? setConverted(true) : setFailed(true))}
           >
             {/* The first subtitle shows by default; the player's menu switches or hides them. */}

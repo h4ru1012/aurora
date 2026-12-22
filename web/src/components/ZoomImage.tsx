@@ -43,7 +43,9 @@ export function ZoomImage({ src, alt, onError }: { src: string; alt: string; onE
       at(e.clientX, e.clientY, v.current.k * Math.exp(-Math.max(-100, Math.min(100, e.deltaY)) / 300));
     };
     const twice = (x: number, y: number) => at(x, y, v.current.k > 1.01 ? 1 : 2.5, true);
-    const dbl = (e: MouseEvent) => twice(e.clientX, e.clientY);
+    let tapped = 0;
+    // (Some touch screens send a double click after two taps as well: those were counted already.)
+    const dbl = (e: MouseEvent) => Date.now() - tapped > 600 && twice(e.clientX, e.clientY);
 
     const fingers = new Map<number, { x: number; y: number }>();
     let tap = { at: 0, x: 0, y: 0 };
@@ -78,6 +80,7 @@ export function ZoomImage({ src, alt, onError }: { src: string; alt: string; onE
       // Two taps in the same place (touch screens don't send a double click here).
       const t = Date.now();
       if (t - tap.at < 300 && Math.hypot(tap.x - e.clientX, tap.y - e.clientY) < 30) {
+        tapped = t;
         twice(e.clientX, e.clientY);
         tap = { at: 0, x: 0, y: 0 };
       } else tap = { at: t, x: e.clientX, y: e.clientY };

@@ -9,7 +9,7 @@ import { config } from '../config.ts';
 import { absPath, assertCan, assertReplace, canAccess, cleanRel, freeName, incomingName, internalPath, PathError, setOwner, statEntry } from '../files.ts';
 import { moveFs, newAt, trashItems } from '../ops.ts';
 import { fail, randomId } from '../util.ts';
-import { countReceived, receiveLink } from './share.ts';
+import { countReceived, receiveFull, receiveLink } from './share.ts';
 import { BLOCKED_MESSAGE, isBlockedReq } from '../blocks.ts';
 import { handleFsError, invalidateUsage } from './fs.ts';
 import { audit } from '../audit.ts';
@@ -43,6 +43,7 @@ interface UploadState {
   replace?: boolean;
 }
 
+const FULL = '이 링크로 받을 수 있는 양이 다 찼어요. 링크를 보낸 사람에게 알려 주세요.';
 const ID_RE = /^[A-Za-z0-9]{16}$/;
 const dataPath = (id: string) => path.join(UPLOADS, `${id}.part`);
 const statePath = (id: string) => path.join(UPLOADS, `${id}.json`);
@@ -146,7 +147,9 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
       const owner = users.byId(s.userId);
       if (!owner) throw new PathError(404, '업로드를 찾을 수 없어요. 처음부터 다시 올려 주세요.');
       // Through a 받기 링크: the link must still be open (not switched off or expired on the way).
-      if (s.via && !receiveLink(req, s.via)) throw new PathError(404, '받기 링크가 꺼졌거나 만료됐어요.');
+      const link = s.via ? receiveLink(req, s.via) : null;
+      if (s.via && !link) throw new PathError(404, '받기 링크가 꺼졌거나 만료됐어요.');
+      if (link && receiveFull(link, s.size)) throw new PathError(507, FULL);
       const finalDir = [s.dir, ...s.sub].filter(Boolean).join('/');
       assertCan(owner, finalDir, 'upload');
       assertUploadAllowed(owner, finalDir, s.size);
@@ -194,7 +197,7 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
     setOwner(rel, s.userId, s.size);
     addFolderSize(rel, s.size);
     if (s.via) {
-      countReceived(s.via);
+      countReceived(s.via, s.size);
       audit(req, 'share-upload', { userId: null, path: rel, bytes: s.size, detail: `/s/${s.via}${s.from ? ` · 보낸 사람: ${s.from}` : ''}` });
     } else audit(req, 'upload', { userId: s.userId, path: rel, bytes: s.size, detail: over ? '덮어쓰기 (전의 것은 휴지통에)' : undefined });
     invalidateUsage();
@@ -442,6 +445,7 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
     try {
       const owner = link.created_by ? users.byId(link.created_by) : undefined;
       if (!owner) throw new PathError(404, '없거나 만료된 링크예요.');
+      if (receiveFull(link, typeof req.body?.size === 'number' ? req.body.size : 0)) throw new PathError(507, FULL);
       const from = typeof req.body?.from === 'string' ? req.body.from.trim().slice(0, 40) : '';
       return await start(req, reply, {
         owner,

@@ -1,13 +1,13 @@
 // 받기 링크: a visitor sends files into someone's folder, piece by piece (each request under Cloudflare's 100 MB),
 // three pieces side by side. They only ever see what they sent from this page.
-import { CheckCircle2, CloudUpload, X, XCircle } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { CheckCircle2, CloudUpload, RotateCw, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { FileIcon } from './FileIcon';
 import { Button } from './ui/button';
 import { Input, Label } from './ui/input';
-import { Progress } from './ui/misc';
+import { EmptyState, Progress } from './ui/misc';
 import { api, ApiError } from '@/lib/api';
-import { kindFromName } from '@/lib/kind';
+import { isJunk, kindFromName } from '@/lib/kind';
 import { cn, formatBytes } from '@/lib/utils';
 
 interface Sending {
@@ -16,6 +16,14 @@ interface Sending {
   sent: number;
   state: 'wait' | 'send' | 'done' | 'error';
   error?: string;
+}
+
+class Refused extends Error {
+  final: boolean;
+  constructor(message: string, final: boolean) {
+    super(message);
+    this.final = final;
+  }
 }
 
 /** Sends one piece; resolves with what the server says (complete when the file has fully arrived). */
@@ -33,14 +41,15 @@ function putPiece(url: string, blob: Blob, onProgress: (n: number) => void): Pro
         // not JSON
       }
       if (xhr.status >= 200 && xhr.status < 300) ok({ complete: !!body.complete });
-      else no(new Error(body.error ?? `보내지 못했어요 (${xhr.status}).`));
+      // Trying again helps when the line or the server had trouble, not when the answer is no.
+      else no(new Refused(body.error ?? `보내지 못했어요 (${xhr.status}).`, [403, 404, 413, 507].includes(xhr.status)));
     };
     xhr.onerror = () => no(new Error('연결이 끊겼어요.'));
     xhr.send(blob);
   });
 }
 
-export function ReceiveBox({ id, name }: { id: string; name: string }) {
+export function ReceiveBox({ id, name, full, filesLeft, bytesLeft }: { id: string; name: string; full: boolean; filesLeft: number | null; bytesLeft: number | null }) {
   const [from, setFrom] = useState('');
   const [items, setItems] = useState<Sending[]>([]);
   const [over, setOver] = useState(false);
@@ -77,7 +86,7 @@ export function ReceiveBox({ id, name }: { id: string; name: string }) {
                 report();
                 break;
               } catch (err) {
-                if (attempt >= 3) throw err;
+                if (attempt >= 5 || (err instanceof Refused && err.final)) throw err;
                 await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
               }
             }
@@ -99,7 +108,7 @@ export function ReceiveBox({ id, name }: { id: string; name: string }) {
   }
 
   const add = (files: FileList | File[]) => {
-    const list = [...files].map((file) => ({ key: `${Date.now()}-${Math.random()}`, file, sent: 0, state: 'wait' as const }));
+    const list = [...files].filter((file) => !isJunk(file.name)).map((file) => ({ key: `${Date.now()}-${Math.random()}`, file, sent: 0, state: 'wait' as const }));
     if (!list.length) return;
     setItems((old) => [...old, ...list]);
     queue.current.push(...list);
@@ -107,13 +116,34 @@ export function ReceiveBox({ id, name }: { id: string; name: string }) {
   };
 
   const sending = items.some((x) => x.state === 'send' || x.state === 'wait');
+  useEffect(() => {
+    if (!sending) return;
+    const stay = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', stay);
+    return () => window.removeEventListener('beforeunload', stay);
+  }, [sending]);
+  const again = (list: Sending[]) => {
+    for (const x of list) update(x.key, { state: 'wait', sent: 0, error: undefined });
+    queue.current.push(...list);
+    void run();
+  };
+  const failed = items.filter((x) => x.state === 'error');
+  const left = [filesLeft !== null && `${filesLeft}개`, bytesLeft !== null && formatBytes(bytesLeft)].filter(Boolean).join(', ');
   const done = items.filter((x) => x.state === 'done').length;
 
+  if (full && !items.length)
+    return (
+      <div className="rounded-xl border border-dashed border-border-strong">
+        <EmptyState icon={<CheckCircle2 />} title="받을 수 있는 양이 다 찼어요.">
+          링크를 보낸 사람에게 알려 주세요.
+        </EmptyState>
+      </div>
+    );
   return (
     <div className="grid gap-5">
       <section>
         <h1 className="truncate text-[22px] font-bold tracking-tight">{name}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">이 폴더로 파일을 보낼 수 있어요. 폴더 안에 있는 다른 파일은 보이지 않아요.</p>
+        <p className="mt-1 text-sm text-muted-foreground">이 폴더로 파일을 보낼 수 있어요. 폴더 안에 있는 다른 파일은 보이지 않아요.{left && ` ${left}까지 더 받을 수 있어요.`}</p>
       </section>
       <div className="grid max-w-sm gap-2">
         <Label htmlFor="receive-from">보내는 사람 (선택)</Label>
@@ -143,8 +173,13 @@ export function ReceiveBox({ id, name }: { id: string; name: string }) {
       <input ref={input} type="file" multiple hidden onChange={(e) => (e.target.files && add(e.target.files), (e.target.value = ''))} />
       {!!items.length && (
         <section className="grid gap-2">
-          <h2 className="text-sm font-semibold">
+          <h2 className="flex items-center gap-3 text-sm font-semibold">
             보낸 파일 {done}/{items.length}
+            {!!failed.length && (
+              <Button variant="glass" size="sm" onClick={() => again(failed)}>
+                <RotateCw /> 실패한 {failed.length}개 다시 보내기
+              </Button>
+            )}
           </h2>
           <ul className="divide-y divide-border/70 rounded-xl border border-border">
             {items.map((x) => (
@@ -163,7 +198,10 @@ export function ReceiveBox({ id, name }: { id: string; name: string }) {
                 {x.state === 'done' ? (
                   <CheckCircle2 className="size-5 shrink-0 text-ok" />
                 ) : x.state === 'error' ? (
-                  <XCircle className="size-5 shrink-0 text-danger-soft" />
+                  <Button variant="ghost" size="icon-sm" onClick={() => again([x])}>
+                    <RotateCw className="text-danger-soft" />
+                    <span className="sr-only">다시 보내기</span>
+                  </Button>
                 ) : x.state === 'wait' ? (
                   <Button
                     variant="ghost"

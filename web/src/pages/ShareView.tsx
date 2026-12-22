@@ -26,6 +26,9 @@ interface ShareInfo {
   entry?: Entry;
   /** 받기 링크: only a box to send files in. */
   receive?: boolean;
+  full?: boolean;
+  filesLeft?: number | null;
+  bytesLeft?: number | null;
 }
 
 function Unlock({ id, onDone }: { id: string; onDone: () => void }) {
@@ -89,6 +92,9 @@ export function ShareViewPage() {
       file: (rel, dl) => urls.shareFile(id, rel, dl),
       thumb: (rel, size) => urls.shareThumb(id, rel, size),
       info: (rel) => api.get<{ media: MediaInfo }>(`/api/s/${id}/info?path=${encodeURIComponent(rel)}`),
+      subtitles: (rel) => api.get(`/api/s/${id}/subtitles?path=${encodeURIComponent(rel)}`),
+      subtitle: (rel, from = 0) => `/api/s/${id}/subtitle?path=${encodeURIComponent(rel)}${from ? `&from=${Math.round(from)}` : ''}`,
+      play: (rel, t) => `/api/s/${id}/play?path=${encodeURIComponent(rel)}&t=${Math.round(t)}`,
     }),
     [id],
   );
@@ -122,7 +128,7 @@ export function ShareViewPage() {
       </div>
     );
   else if (s.locked) body = <Unlock id={id} onDone={() => void queryClient.invalidateQueries({ queryKey: ['share', id] })} />;
-  else if (s.receive) body = <ReceiveBox id={id} name={s.name ?? ''} />;
+  else if (s.receive) body = <ReceiveBox id={id} name={s.name ?? ''} full={!!s.full} filesLeft={s.filesLeft ?? null} bytesLeft={s.bytesLeft ?? null} />;
   else
     body = (
       <>

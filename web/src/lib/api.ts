@@ -104,6 +104,11 @@ export interface Share {
   used: boolean;
   /** What it shares is in the trash: works again once that is put back. */
   trashed: boolean;
+  /** 받기 링크: the most it takes in all (null = no limit), and what came so far. */
+  maxBytes: number | null;
+  gotBytes: number;
+  /** Who made it (admins only see this). */
+  maker?: string | null;
   /** 받기 링크: visitors send files in; downloads = files received. */
   receive: boolean;
   url: string;

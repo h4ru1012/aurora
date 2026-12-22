@@ -48,7 +48,8 @@ import { getSettings, updateSettings } from '../settings.ts';
 import { CONTAINER_DIR, containerNameOf, ensureContainer, isContainerRoot, retireContainer } from '../containers.ts';
 import { bumpGrants } from '../groups.ts';
 import { limitViewing, memberThrottle, through } from '../throttle.ts';
-import { startTranscode, transcodeBusy } from '../transcode.ts';
+import { readSubtitle, subtitlesFor } from '../subtitles.ts';
+import { sendTranscoded } from '../transcode.ts';
 
 /** Turns PathError / fs errors into a JSON reply; rethrows anything else. */
 export function handleFsError(reply: FastifyReply, err: unknown): FastifyReply {
@@ -319,30 +320,15 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const rel = cleanRel(req.query.path);
       const u = user(req);
       assertCan(u, rel, 'open');
-      const abs = absPath(rel);
-      if (kindOf(rel, false) !== 'video' || !fs.statSync(abs).isFile()) throw new PathError(400, '영상 파일이 아니에요.');
       const counts = limitViewing();
       if (counts) assertDownloadAllowed(u, 1);
-      const notBusy = () => {
-        if (transcodeBusy()) throw new PathError(503, '지금 다른 영상을 변환하고 있어요. 잠시 뒤에 다시 해 주세요.');
-      };
-      notBusy();
-      const t = Math.max(0, Math.min(Number(req.query.t) || 0, 24 * 3600));
-      const info = await mediaInfo(abs);
-      // Meanwhile the viewer may have left (nobody would ever stop the converting), or others may have started.
-      if (reply.raw.destroyed || req.raw.socket.destroyed) return reply;
-      notBusy();
-      const { proc, stop } = startTranscode(abs, t, info);
-      let sent = 0;
-      proc.stdout!.on('data', (b: Buffer) => (sent += b.length));
-      reply.raw.on('close', () => {
-        stop();
+      return await sendTranscoded(req, reply, rel, req.query.t, {
+        throttle: counts ? memberThrottle(u, 'down') : null,
         // Viewing counts toward the daily amount when 관리 → 설정 says so: by what was really sent.
-        if (t === 0 || counts) audit(req, 'view', { path: rel, bytes: counts ? sent : 0, detail: t === 0 ? '변환해서 재생' : `변환해서 재생 · ${Math.round(t)}초부터` });
+        onEnd: (sent, t) => {
+          if (t === 0 || counts) audit(req, 'view', { path: rel, bytes: counts ? sent : 0, detail: t === 0 ? '변환해서 재생' : `변환해서 재생 · ${Math.round(t)}초부터` });
+        },
       });
-      const limit = counts ? memberThrottle(u, 'down') : null;
-      reply.header('cache-control', 'no-store');
-      return reply.type('video/mp4').send(limit ? proc.stdout!.pipe(limit) : proc.stdout!);
     } catch (err) {
       return handleFsError(reply, err);
     }
@@ -387,15 +373,13 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       return handleFsError(reply, err);
     }
   });
-  app.get<{ Querystring: { path?: string } }>('/api/fs/subtitle', { preHandler: requireUser }, async (req, reply) => {
+  app.get<{ Querystring: { path?: string; from?: string } }>('/api/fs/subtitle', { preHandler: requireUser }, async (req, reply) => {
     try {
       const rel = cleanRel(req.query.path);
-      if (!/\.(srt|vtt)$/i.test(rel)) throw new PathError(400, '자막 파일이 아니에요.');
       assertCan(user(req), rel, 'open');
-      const st = fs.statSync(absPath(rel));
-      if (st.size > 5 * 1024 * 1024) throw new PathError(413, '자막 파일이 너무 커요.');
+      const vtt = readSubtitle(rel, req.query.from);
       reply.header('cache-control', 'private, max-age=60');
-      return reply.type('text/vtt; charset=utf-8').send(toVtt(fs.readFileSync(absPath(rel)), rel));
+      return reply.type('text/vtt; charset=utf-8').send(vtt);
     } catch (err) {
       return handleFsError(reply, err);
     }
@@ -942,43 +926,4 @@ function existsSafe(rel: string): boolean {
   } catch {
     return false;
   }
-}
-
-/** Subtitle files beside a video: "<name>.srt" / "<name>.vtt", or with a language in between ("<name>.ko.srt"). */
-export function subtitlesFor(rel: string): { path: string; label: string; lang: string }[] {
-  const parent = rel.split('/').slice(0, -1).join('/');
-  const file = rel.split('/').pop() ?? '';
-  const stem = file.replace(/\.[^.]+$/, '').normalize('NFC').toLowerCase();
-  let names: string[];
-  try {
-    names = fs.readdirSync(absPath(parent));
-  } catch {
-    return [];
-  }
-  const out: { path: string; label: string; lang: string }[] = [];
-  for (const n of names) {
-    const base = /^(.*)\.(?:srt|vtt)$/i.exec(n.normalize('NFC'))?.[1].toLowerCase();
-    if (base === undefined || (base !== stem && !base.startsWith(`${stem}.`))) continue;
-    // The whole name first: "Movie.WEB.srt" belongs to "Movie.WEB.mkv", it isn't "Movie" in a language called WEB.
-    const lang = base.slice(stem.length + 1);
-    if (lang && !/^[a-z]{2,3}(?:[-_][a-z]{2,4})?$/.test(lang)) continue;
-    const main = lang.split(/[-_]/)[0];
-    const label = LANGS[LANG3[main] ?? main] ?? (lang ? lang.toUpperCase() : '자막');
-    out.push({ path: parent ? `${parent}/${n}` : n, label, lang: LANG3[main] ?? (lang || 'ko') });
-  }
-  return out.slice(0, 20);
-}
-
-const LANGS: Record<string, string> = { ko: '한국어', en: 'English', ja: '日本語', zh: '中文', es: 'Español', fr: 'Français', de: 'Deutsch' };
-/** Three-letter codes (and the common "jp", "kr") of the same languages. */
-const LANG3: Record<string, string> = { kor: 'ko', kr: 'ko', eng: 'en', jpn: 'ja', jp: 'ja', chi: 'zh', zho: 'zh', spa: 'es', fre: 'fr', fra: 'fr', ger: 'de', deu: 'de' };
-
-/** SRT (or VTT) bytes as WebVTT text. Korean subtitles are often saved in the old EUC-KR (CP949) encoding. */
-export function toVtt(buf: Buffer, name: string): string {
-  let text = new TextDecoder('utf-8').decode(buf);
-  if (text.includes('\uFFFD')) text = new TextDecoder('euc-kr').decode(buf);
-  text = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
-  if (/\.vtt$/i.test(name)) return text.startsWith('WEBVTT') ? text : `WEBVTT\n\n${text}`;
-  // SRT: the times use a comma before the milliseconds; the cue numbers may stay (VTT reads them as ids).
-  return `WEBVTT\n\n${text.replace(/(\d{1,2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2').trim()}\n`;
 }
