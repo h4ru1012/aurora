@@ -24,6 +24,7 @@ import { mailError, mailInfo, sendMail, testMail } from '../mail.ts';
 import { redirectUri } from '../discord.ts';
 import { cdnBase } from './cdn.ts';
 import { updateInfo } from '../update.ts';
+import { autoBackups } from '../upkeep.ts';
 
 const startedAt = Date.now();
 
@@ -62,6 +63,7 @@ const RESTORE_GUIDE = `Aurora 백업 (${'{{date}}'}, 버전 ${'{{version}}'})
 - aurora.db: 회원·권한·공유 링크·설정·활동 기록 등 Aurora 의 모든 정보예요.
   비밀번호는 원래 글자가 아닌 해시로만 들어 있지만, 메일 주소 같은 개인정보가 있으니 안전한 곳에 두세요.
 - 실제 파일(사진·영상 등)은 들어 있지 않아요. NAS 의 백업 기능(예: 시놀로지 Hyper Backup)으로 따로 지켜 주세요.
+- 데이터 폴더의 backups 에는 매일 자동으로 만든 같은 파일(aurora-날짜.db)이 있어요. 그걸 aurora.db 로 이름을 바꿔서 되살려도 돼요.
 - 썸네일은 없어도 돼요. 다시 볼 때 새로 만들어요.
 
 되살리는 방법
@@ -165,6 +167,7 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
       paths: { files: config.filesRoot, data: config.dataDir },
       disk: { total: disk.blocks * disk.bsize, free: disk.bavail * disk.bsize },
       db: { bytes: fileSize(dbFile) + fileSize(`${dbFile}-wal`) },
+      backups: autoBackups().map(({ name, size, at }) => ({ name, size, at })),
       thumbs: dirBytes(path.join(config.dataDir, 'thumbs')),
       counts: {
         users: one("SELECT COUNT(*) AS n FROM users WHERE status = 'active'"),

@@ -29,6 +29,7 @@ import { blockWholeSite, deviceCookie, purgeOldFailures } from './blocks.ts';
 import { purgeOldCodes } from './email.ts';
 import { serverAlert } from './notify.ts';
 import { startUpdateChecks } from './update.ts';
+import { checkDisk, dailyBackup } from './upkeep.ts';
 
 export async function buildApp() {
   const app = Fastify({
@@ -275,6 +276,9 @@ function housekeeping(log: { info: (m: string) => void; warn: (m: string) => voi
       const thumbs = pruneThumbs();
       if (thumbs) log.info(`[Aurora] 정리: 안 쓰는 썸네일 ${thumbs}개`);
     }
+    const copy = dailyBackup();
+    if (copy) log.info(`[Aurora] 자동 백업: ${copy}`);
+    checkDisk();
     purgeExpiredSessions();
     purgeOldFailures();
     purgeOldCodes();

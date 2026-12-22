@@ -1,19 +1,26 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { Readable } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
 import { signupNeedsDiscord } from '../discord.ts';
 import { currentUser, destroyUserSessions, goneWithEmail, hashPassword, markGone, publicUser, requireAdmin, users } from '../auth.ts';
 import { config } from '../config.ts';
 import { db, DEFAULT_PERMS, normalizePerms, setTopAdmin, topAdminId, type Grant, type Perm, type Invite, type Role, type UserStatus } from '../db.ts';
-import { cleanRel, isHiddenName, PathError } from '../files.ts';
-import { fail, localDate } from '../util.ts';
+import { cleanRel, forgetOwners, isHiddenName, PathError } from '../files.ts';
+import { contentDisposition, fail, localDate } from '../util.ts';
 import { validPassword } from './auth.ts';
 import { audit } from '../audit.ts';
 import { bumpGrants, groups } from '../groups.ts';
 import { emailRequired } from '../email.ts';
 import { approvedMail, mailInfo, sendMail } from '../mail.ts';
 import { CONTAINER_DIR } from '../containers.ts';
-import { retireAccountFiles } from './fs.ts';
+import { findDuplicates, forgetDuplicates, lastDuplicates, safeToTrash } from '../duplicates.ts';
+import { runJob } from '../jobs.ts';
+import { forgetFolderSizes } from '../limits.ts';
+import { ACTION_NAMES } from '../notify.ts';
+import { trashItems } from '../ops.ts';
+import { shortUA } from '../ua.ts';
+import { handleFsError, invalidateUsage, retireAccountFiles } from './fs.ts';
 import { activeShares } from './share.ts';
 import { followMovedFolders, rememberFolders } from '../follow.ts';
 
@@ -387,14 +394,23 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
    * Activity log, newest first. Filters: user (id, or "guest" for visitors), kind (a group of actions),
    * q (path / detail / IP / name), before (id, for "더 보기").
    */
-  app.get<{ Querystring: { limit?: string; before?: string; user?: string; kind?: string; action?: string; q?: string } }>('/api/admin/activity', async (req) => {
-    const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500);
+  type LogFilter = { before?: string; user?: string; kind?: string; action?: string; q?: string; from?: string; to?: string };
+  const logWhere = (query: LogFilter): { where: string; args: (string | number)[] } => {
+    const req = { query };
     const where: string[] = [];
     const args: (string | number)[] = [];
     const before = Number(req.query.before);
     if (before > 0) {
       where.push('a.id < ?');
       args.push(before);
+    }
+    if (Number(query.from) > 0) {
+      where.push('a.at >= ?');
+      args.push(Number(query.from));
+    }
+    if (Number(query.to) > 0) {
+      where.push('a.at < ?');
+      args.push(Number(query.to));
     }
     if (req.query.user === 'guest') where.push('a.user_id IS NULL');
     else if (Number(req.query.user) > 0) {
@@ -406,8 +422,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       read: ['browse', 'page', 'view', 'download', 'zip', 'search'],
       write: ['upload', 'upload-cancel', 'mkdir', 'rename', 'move', 'copy', 'unzip', 'edit', 'delete', 'restore', 'purge'],
       share: ['share', 'share-edit', 'share-delete', 'share-view', 'share-download', 'share-zip', 'share-unlock', 'share-unlock-fail', 'share-upload'],
-      admin: ['member-approve', 'member-reject', 'member-role', 'member-status', 'member-edit', 'member-folders', 'member-password', 'member-discord', 'member-delete', 'member-groups', 'member-limits', 'group-create', 'group-edit', 'group-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'backup', '2fa-reset', 'setup', 'ip-unblock', 'clear-log'],
-      fail: ['login-fail', 'share-unlock-fail', 'ip-blocked'],
+      admin: ['member-approve', 'member-reject', 'member-role', 'member-status', 'member-edit', 'member-folders', 'member-password', 'member-discord', 'member-delete', 'member-groups', 'member-limits', 'group-create', 'group-edit', 'group-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'backup', 'export-log', 'disk-ok', '2fa-reset', 'setup', 'ip-unblock', 'clear-log'],
+      fail: ['login-fail', 'share-unlock-fail', 'ip-blocked', 'disk-low'],
     };
     // One exact action ("올리기") narrows further than a kind.
     if (/^[a-z-]{1,40}$/.test(req.query.action ?? '')) {
@@ -430,15 +446,75 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
       args.push(like, like, like, like, like);
     }
-    const rows = db
-      .prepare(
-        `SELECT a.id, a.action, a.path, a.bytes, a.at, a.ip, a.country, a.ua, a.detail, a.user_id AS userId, u.username, u.role,
+    return { where: where.length ? `WHERE ${where.join(' AND ')}` : '', args };
+  };
+  const LOG = `SELECT a.id, a.action, a.path, a.bytes, a.at, a.ip, a.country, a.ua, a.detail, a.user_id AS userId, u.username, u.role,
                 CASE WHEN u.id IS NULL AND a.user_id IS NOT NULL THEN '(삭제된 회원)' ELSE u.name END AS name
-         FROM activity a LEFT JOIN users u ON u.id = a.user_id
-         ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY a.id DESC LIMIT ?`,
-      )
-      .all(...args, limit + 1) as { id: number }[];
+         FROM activity a LEFT JOIN users u ON u.id = a.user_id`;
+
+  // The same lines as a file for Excel, as many as there are.
+  app.get<{ Querystring: LogFilter }>('/api/admin/activity.csv', async (req, reply) => {
+    const { where, args } = logWhere(req.query);
+    const cell = (v: unknown) => {
+      let t = v === null || v === undefined ? '' : String(v);
+      // Typed by strangers (ids, file names): a cell must not become a formula.
+      if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`;
+      return /[",\n\r]/.test(t) ? `"${t.replaceAll('"', '""')}"` : t;
+    };
+    const when = (at: number) => `${localDate(new Date(at))} ${new Date(at).toTimeString().slice(0, 8)}`;
+    const rows = db.prepare(`${LOG} ${where} ORDER BY a.id DESC`).iterate(...args) as Iterable<{ action: string; path: string; bytes: number; at: number; ip: string | null; country: string | null; ua: string | null; detail: string | null; username: string | null; name: string | null }>;
+    audit(req, 'export-log');
+    function* lines() {
+      yield '\uFEFF시각,이름,아이디,한 일,위치,내용,크기(바이트),IP,나라,기기\r\n'; // the mark tells Excel it is UTF-8
+      let some = '';
+      for (const r of rows) {
+        some += `${[when(r.at), r.name ?? '방문자', r.username, ACTION_NAMES[r.action] ?? r.action, r.path && `/${r.path}`, r.detail, r.bytes || '', r.ip, r.country, shortUA(r.ua)].map(cell).join(',')}\r\n`;
+        if (some.length > 64_000) {
+          yield some;
+          some = '';
+        }
+      }
+      yield some;
+    }
+    reply.header('content-disposition', contentDisposition('attachment', `aurora-활동기록-${localDate()}.csv`));
+    reply.header('cache-control', 'no-store');
+    return reply.type('text/csv; charset=utf-8').send(Readable.from(lines()));
+  });
+
+  app.get<{ Querystring: LogFilter & { limit?: string } }>('/api/admin/activity', async (req) => {
+    const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500);
+    const { where, args } = logWhere(req.query);
+    const rows = db.prepare(`${LOG} ${where} ORDER BY a.id DESC LIMIT ?`).all(...args, limit + 1) as { id: number }[];
     return { activity: rows.slice(0, limit), more: rows.length > limit };
+  });
+
+  // 저장 공간 → 같은 파일 찾기.
+  app.get('/api/admin/duplicates', async () => ({ report: lastDuplicates() }));
+  app.post('/api/admin/duplicates/scan', async (req, reply) => {
+    try {
+      return await runJob(currentUser(req)!.id, findDuplicates);
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
+  });
+  app.post<{ Body: { paths?: unknown } }>('/api/admin/duplicates/trash', async (req, reply) => {
+    try {
+      const u = currentUser(req)!;
+      const paths = Array.isArray(req.body?.paths) ? [...new Set(req.body.paths.map((p) => cleanRel(p)))].slice(0, 5000) : [];
+      if (!paths.length) throw new PathError(400, '파일을 골라 주세요.');
+      // One of each must be left, as it is on the disk now.
+      if (!safeToTrash(paths)) throw new PathError(409, '그사이 바뀐 파일이 있어요. 다시 찾아 주세요.');
+      const n = trashItems(paths, u.id, (r) => {
+        forgetOwners(r);
+        audit(req, 'delete', { path: r, detail: '같은 파일 정리' });
+      });
+      forgetDuplicates(paths);
+      forgetFolderSizes();
+      invalidateUsage();
+      return { trashed: n };
+    } catch (err) {
+      return handleFsError(reply, err);
+    }
   });
 
   /** Top-level folders, for the permission picker. */

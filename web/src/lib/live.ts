@@ -37,7 +37,7 @@ const ALL = ['files', ...Object.keys(KEYS)] as Topic[];
  * NAS itself, last-seen times, download counts). Forms that are being edited (settings, terms, permissions) are
  * left out so a refetch never resets what someone is typing.
  */
-const POLLED = new Set(['list', 'recent', 'favorites', 'usage', 'me-usage', 'trash', 'shares', 'me', 'admin-users', 'admin-stats', 'admin-sessions', 'admin-activity', 'admin-blocks']);
+const POLLED = new Set(['list', 'recent', 'favorites', 'usage', 'me-usage', 'trash', 'shares', 'me', 'admin-users', 'admin-stats', 'admin-sessions', 'admin-activity', 'admin-blocks', 'my-sessions']);
 const POLL_MS = 60_000;
 
 /** Is it safe to reload the page now? Not while uploading, in a dialog or typing. */

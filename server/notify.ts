@@ -8,19 +8,20 @@ export const NOTIFY_GROUPS: Record<string, string[]> = {
   login: ['login', 'logout', 'password', 'profile', 'consent', 'withdraw', 'email-change', 'discord-link', '2fa-on', '2fa-off', '2fa-recovery', 'passkey-add', 'passkey-delete', 'find-id', 'password-reset-request', 'password-reset'],
   fail: ['login-fail', 'share-unlock-fail'],
   block: ['ip-blocked'],
-  server: ['server-start', 'server-stop', 'server-crash'],
+  server: ['server-start', 'server-stop', 'server-crash', 'disk-low', 'disk-ok'],
   signup: ['signup', 'email-verified'],
   read: ['browse', 'page', 'view', 'download', 'zip', 'search'],
   write: ['upload', 'upload-cancel', 'mkdir', 'rename', 'move', 'copy', 'unzip', 'edit', 'delete', 'restore', 'purge'],
   share: ['share', 'share-edit', 'share-delete', 'share-view', 'share-download', 'share-zip', 'share-unlock', 'share-upload'],
   admin: [
     'member-approve', 'member-reject', 'member-role', 'member-status', 'member-edit', 'member-folders', 'member-password', 'member-discord',
-    'member-delete', 'member-groups', 'member-limits', 'group-create', 'group-edit', 'group-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'backup', '2fa-reset', 'setup', 'ip-unblock', 'clear-log',
+    'member-delete', 'member-groups', 'member-limits', 'group-create', 'group-edit', 'group-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'backup', 'export-log', '2fa-reset', 'setup', 'ip-unblock', 'clear-log',
   ],
 };
 
-const LABEL: Record<string, string> = {
-  visit: '사이트 접속',
+/** Every kind of line in the log, in words (Discord, and the file for Excel). */
+export const ACTION_NAMES: Record<string, string> = {
+  visit: '사이트 접속', preview: '링크 미리보기',
   login: '로그인', 'email-verified': '메일 인증 완료', 'email-change': '이메일 변경', 'discord-link': '디스코드 연결', '2fa-on': '2단계 인증 켬', '2fa-off': '2단계 인증 끔', '2fa-recovery': '복구 코드 새로 받음', '2fa-reset': '2단계 인증 풀어 줌', 'passkey-add': '패스키 만듦', 'passkey-delete': '패스키 지움', consent: '약관 동의', withdraw: '회원 탈퇴', 'login-fail': '로그인 실패', logout: '로그아웃', signup: '가입 신청', password: '비밀번호 변경', 'find-id': '아이디 찾기', 'password-reset-request': '비밀번호 찾기 코드 보냄', 'password-reset': '비밀번호 찾기로 새로 정함', profile: '이름 변경',
   browse: '폴더 열기', page: '화면 열기', view: '열어 보기', download: '내려받기', zip: 'zip 내려받기', search: '검색',
   upload: '올리기', 'upload-cancel': '올리기 취소', mkdir: '새 폴더', rename: '이름 바꾸기', move: '옮기기', copy: '복사', unzip: '압축 풀기', edit: '글 고치기', delete: '휴지통으로', restore: '되살리기', purge: '완전히 삭제',
@@ -29,7 +30,7 @@ const LABEL: Record<string, string> = {
   'member-approve': '가입 승인', 'member-reject': '가입 거절', 'member-role': '권한 변경', 'member-status': '정지/해제', 'member-edit': '회원 정보 변경',
   'member-folders': '볼 수 있는 폴더 변경', 'member-password': '비밀번호 새로 정함', 'member-discord': '디스코드 연결 끊음', 'member-delete': '계정 삭제',
   'member-groups': '회원의 그룹 변경', 'member-limits': '용량·속도 제한 변경', 'group-create': '그룹 만들기', 'group-edit': '그룹 수정', 'group-delete': '그룹 지우기', 'invite-create': '초대 코드 만들기', 'invite-delete': '초대 코드 지우기', settings: '설정 변경', 'session-end': '기기 로그아웃시킴',
-  'session-end-all': '모든 기기 로그아웃', backup: '백업 내려받기', 'server-start': '사이트 켜짐', 'server-stop': '사이트 꺼짐', 'server-crash': '사이트가 제대로 꺼지지 않았어요', maintenance: '유지보수 실행', setup: '설치 마법사 완료', 'ip-blocked': 'IP 차단', 'ip-unblock': 'IP 차단 풀기', 'clear-log': '활동 기록 지움',
+  'session-end-all': '모든 기기 로그아웃', backup: '백업 내려받기', 'export-log': '활동 기록 저장', 'disk-low': '디스크가 거의 찼어요', 'disk-ok': '디스크에 여유가 생겼어요', 'server-start': '사이트 켜짐', 'server-stop': '사이트 꺼짐', 'server-crash': '사이트가 제대로 꺼지지 않았어요', maintenance: '유지보수 실행', setup: '설치 마법사 완료', 'ip-blocked': 'IP 차단', 'ip-unblock': 'IP 차단 풀기', 'clear-log': '활동 기록 지움',
 };
 
 // One hue per group so a glance at the channel tells them apart; a few actions inside a group get their own shade.
@@ -53,6 +54,8 @@ const ACTION_COLOR: Record<string, number> = {
   'server-start': 0x22c55e, // green
   'server-stop': 0x94a3b8, // gray
   'server-crash': 0xdc2626, // red
+  'disk-low': 0xf97316, // orange
+  'disk-ok': 0x22c55e, // green
 };
 
 const groupOf = (action: string) => Object.keys(NOTIFY_GROUPS).find((g) => NOTIFY_GROUPS[g].includes(action));
@@ -117,10 +120,11 @@ export function embed(e: NotifyEvent): Embed {
   const group = groupFor(e) ?? 'admin';
   const lines = [e.path ? `\`/${e.path.replaceAll('`', 'ˋ').slice(0, 300)}\`` : '', e.action === 'page' ? '' : plain((e.detail ?? '').slice(0, 500)), e.bytes ? fmtBytes(e.bytes) : ''].filter(Boolean);
   return {
-    title: (e.action === 'page' && e.detail && `${e.detail} 접속`) || (e.action === 'browse' && (e.who === null ? '공유 링크 열기' : placeLabel(e.path ?? '', e.admin === true))) || (LABEL[e.action] ?? e.action),
+    title: (e.action === 'page' && e.detail && `${e.detail} 접속`) || (e.action === 'browse' && (e.who === null ? '공유 링크 열기' : placeLabel(e.path ?? '', e.admin === true))) || (ACTION_NAMES[e.action] ?? e.action),
     description: lines.join('\n') || undefined,
     color: ACTION_COLOR[e.action] ?? COLOR[group],
-    fields: [
+    // What the site noticed by itself has no "who".
+    fields: e.action.startsWith('disk-') ? [] : [
       { name: '누가', value: e.who ? plain(e.who) : '방문자', inline: true },
       { name: '어디서', value: e.ip ? `${e.ip}${e.country ? ` (${e.country})` : ''}` : '—', inline: true },
       { name: '기기', value: plain(shortUA(e.ua)), inline: true },
@@ -247,7 +251,7 @@ export async function serverAlert(
     } else {
       description = '정상적으로 켜졌어요.';
     }
-    const item: Embed = { title: LABEL[action], description, color: ACTION_COLOR[action], fields, timestamp: new Date().toISOString() };
+    const item: Embed = { title: ACTION_NAMES[action], description, color: ACTION_COLOR[action], fields, timestamp: new Date().toISOString() };
     if (kind === 'start') {
       queue.push({ item, tries: 0 });
       return schedule();

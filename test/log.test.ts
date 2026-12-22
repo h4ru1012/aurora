@@ -59,7 +59,7 @@ test('every action in the log has a name on the page, a name in Discord, a filte
   assert.ok(used.size > 50, `${used.size}`);
   const page = read('web/src/components/ActivityLog.tsx');
   const notifyTs = read('server/notify.ts');
-  const labels = notifyTs.slice(notifyTs.indexOf('const LABEL'), notifyTs.indexOf('const COLOR'));
+  const labels = notifyTs.slice(notifyTs.indexOf('const ACTION_NAMES'), notifyTs.indexOf('const COLOR'));
   const adminTs = read('server/routes/admin.ts');
   const kinds = adminTs.slice(adminTs.indexOf('const kinds'), adminTs.indexOf('// One exact action'));
   const named = (src: string, a: string) => new RegExp(`(?:'${a}'|\\b${a}): ['{]`).test(src);
@@ -158,4 +158,18 @@ test('an alert taken back before it went out sends nothing at all', async () => 
   retract(notify({ ...base, action: 'browse', path: '사진' }));
   await new Promise((r) => setTimeout(r, 300));
   assert.equal(posted, before);
+});
+
+test('daily copies: one a day, the oldest go; a full disk is told once, and again only after there was room', async () => {
+  const { autoBackups, BACKUPS, checkDisk, dailyBackup } = await import('../server/upkeep.ts');
+  fs.mkdirSync(BACKUPS, { recursive: true });
+  for (const d of ['01', '02', '03']) fs.writeFileSync(path.join(BACKUPS, `aurora-2026-01-${d}.db`), 'old');
+  updateSettings({ backupKeep: 3, diskAlertPercent: 90 });
+  assert.ok(dailyBackup());
+  assert.equal(dailyBackup(), null);
+  assert.deepEqual(autoBackups().map((b) => b.name).slice(1), ['aurora-2026-01-03.db', 'aurora-2026-01-02.db']);
+  const disk = (used: number) => ({ blocks: 1000, bsize: 1024 ** 3, bavail: 1000 - used * 10 }) as fs.StatsFs;
+  assert.deepEqual([checkDisk(disk(80)), checkDisk(disk(95)), checkDisk(disk(96)), checkDisk(disk(89.5)), checkDisk(disk(95)), checkDisk(disk(50)), checkDisk(disk(95))], [false, true, false, false, false, false, true]);
+  updateSettings({ diskAlertPercent: 0 });
+  assert.equal(checkDisk(disk(99)), false);
 });

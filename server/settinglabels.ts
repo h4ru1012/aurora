@@ -36,6 +36,8 @@ export const SETTING_LABEL: Record<keyof Settings, string> = {
   emailVerification: '이메일 인증',
   discordLinkRequired: '회원 디스코드 연결 받기',
   updateCheck: '새 버전 알림',
+  backupKeep: '자동 백업 남길 개수',
+  diskAlertPercent: '디스크 알림(%)',
   skyCity: '하늘 배너 위치',
   skyName: '하늘 배너 위치 이름',
   skyLat: '하늘 위도',

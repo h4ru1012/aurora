@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, FolderOpen, HardDrive, Layers, PieChart, RefreshCw, Server } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { DuplicatesCard } from '@/components/Duplicates';
 import { FileIcon } from '@/components/FileIcon';
 import { SkyCredit, useSky } from '@/components/SkyBanner';
 import { Skeleton } from '@/components/ui/misc';
@@ -281,6 +282,9 @@ export function StoragePage() {
             {data.byKind && <KindsCard byKind={data.byKind} />}
             {data.app && <AppCard app={data.app} />}
             <DiskCard data={data} />
+          </div>
+          <div className="mt-4">
+            <DuplicatesCard />
           </div>
           {data.partial && <p className="mt-3 text-[12px] text-muted-foreground">파일이 아주 많아서 200만 개까지만 셌어요. 실제 용량은 이보다 커요.</p>}
         </>

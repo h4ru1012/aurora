@@ -61,6 +61,7 @@ interface System {
   paths: { files: string; data: string };
   disk: { total: number; free: number };
   db: { bytes: number };
+  backups: { name: string; size: number; at: number }[];
   thumbs: { bytes: number; files: number };
   counts: {
     users: number;
@@ -111,6 +112,8 @@ interface Settings {
   emailVerification: boolean;
   discordLinkRequired: boolean;
   updateCheck: boolean;
+  backupKeep: number;
+  diskAlertPercent: number;
   skyCity: string;
   skyName: string;
   skyLat: number;
@@ -361,6 +364,7 @@ function Overview() {
           <Progress value={pct} tone={pct > 90 ? 'danger' : 'primary'} className="h-2" />
           <div className="mt-4 divide-y divide-border">
             <Row label="데이터베이스">{formatBytes(s.db.bytes)}</Row>
+            <Row label="자동 백업">{s.backups.length ? <>{s.backups.length}개 · 마지막 <Ago ms={s.backups[0].at} /></> : '아직 없음'}</Row>
             <Row label="썸네일 캐시">{formatBytes(s.thumbs.bytes)}</Row>
             <Row label="올리는 중인 파일">{s.counts.uploadsActive}개</Row>
           </div>
@@ -512,7 +516,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 }
 
 const NOTIFY_GROUPS = [
-  { value: 'server', label: '사이트 켜짐·꺼짐', hint: '켜질 때, 멈출 때, 제대로 꺼지지 않았다가 다시 켜졌을 때' },
+  { value: 'server', label: '사이트 켜짐·꺼짐', hint: '켜질 때, 멈출 때, 제대로 꺼지지 않았다가 다시 켜졌을 때, 디스크가 거의 찼을 때' },
   { value: 'visit', label: '사이트 접속', hint: '누가 사이트를 열었을 때 (같은 사람은 30분에 한 번)' },
   { value: 'fail', label: '로그인 실패', hint: '비밀번호 틀림, 공유 링크 비밀번호 틀림' },
   { value: 'block', label: 'IP 차단', hint: '너무 많이 틀려서 IP 가 막혔을 때' },
@@ -839,7 +843,7 @@ function SettingsForm() {
   if (!f || !data) return <Skeleton className="h-[480px] rounded-2xl" />;
   const dirty = JSON.stringify(f) !== JSON.stringify(data.settings) || bump;
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setF({ ...f, [k]: v });
-  const num = (k: 'trashDays' | 'maxUploadGB' | 'shareDefaultDays' | 'loginMaxFailures' | 'loginFailWindowMinutes') => (e: React.ChangeEvent<HTMLInputElement>) => set(k, Number(e.target.value.replace(/\D/g, '')) || 0);
+  const num = (k: 'backupKeep' | 'diskAlertPercent' | 'trashDays' | 'maxUploadGB' | 'shareDefaultDays' | 'loginMaxFailures' | 'loginFailWindowMinutes') => (e: React.ChangeEvent<HTMLInputElement>) => set(k, Number(e.target.value.replace(/\D/g, '')) || 0);
 
   return (
     <form
@@ -949,6 +953,17 @@ function SettingsForm() {
 
         <Field label="새 버전 알림" hint="서버가 매시 정각에 ghcr.io 에 Aurora 새 버전이 있는지 물어봐요(이 사이트에 대한 것은 보내지 않아요). 새 버전이 나오면 최고관리자 화면 위쪽에 알려요.">
           <Switch checked={f.updateCheck} onCheckedChange={(v) => set('updateCheck', v)} />
+        </Field>
+
+        <Field label="자동 백업" hint="하루에 한 번 회원·설정·기록이 든 데이터베이스를 데이터 폴더의 backups 에 복사해 둬요. 0 이면 만들지 않아요. 실제 파일은 들어 있지 않고, 같은 디스크에 있으니 데이터 폴더는 NAS 백업으로도 지켜 주세요.">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            최근 <Input inputMode="numeric" value={f.backupKeep} onChange={num('backupKeep')} className="h-11 w-20" aria-label="남길 개수" /> 개 남기기
+          </div>
+        </Field>
+        <Field label="디스크 알림" hint="디스크가 이만큼 차면 활동 기록에 남기고 디스코드로 알려요('사이트 켜짐·꺼짐' 알림을 켰을 때). 0 이면 알리지 않아요.">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Input inputMode="numeric" value={f.diskAlertPercent} onChange={num('diskAlertPercent')} className="h-11 w-20" aria-label="디스크 알림 퍼센트" /> % 이상 찼을 때
+          </div>
         </Field>
 
         <SectionTitle icon={<CloudSun />} title="하늘 배너" />

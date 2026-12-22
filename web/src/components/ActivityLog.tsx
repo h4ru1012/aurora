@@ -34,6 +34,7 @@ import {
   Database,
   AppWindow,
   Copy,
+  HardDrive,
   FilePen,
   PackageOpen,
 } from 'lucide-react';
@@ -41,7 +42,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Avatar } from './AppShell';
 import { Button } from './ui/button';
 import { EmptyState, Skeleton, Spinner } from './ui/misc';
-import { api, type ActivityRow, type User } from '@/lib/api';
+import { Input } from './ui/input';
+import { api, startDownload, type ActivityRow, type User } from '@/lib/api';
 import { countryName, describeUA, isLanIp } from '@/lib/ua';
 import { cn, formatBytes } from '@/lib/utils';
 
@@ -118,6 +120,9 @@ const ACTIONS: Record<string, { label: string; icon: ReactNode; tone: Tone }> = 
   'session-end-all': { label: '모든 기기 로그아웃', icon: <Laptop />, tone: 'admin' },
   maintenance: { label: '유지보수 실행', icon: <Wrench />, tone: 'admin' },
   backup: { label: '백업 내려받기', icon: <Database />, tone: 'admin' },
+  'export-log': { label: '활동 기록 저장', icon: <Download />, tone: 'admin' },
+  'disk-low': { label: '디스크가 거의 참', icon: <HardDrive />, tone: 'fail' },
+  'disk-ok': { label: '디스크에 여유 생김', icon: <HardDrive />, tone: 'admin' },
   '2fa-reset': { label: '2단계 인증 풀어 줌', icon: <ShieldAlert />, tone: 'admin' },
   setup: { label: '설치 마법사 완료', icon: <Settings />, tone: 'admin' },
   'clear-log': { label: '활동 기록 지움', icon: <Trash2 />, tone: 'admin' },
@@ -192,7 +197,7 @@ function Row({ r }: { r: ActivityRow }) {
     : /^컨테이너\/[^/]+$/.test(r.path) ? (r.role === 'admin' ? '컨테이너 열기' : '컨테이너 접속')
     : null;
   const a = place ? { ...known, label: place } : known;
-  const who = r.name ?? (r.action === 'login-fail' ? '알 수 없는 사람' : '방문자');
+  const who = r.name ?? (r.action === 'login-fail' ? '알 수 없는 사람' : r.action.startsWith('disk-') ? '서버' : '방문자');
   return (
     <li className={cn('border-b border-border/60 last:border-b-0', open && 'bg-tint/[0.02]')}>
       <button
@@ -267,22 +272,24 @@ export function ActivityLog({ mine = false }: { mine?: boolean } = {}) {
   const [user, setUser] = useState('');
   const [qInput, setQInput] = useState('');
   const [q, setQ] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   useEffect(() => {
     const t = setTimeout(() => setQ(qInput.trim()), 300);
     return () => clearTimeout(t);
   }, [qInput]);
 
   const { data: users } = useQuery({ queryKey: ['admin-users'], queryFn: () => api.get<{ users: User[] }>('/api/admin/users'), enabled: !mine });
+  // The chosen days as this browser's midnights ("to" up to the end of that day).
+  const midnight = (day: string, plus: number) => new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8)) + plus).getTime();
+  const filters: [string, string][] = Object.entries({ kind, action, user, q, from: from && String(midnight(from, 0)), to: to && String(midnight(to, 1)) }).filter(([, v]) => v);
   const log = useInfiniteQuery({
-    queryKey: ['admin-activity', mine, kind, action, user, q],
+    queryKey: ['admin-activity', mine, kind, action, user, q, from, to],
     initialPageParam: 0,
     queryFn: ({ pageParam }) => {
       const p = new URLSearchParams({ limit: '100' });
       if (pageParam) p.set('before', String(pageParam));
-      if (kind) p.set('kind', kind);
-      if (action) p.set('action', action);
-      if (user) p.set('user', user);
-      if (q) p.set('q', q);
+      for (const [k, v] of filters) p.set(k, v);
       return api.get<{ activity: ActivityRow[]; more: boolean }>(mine ? `/api/me/activity?${p}` : `/api/admin/activity?${p}`);
     },
     getNextPageParam: (last) => (last.more ? last.activity[last.activity.length - 1]?.id : undefined),
@@ -363,6 +370,13 @@ export function ActivityLog({ mine = false }: { mine?: boolean } = {}) {
             className="h-10 w-full rounded-xl border border-border bg-tint/[0.03] pl-9 pr-3 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:border-primary/60"
           />
         </label>
+        <span className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+          <Input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} aria-label="이날부터" className="h-10 w-[142px] rounded-xl text-[13px]" />~
+          <Input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} aria-label="이날까지" className="h-10 w-[142px] rounded-xl text-[13px]" />
+        </span>
+        <Button variant="glass" className="h-10 rounded-xl" onClick={() => startDownload(`/api/admin/activity.csv?${new URLSearchParams(filters)}`)} title="지금 고른 기록을 엑셀에서 열 수 있는 파일로 받아요">
+          <Download /> 저장
+        </Button>
         {log.isFetching && !log.isFetchingNextPage && <Spinner className="size-4" />}
       </div>
       )}

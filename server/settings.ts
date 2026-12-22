@@ -96,6 +96,10 @@ const defaults = {
   discordLinkRequired: true,
   /** Ask ghcr.io now and then whether a newer Aurora is out (only the 최고관리자 is told). */
   updateCheck: true,
+  /** A copy of the database every day, and how many of them stay (0 = none are made). */
+  backupKeep: 7,
+  /** Told in Discord and the log when the disk is this full (percent; 0 = never). */
+  diskAlertPercent: 90,
   /**
    * The sky banner follows this place: a key of SKY_CITIES, or 'custom' for skyName / skyLat / skyLon.
    * skyWeather: the server asks Open-Meteo (only the place's coordinates) for the weather there.
@@ -205,6 +209,18 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
         const n = int(v, 1, 365);
         if (n === null) throw new Error('휴지통 보관 기간은 1~365일이에요.');
         next.trashDays = n;
+        break;
+      }
+      case 'backupKeep': {
+        const n = int(v, 0, 90);
+        if (n === null) throw new Error('자동 백업은 0~90개까지 남길 수 있어요.');
+        next.backupKeep = n;
+        break;
+      }
+      case 'diskAlertPercent': {
+        const n = int(v, 0, 99);
+        if (n === null) throw new Error('디스크 알림은 0~99% 로 정해 주세요. (0 = 끔)');
+        next.diskAlertPercent = n;
         break;
       }
       case 'maxUploadGB': {
