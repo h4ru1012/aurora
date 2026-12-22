@@ -159,6 +159,8 @@
 
 @theme inline {
   --font-sans: "Noto Sans KR Variable", system-ui, sans-serif;
+  /* Even widths for letters and digits; Korean stays Noto Sans KR. */
+  --font-mono: ui-monospace, SFMono-Regular, Consolas, Menlo, "Noto Sans KR Variable", monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-text-2: var(--text-2);

@@ -5,6 +5,7 @@ import { Spinner } from '@/components/ui/misc';
 import { SkyTestPanel } from '@/components/SkyTestPanel';
 import { afterLogin, useMe } from '@/lib/query';
 import { FilesPage, RecentPage, SearchPage } from '@/pages/Files';
+import { PhotosPage } from '@/pages/Photos';
 import { StoragePage } from '@/pages/Storage';
 import { LoginPage } from '@/pages/Login';
 import { MePage, SharesPage, TrashPage } from '@/pages/Other';
@@ -79,6 +80,7 @@ export function App() {
         <Route path="/container/*" element={<RequireUser><FilesPage box /></RequireUser>} />
         <Route path="/search" element={<RequireUser><SearchPage /></RequireUser>} />
         <Route path="/recent" element={<RequireUser><RecentPage /></RequireUser>} />
+        <Route path="/photos" element={<RequireUser><PhotosPage /></RequireUser>} />
         <Route path="/storage" element={<RequireUser admin><StoragePage /></RequireUser>} />
         <Route path="/me" element={<RequireUser><MePage /></RequireUser>} />
         <Route path="/shares" element={<RequireUser><SharesPage /></RequireUser>} />

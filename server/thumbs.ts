@@ -189,6 +189,14 @@ export interface MediaInfo {
   codec?: string;
 }
 
+/** When a photo or video says it was taken (null: it doesn't). */
+export async function takenAt(abs: string): Promise<number | null> {
+  if (kindOf(abs, false) === 'video') return (await mediaInfo(abs)).takenAt ?? null;
+  const ex = (await exifr.parse(abs, ['DateTimeOriginal', 'CreateDate']).catch(() => null)) as { DateTimeOriginal?: unknown; CreateDate?: unknown } | null;
+  const when = ex?.DateTimeOriginal ?? ex?.CreateDate;
+  return when instanceof Date && !Number.isNaN(when.getTime()) ? when.getTime() : null;
+}
+
 export async function mediaInfo(abs: string): Promise<MediaInfo> {
   const kind = kindOf(abs, false);
   const info: MediaInfo = {};

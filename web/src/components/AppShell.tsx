@@ -3,6 +3,7 @@ import {
   Box,
   Clock,
   HardDrive,
+  Images,
   Link2,
   LogOut,
   Search,
@@ -250,6 +251,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           </div>
         )}
         <NavItem to="/recent" icon={<Clock />} label="최근 파일" />
+        <NavItem to="/photos" icon={<Images />} label="사진" />
         {isAdmin && <NavItem to="/storage" icon={<PieChart />} label="저장 공간" />}
         {hasAnywhere(user, 'share') && <NavItem to="/shares" icon={<Link2 />} label="공유 링크" />}
         {(isAdmin || hasAnywhere(user, 'delete')) && <NavItem to="/trash" icon={<Trash2 />} label="휴지통" />}

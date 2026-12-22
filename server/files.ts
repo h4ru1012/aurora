@@ -158,7 +158,7 @@ export function setOwner(rel: string, userId: number, size = 0): void {
 
 /** A deleted item (and everything inside it) no longer belongs to anyone or counts toward a quota. */
 export function forgetOwners(rel: string): void {
-  db.prepare(`DELETE FROM file_owners WHERE ${UNDER}`).run(...under(rel));
+  for (const t of ['file_owners', 'media_index']) db.prepare(`DELETE FROM ${t} WHERE ${UNDER}`).run(...under(rel));
 }
 
 /**

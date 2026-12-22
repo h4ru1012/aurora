@@ -849,7 +849,7 @@ function folderIcons(paths: string[]): Map<string, string> {
 /** Keeps member permissions, favorites, share links and folder icons pointing at a renamed/moved item. */
 export function rewriteRefs(from: string, to: string): void {
   const cut = [...from].length + 1; // SQLite counts letters, not halves of an emoji
-  for (const table of ['user_folders', 'group_folders', 'favorites', 'shares', 'file_owners', 'folder_icons']) {
+  for (const table of ['user_folders', 'group_folders', 'favorites', 'shares', 'file_owners', 'folder_icons', 'media_index']) {
     db.prepare(`UPDATE OR IGNORE ${table} SET path = ? || substr(path, ?) WHERE ${UNDER}${table === 'shares' ? ' AND trash_id IS NULL' : ''}`).run(to, cut, ...under(from));
   }
   // Things deleted from inside it go back to where it is now.
@@ -917,7 +917,7 @@ export function retireAccountFiles(username: string): void {
   if (!r) return;
   dropRefs(r.from); // their links stop working; nobody else had permissions here anyway
   if (r.kept) rewriteRefs(r.from, r.to);
-  for (const table of ['user_folders', 'group_folders', 'favorites', 'shares', 'file_owners', 'folder_icons']) {
+  for (const table of ['user_folders', 'group_folders', 'favorites', 'shares', 'file_owners', 'folder_icons', 'media_index']) {
     db.prepare(`DELETE FROM ${table} WHERE ${UNDER}`).run(...under(r.from));
   }
   // Things of theirs still in the trash go back to the put-away folder, not to the live name.

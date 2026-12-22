@@ -1,10 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { Camera, ChevronLeft, ChevronRight, Download, Info, MapPin, X, CalendarDays, Ruler, HardDrive, Clock3, Aperture, Pencil } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Entry, MediaInfo } from '@/lib/api';
 import { cn, formatBytes, formatDate, formatDuration } from '@/lib/utils';
 import { FileIcon, KIND_LABEL } from './FileIcon';
 import { TextEditor } from './TextEditor';
+import { ZoomImage } from './ZoomImage';
+import { leftOffAt, noteWatched } from '@/lib/resume';
 import { Button } from './ui/button';
 import { Spinner } from './ui/misc';
 
@@ -31,10 +34,11 @@ function mayNotPlay(codec?: string): boolean {
 }
 
 /** A converted stream can't be seeked by the player itself: a bar of our own starts a new stream at that spot. */
-function ConvertedVideo({ at, duration, poster }: { at: (t: number) => string; duration?: number; poster: string }) {
-  const [t, setT] = useState(0);
+function ConvertedVideo({ at, duration, poster, path }: { at: (t: number) => string; duration?: number; poster: string; path: string }) {
+  const [t, setT] = useState(() => leftOffAt(path));
   const [now, setNow] = useState(0);
   const [drag, setDrag] = useState<number | null>(null);
+  const noted = useRef(0);
   const [failed, setFailed] = useState(false);
   const commit = () => {
     if (drag === null) return;
@@ -57,7 +61,13 @@ function ConvertedVideo({ at, duration, poster }: { at: (t: number) => string; d
           autoPlay
           playsInline
           className="max-h-[calc(100dvh-14rem)] max-w-full rounded-lg bg-black shadow-[0_30px_80px_rgba(0,0,0,0.5)]"
-          onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)}
+          onTimeUpdate={(e) => {
+            setNow(e.currentTarget.currentTime);
+            if (duration && Date.now() - noted.current > 4000) {
+              noted.current = Date.now();
+              noteWatched(path, t + e.currentTarget.currentTime, duration);
+            }
+          }}
           onError={() => setFailed(true)}
         />
       )}
@@ -120,7 +130,7 @@ function TextView({ url }: { url: string }) {
 }
 
 /** Give it the file's path as key: every file starts fresh. */
-function Stage({ entry, src, download, edit }: { entry: Entry; src: PreviewSource; download: boolean; edit: { on: boolean; onDirty: (d: boolean) => void; onDone: () => void } }) {
+function Stage({ entry, src, download, edit, onEnded }: { entry: Entry; src: PreviewSource; download: boolean; onEnded: () => void; edit: { on: boolean; onDirty: (d: boolean) => void; onDone: () => void } }) {
   const [failed, setFailed] = useState(false);
   const [converted, setConverted] = useState(false);
   const media = useQuery({
@@ -136,6 +146,9 @@ function Stage({ entry, src, download, edit }: { entry: Entry; src: PreviewSourc
     staleTime: 60_000,
   });
   const [useThumb, setUseThumb] = useState(false);
+  const noted = useRef(0);
+  const [resumed, setResumed] = useState(false);
+  const video = useRef<HTMLVideoElement>(null);
 
   const cantPlay = (
     <div className="grid place-items-center gap-4 text-center">
@@ -158,26 +171,39 @@ function Stage({ entry, src, download, edit }: { entry: Entry; src: PreviewSourc
     case 'image':
       if (failed) return cantPlay;
       return (
-        <img
+        <ZoomImage
           key={entry.path + useThumb}
           src={useThumb ? src.thumb(entry.path, 960) : src.file(entry.path)}
           alt={entry.name}
-          className="max-h-full max-w-full select-none rounded-lg object-contain shadow-[0_30px_80px_rgba(0,0,0,0.5)]"
           // HEIC/TIFF: the browser can't decode it, so show the server-made preview.
           onError={() => (useThumb ? setFailed(true) : setUseThumb(true))}
-          draggable={false}
         />
       );
     case 'video':
-      if (converted && src.play) return <ConvertedVideo at={(t) => src.play!(entry.path, t)} duration={media.data?.media.duration} poster={src.thumb(entry.path, 960)} />;
+      if (converted && src.play) return <ConvertedVideo at={(t) => src.play!(entry.path, t)} duration={media.data?.media.duration} poster={src.thumb(entry.path, 960)} path={entry.path} />;
       if (failed) return cantPlay;
       // A moment for the subtitle list: a track added after the video starts isn't turned on by itself.
       if (subs.isLoading) return <Spinner />;
       return (
         <div className="grid max-h-full max-w-full content-center justify-items-center gap-3">
           <video
+            ref={video}
             key={entry.path}
             src={src.file(entry.path)}
+            // Goes on where it was left (in this browser).
+            onLoadedMetadata={(e) => {
+              const t = leftOffAt(entry.path);
+              if (!t || t > e.currentTarget.duration - 5) return;
+              e.currentTarget.currentTime = t;
+              setResumed(true);
+              window.setTimeout(() => setResumed(false), 8000);
+            }}
+            onTimeUpdate={(e) => {
+              if (Date.now() - noted.current < 4000) return;
+              noted.current = Date.now();
+              noteWatched(entry.path, e.currentTarget.currentTime, e.currentTarget.duration);
+            }}
+            onEnded={(e) => noteWatched(entry.path, e.currentTarget.duration, e.currentTarget.duration)}
             poster={src.thumb(entry.path, 960)}
             controls
             autoPlay
@@ -193,6 +219,18 @@ function Stage({ entry, src, download, edit }: { entry: Entry; src: PreviewSourc
             {src.subtitle &&
               subs.data?.tracks.map((t, i) => <track key={t.path} kind="subtitles" src={src.subtitle!(t.path)} srcLang={t.lang} label={t.label} default={i === 0} />)}
           </video>
+          {resumed && (
+            <Button
+              variant="glass"
+              size="sm"
+              onClick={() => {
+                if (video.current) video.current.currentTime = 0;
+                setResumed(false);
+              }}
+            >
+              보던 곳부터 이어서 봐요 · 처음부터 보기
+            </Button>
+          )}
           {src.play && mayNotPlay(media.data?.media.codec) && (
             <Button variant="glass" size="sm" onClick={() => setConverted(true)}>
               소리나 화면이 안 나오면 변환해서 보기
@@ -205,7 +243,7 @@ function Stage({ entry, src, download, edit }: { entry: Entry; src: PreviewSourc
         <div className="glass-strong grid w-full max-w-md place-items-center gap-6 rounded-2xl p-8">
           <FileIcon kind="audio" name={entry.name} size="lg" className="size-24 rounded-3xl [&_svg]:size-10" />
           <div className="max-w-full truncate text-center font-semibold">{entry.name}</div>
-          <audio key={entry.path} src={src.file(entry.path)} controls autoPlay className="w-full" onError={() => setFailed(true)} />
+          <audio key={entry.path} src={src.file(entry.path)} controls autoPlay className="w-full" onEnded={onEnded} onError={() => setFailed(true)} />
           {failed && <p className="text-sm text-muted-foreground">재생할 수 없는 형식이에요.</p>}
         </div>
       );
@@ -329,7 +367,28 @@ export function Preview({
     setEditing(null);
     go();
   };
-  const close = () => leave(onClose);
+  // The phone's back button closes the viewer instead of leaving the folder: opening it is a step in the history.
+  const latest = useRef({ leave, onClose });
+  latest.current = { leave, onClose };
+  useEffect(() => {
+    const mark = Math.random();
+    const push = () => window.history.pushState({ ...window.history.state, viewer: mark }, '');
+    const first = window.setTimeout(push);
+    const onPop = () => {
+      if (window.history.state?.viewer === mark) return;
+      let left = false;
+      latest.current.leave(() => ((left = true), latest.current.onClose()));
+      if (!left) push(); // stayed because of unsaved text
+    };
+    window.addEventListener('popstate', onPop);
+    return () => {
+      window.clearTimeout(first);
+      window.removeEventListener('popstate', onPop);
+      // Closed another way (the file is gone): take the step back out.
+      if (window.history.state?.viewer === mark) window.history.back();
+    };
+  }, []);
+  const close = () => (window.history.state?.viewer ? window.history.back() : leave(onClose));
   const goTo = (i: number) => leave(() => onIndex(i));
   const prev = () => index > 0 && goTo(index - 1);
   const next = () => index < items.length - 1 && goTo(index + 1);
@@ -364,7 +423,8 @@ export function Preview({
   if (!entry) return null;
   const visual = entry.kind === 'image' || entry.kind === 'video';
 
-  return (
+  // Straight on the page: inside the content area it would lie under the sky and the search bar.
+  return createPortal(
     <div className="anim-fade force-dark fixed inset-0 z-50 flex bg-[#0b0b10]" role="dialog" aria-modal="true" aria-label={entry.name}>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 shrink-0 items-center gap-2 px-3 sm:px-5">
@@ -403,6 +463,7 @@ export function Preview({
             const player = t.closest('video, audio')?.getBoundingClientRect();
             // Two fingers, a slider, or the bottom of a player (its own seek bar): not a swipe to the next file.
             const own = e.touches.length > 1 || !!t.closest('input') || (!!player && e.touches[0].clientY > player.bottom - Math.max(70, player.height * 0.25));
+            // (A second finger takes back what the first one started.)
             touch.current = own ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY };
           }}
           onTouchEnd={(e) => {
@@ -415,7 +476,13 @@ export function Preview({
           }}
           onClick={(e) => e.target === e.currentTarget && close()}
         >
-          <Stage key={entry.path} entry={entry} src={src} download={mayDownload(entry)} edit={{ on: editing === entry.path, onDirty, onDone: () => leave(() => {}) }} />
+          <Stage key={entry.path} entry={entry} src={src} download={mayDownload(entry)}
+            // The next song of the folder.
+            onEnded={() => {
+              const i = items.findIndex((x, n) => n > index && x.kind === 'audio');
+              if (i >= 0) goTo(i);
+            }}
+            edit={{ on: editing === entry.path, onDirty, onDone: () => leave(() => {}) }} />
           {index > 0 && (
             <button
               onClick={prev}
@@ -470,6 +537,7 @@ export function Preview({
           <InfoPanel entry={entry} src={src} extra={extra?.(entry)} />
         </aside>
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }

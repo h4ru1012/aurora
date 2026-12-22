@@ -267,6 +267,18 @@ addColumn('user_folders', 'own_only', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('user_folders', 'until', 'INTEGER');
 // Who uploaded / created what (for "edit and delete only your own files").
 db.exec(`CREATE TABLE IF NOT EXISTS file_owners (path TEXT PRIMARY KEY, user_id INTEGER NOT NULL, at INTEGER NOT NULL)`);
+// Photos and videos by the day they were taken (photos.ts).
+db.exec(`
+  CREATE TABLE IF NOT EXISTS media_index (
+    path  TEXT PRIMARY KEY,
+    mtime REAL NOT NULL,
+    size  INTEGER NOT NULL,
+    kind  TEXT NOT NULL,
+    taken INTEGER NOT NULL,
+    seen  INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS media_index_taken ON media_index(taken DESC, path DESC);
+`);
 addColumn('file_owners', 'size', 'INTEGER NOT NULL DEFAULT 0');
 // Whose the things in the trash were, to give them back when restored. path = inside the item ('' = the item itself).
 db.exec(`CREATE TABLE IF NOT EXISTS trash_owners (trash_id TEXT NOT NULL, path TEXT NOT NULL, user_id INTEGER NOT NULL, at INTEGER NOT NULL, size INTEGER NOT NULL, PRIMARY KEY (trash_id, path))`);

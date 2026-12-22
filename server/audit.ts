@@ -119,6 +119,7 @@ const lastBrowse = new Map<string, { at: number; path: string; line: { id: numbe
 /** The tabs that aren't a folder, by address: their names in the log ("최근 파일 접속"). Same addresses as web App.tsx. */
 export const PAGES: Record<string, string> = {
   '/recent': '최근 파일',
+  '/photos': '사진',
   '/storage': '저장 공간',
   '/shares': '공유 링크',
   '/trash': '휴지통',

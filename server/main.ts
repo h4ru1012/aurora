@@ -23,6 +23,7 @@ import { fail, fsErrorMessage, sendStatus } from './util.ts';
 import { PathError } from './files.ts';
 import { auditVisit } from './audit.ts';
 import { eventRoutes } from './events.ts';
+import { photoRoutes, refreshPhotos } from './photos.ts';
 import { followMovedFolders } from './follow.ts';
 import { blockWholeSite, deviceCookie, purgeOldFailures } from './blocks.ts';
 import { purgeOldCodes } from './email.ts';
@@ -124,6 +125,7 @@ export async function buildApp() {
   await app.register(storageRoutes);
   await app.register(setupRoutes);
   await app.register(eventRoutes);
+  await app.register(photoRoutes);
 
   app.get('/healthz', async () => ({ ok: true }));
   // Lets phones and computers install the site like an app (home screen icon, its own window), under the site's name.
@@ -301,6 +303,9 @@ if (import.meta.main) {
   };
   setTimeout(() => void follow(), 5_000).unref();
   setInterval(() => void follow(), 5 * 60_000).unref();
+  // 사진 is ready before anyone opens it (only new and changed files are read).
+  setTimeout(() => void refreshPhotos(), 20_000).unref();
+  setInterval(() => void refreshPhotos(), 6 * 60 * 60_000).unref();
 
   // "Still running" mark: touched every minute, removed on a proper stop. Found at start = the last run
   // ended without a stop signal (power cut, crash, killed), and its time says when it was last alive.
