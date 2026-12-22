@@ -6,6 +6,7 @@ import exifr from 'exifr';
 import sharp from 'sharp';
 import { config } from './config.ts';
 import { kindOf } from './files.ts';
+import { decodeHeic } from './heic.ts';
 import { sha256 } from './util.ts';
 
 const THUMB_DIR = path.join(config.dataDir, 'thumbs');
@@ -117,12 +118,15 @@ export function pruneThumbs(days = 90): number {
   return n;
 }
 
+export const isHeic = (name: string) => /\.hei[cf]$/i.test(name);
+
 /** Path of a cached WebP thumbnail, generating it when needed; null if this file can't have one. */
 export function thumbnail(abs: string, size: number): Promise<string | null> {
   const st = fs.statSync(abs);
   const kind = kindOf(abs, false);
   if (kind !== 'image' && kind !== 'video') return Promise.resolve(null);
-  const key = sha256(`${abs}|${st.size}|${st.mtimeMs}|${size}`);
+  // ("|2": HEIC photos couldn't be read before, and that was remembered.)
+  const key = sha256(`${abs}|${st.size}|${st.mtimeMs}|${size}${isHeic(abs) ? '|2' : ''}`);
   const out = path.join(THUMB_DIR, key.slice(0, 2), `${key}.webp`);
   const seen = fs.statSync(out, { throwIfNoEntry: false });
   if (seen) {
@@ -144,9 +148,12 @@ export function thumbnail(abs: string, size: number): Promise<string | null> {
 
   const job = (kind === 'image' ? imageGate : videoGate)
     .run(async () => {
+      const raw = isHeic(abs) ? await decodeHeic(abs) : null;
       const input = kind === 'image' ? abs : await videoFrame(abs);
-      const buf = await sharp(input, { failOn: 'none', limitInputPixels: 268_402_689 })
-        .rotate() // honour EXIF orientation
+      const pic = raw
+        ? sharp(raw.data, { raw: { width: raw.width, height: raw.height, channels: 4 } }).removeAlpha()
+        : sharp(input, { failOn: 'none', limitInputPixels: 268_402_689 }).rotate(); // honour EXIF orientation
+      const buf = await pic
         .resize(size, size, { fit: 'inside', withoutEnlargement: true })
         .webp({ quality: 78 })
         .toBuffer();

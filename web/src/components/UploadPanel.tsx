@@ -38,8 +38,11 @@ export function UploadPanel() {
   }, [items.length]);
 
   if (!items.length) return null;
-  const total = active.reduce((n, i) => n + i.size, 0);
-  const sent = active.reduce((n, i) => n + i.sent, 0);
+  // Finished ones of the same batch count too, or the bar would jump back with each file that is done.
+  const batch = active[0]?.batch;
+  const together = items.filter((i) => i.batch === batch && (i.status === 'queued' || i.status === 'uploading' || i.status === 'done'));
+  const total = together.reduce((n, i) => n + i.size, 0);
+  const sent = together.reduce((n, i) => n + i.sent, 0);
   const pct = total ? (sent / total) * 100 : 100;
   const remaining = speed > 0 ? (total - sent) / speed : 0;
 

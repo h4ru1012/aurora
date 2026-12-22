@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Avatar } from '@/components/AppShell';
 import { ConfirmDialog, copyText, errorMessage } from '@/components/dialogs';
@@ -597,6 +598,7 @@ function MemberMenu({
   patch: (u: User, body: Record<string, unknown>, msg: string) => Promise<unknown>;
 }) {
   const self = u.id === me.id;
+  const navigate = useNavigate();
   // 최고관리자: only they change that account, and only they make or unmake admins.
   if (!self && (u.top || (u.role === 'admin' && !me.top))) {
     return (
@@ -634,9 +636,15 @@ function MemberMenu({
             </DropdownMenuItem>
           </>
         )}
-        <DropdownMenuItem onSelect={() => onPassword(u)}>
-          <KeyRound /> 비밀번호 새로 정하기
-        </DropdownMenuItem>
+        {self ? (
+          <DropdownMenuItem onSelect={() => navigate('/me')}>
+            <KeyRound /> 비밀번호·2단계 인증 (내 정보)
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuItem onSelect={() => onPassword(u)}>
+            <KeyRound /> 비밀번호 새로 정하기
+          </DropdownMenuItem>
+        )}
         {u.discord && (
           <DropdownMenuItem
             onSelect={() =>
@@ -651,7 +659,7 @@ function MemberMenu({
             <MessageCircle /> 디스코드 연결 끊기
           </DropdownMenuItem>
         )}
-        {u.twoFactorAt && (
+        {!self && u.twoFactorAt && (
           <DropdownMenuItem
             onSelect={() =>
               onConfirm({

@@ -1,6 +1,7 @@
 // Upload manager: resumable, parallel chunk uploads shared across the whole app.
 import { useSyncExternalStore } from 'react';
 import { ApiError, api } from './api';
+import { isJunk } from './kind';
 import { refreshFiles } from './query';
 
 export type UploadStatus = 'queued' | 'uploading' | 'done' | 'error' | 'canceled';
@@ -18,6 +19,8 @@ export interface UploadItem {
   /** Server-side upload id once started. */
   uploadId?: string;
   startedAt?: number;
+  /** Files added while others were still going belong together: the panel's bar is about all of them. */
+  batch: number;
 }
 
 interface ChunkTask {
@@ -60,6 +63,7 @@ class UploadManager {
   private configLoaded: Promise<void> | null = null;
   private snapshot: UploadItem[] = [];
   private seq = 0;
+  private batch = 0;
   private unloading = false;
 
   constructor() {
@@ -93,8 +97,9 @@ class UploadManager {
   }
 
   add(files: { file: File; sub?: string[] }[], dir: string) {
+    if (!this.items.some((i) => i.status === 'queued' || i.status === 'uploading')) this.batch++;
     for (const { file, sub = [] } of files) {
-      this.items.push({ key: `u${++this.seq}`, file, dir, sub, name: file.name, size: file.size, sent: 0, status: 'queued' });
+      this.items.push({ key: `u${++this.seq}`, file, dir, sub, name: file.name, size: file.size, sent: 0, status: 'queued', batch: this.batch });
     }
     this.emit();
     void this.loadConfig().then(() => this.pump());
@@ -115,16 +120,13 @@ class UploadManager {
   retry(key: string) {
     const item = this.items.find((i) => i.key === key);
     if (!item || (item.status !== 'error' && item.status !== 'canceled')) return;
+    if (!this.items.some((i) => i.status === 'queued' || i.status === 'uploading')) this.batch++;
+    item.batch = this.batch;
     item.status = 'queued';
     item.error = undefined;
     item.uploadId = undefined; // start() resumes from the saved id if the server still has it
     this.emit();
     this.pump();
-  }
-
-  clearFinished() {
-    this.items = this.items.filter((i) => i.status === 'queued' || i.status === 'uploading' || i.status === 'error');
-    this.emit();
   }
 
   clearAll() {
@@ -301,7 +303,8 @@ class UploadManager {
           } catch {
             // ignore
           }
-          this.forgetResume(item);
+          // Logged out or not allowed right now: what arrived stays, and '다시 시도' goes on from there.
+          if (xhr.status !== 401 && xhr.status !== 403) this.forgetResume(item);
           this.fail(item, message);
           resolve();
         } else {
@@ -334,7 +337,7 @@ export async function filesFromDrop(dt: DataTransfer): Promise<{ file: File; sub
   const walk = async (entry: FileSystemEntry, sub: string[]): Promise<void> => {
     if (entry.isFile) {
       const file = await new Promise<File>((res, rej) => (entry as FileSystemFileEntry).file(res, rej));
-      if (!/^(\.DS_Store|Thumbs\.db|desktop\.ini)$/i.test(file.name)) out.push({ file, sub });
+      if (!isJunk(file.name)) out.push({ file, sub });
     } else if (entry.isDirectory) {
       const reader = (entry as FileSystemDirectoryEntry).createReader();
       for (;;) {
@@ -350,7 +353,7 @@ export async function filesFromDrop(dt: DataTransfer): Promise<{ file: File; sub
 
 /** <input webkitdirectory> gives webkitRelativePath "folder/sub/file.jpg". */
 export function filesFromInput(list: FileList): { file: File; sub: string[] }[] {
-  return [...list].map((file) => {
+  return [...list].filter((file) => !isJunk(file.name)).map((file) => {
     const parts = (file.webkitRelativePath || file.name).split('/');
     return { file, sub: parts.slice(0, -1) };
   });

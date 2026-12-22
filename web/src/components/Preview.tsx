@@ -94,8 +94,8 @@ function TextView({ url }: { url: string }) {
       if (!res.ok && res.status !== 206) throw new Error('fail');
       const buf = await res.arrayBuffer();
       let text = new TextDecoder('utf-8', { fatal: false }).decode(buf);
-      // EUC-KR files show up full of replacement characters in UTF-8.
-      if ((text.match(/�/g)?.length ?? 0) > 20) {
+      // EUC-KR files show up full of replacement characters in UTF-8. (One at the very end is a letter cut in half.)
+      if (text.slice(0, -4).includes('\uFFFD')) {
         try {
           text = new TextDecoder('euc-kr').decode(buf);
         } catch {
@@ -375,12 +375,13 @@ export function Preview({
 
         <div
           className="relative flex min-h-0 flex-1 items-center justify-center px-3 pb-3 sm:px-20"
-          onTouchStart={(e) =>
-            (touch.current = {
-              x: e.touches[0].clientX,
-              y: e.touches[0].clientY,
-            })
-          }
+          onTouchStart={(e) => {
+            const t = e.target as HTMLElement;
+            const player = t.closest('video, audio')?.getBoundingClientRect();
+            // Two fingers, a slider, or the bottom of a player (its own seek bar): not a swipe to the next file.
+            const own = e.touches.length > 1 || !!t.closest('input') || (!!player && e.touches[0].clientY > player.bottom - Math.max(70, player.height * 0.25));
+            touch.current = own ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY };
+          }}
           onTouchEnd={(e) => {
             const t = touch.current;
             touch.current = null;

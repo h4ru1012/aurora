@@ -73,6 +73,8 @@ export function useLiveUpdates(): void {
     if (typeof EventSource === 'undefined') return;
     let es: EventSource | null = null;
     let wasClosed = false;
+    let again = 0;
+    let waitMs = 5000;
     const open = () => {
       if (es) return;
       es = new EventSource('/api/events');
@@ -96,12 +98,21 @@ export function useLiveUpdates(): void {
       es.onopen = () => {
         if (wasClosed) refresh(ALL);
         wasClosed = false;
+        waitMs = 5000;
       };
       es.onerror = () => {
         wasClosed = true;
+        // A lost connection comes back by itself, but an error answer (502 from a proxy while the server restarts)
+        // ends it for good: open a new one after a while, longer each time.
+        if (es?.readyState !== EventSource.CLOSED) return;
+        es = null;
+        window.clearTimeout(again);
+        again = window.setTimeout(() => !document.hidden && open(), waitMs);
+        waitMs = Math.min(waitMs * 2, 60_000);
       };
     };
     const close = () => {
+      window.clearTimeout(again);
       es?.close();
       es = null;
       wasClosed = true;
@@ -121,6 +132,7 @@ export function useLiveUpdates(): void {
     nextMinute();
     return () => {
       window.clearTimeout(poll);
+      window.clearTimeout(again);
       document.removeEventListener('visibilitychange', onVisible);
       es?.close();
       es = null;

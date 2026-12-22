@@ -14,7 +14,7 @@ import { sendStatus } from '../util.ts';
 export async function cdnRoutes(app: FastifyInstance): Promise<void> {
   // 관리 → 설정 can close the site's own CDN links once a CDN address is set.
   app.get<{ Params: { '*': string }; Querystring: { dl?: string } }>('/cdn/*', (req, reply) =>
-    config.cdnSitePath ? serveCdn(req, reply, req.params['*'] ?? '', req.query.dl === '1') : sendStatus(reply, 404),
+    config.cdnSitePath ? serveCdn(req, reply, req.params['*'] ?? '', req.query.dl === '1', 'site') : sendStatus(reply, 404),
   );
   app.options('/cdn/*', async (_req, reply) => preflight(reply));
 
@@ -52,7 +52,7 @@ export async function cdnHostOnly(req: FastifyRequest, reply: FastifyReply): Pro
     return sendStatus(reply, 404);
   }
   // Only <cdnDomain>/<path>: site-style /cdn/… paths are not taken here (unless a real folder has that name).
-  return serveCdn(req, reply, rel, new URLSearchParams(rawQuery).get('dl') === '1');
+  return serveCdn(req, reply, rel, new URLSearchParams(rawQuery).get('dl') === '1', 'own');
 }
 
 /** "cdn.example.com:443" → "cdn.example.com" (lowercased). */
@@ -74,10 +74,10 @@ function cdnFile(relInside: string): string | null {
   }
 }
 
-function serveCdn(req: FastifyRequest, reply: FastifyReply, relInside: string, download: boolean): FastifyReply | Promise<FastifyReply> {
+function serveCdn(req: FastifyRequest, reply: FastifyReply, relInside: string, download: boolean, cdn: 'site' | 'own'): FastifyReply | Promise<FastifyReply> {
   const abs = cdnFile(relInside); // null also when the CDN is turned off in settings
   if (!abs) return sendStatus(reply, 404);
-  return sendFile(req, reply, abs, { download, publicCache: true, cacheSeconds: 4 * 60 * 60, cors: true });
+  return sendFile(req, reply, abs, { download, publicCache: true, cacheSeconds: 4 * 60 * 60, cors: true, cdn });
 }
 
 function preflight(reply: FastifyReply): FastifyReply {

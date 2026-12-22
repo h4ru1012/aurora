@@ -13,14 +13,20 @@ const MIME: Record<string, string> = {
   avi: 'video/x-msvideo', ts: 'video/mp2t', mts: 'video/mp2t', m2ts: 'video/mp2t', '3gp': 'video/3gpp',
   mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac', wav: 'audio/wav', ogg: 'audio/ogg',
   opus: 'audio/ogg', pdf: 'application/pdf', zip: 'application/zip', json: 'application/json',
-  vtt: 'text/vtt; charset=utf-8',
+  vtt: 'text/vtt; charset=utf-8', woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf', otf: 'font/otf',
 };
 
 /** Shown as plain text so uploaded HTML/JS can never run on our origin. */
 const TEXT = new Set('txt md log csv xml yml yaml ini conf srt js ts tsx jsx css html htm py sh json'.split(' '));
 
-export function mimeOf(name: string): string {
+/** What web pages elsewhere load from the CDN. A script only from an address of its own, where it can't touch this site. */
+const PAGE_PARTS: Record<string, string> = { css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', xml: 'application/xml; charset=utf-8' };
+const SCRIPTS: Record<string, string> = { js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', wasm: 'application/wasm' };
+
+export function mimeOf(name: string, cdn: 'site' | 'own' | null = null): string {
   const ext = path.extname(name).slice(1).toLowerCase();
+  if (cdn && PAGE_PARTS[ext]) return PAGE_PARTS[ext];
+  if (cdn === 'own' && SCRIPTS[ext]) return SCRIPTS[ext];
   if (TEXT.has(ext)) return 'text/plain; charset=utf-8';
   return MIME[ext] ?? 'application/octet-stream';
 }
@@ -41,6 +47,8 @@ interface SendOptions {
   /** Public CDN files: shared cache + any site may load them. */
   publicCache?: boolean;
   cors?: boolean;
+  /** Served as CDN file: on the site's address or on the CDN's own (see mimeOf). */
+  cdn?: 'site' | 'own';
   /** Speed limit for this response (see throttle.ts). */
   throttle?: import('node:stream').Transform | null;
 }
@@ -67,7 +75,7 @@ export function sendFile(req: FastifyRequest, reply: FastifyReply, abs: string, 
   const st = fs.statSync(abs);
   if (!st.isFile()) throw Object.assign(new Error('not a file'), { code: 'ENOENT' });
   const name = opts.name ?? path.basename(abs);
-  const type = mimeOf(name);
+  const type = mimeOf(name, opts.cdn);
   const etag = `W/"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
 
   // Resuming a download ("only if it is still the same file"): a changed file is sent whole, or the pieces won't fit.

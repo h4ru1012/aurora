@@ -42,13 +42,32 @@ export function cleanRel(input: unknown): string {
 export function cleanName(input: unknown): string {
   if (typeof input !== 'string') throw new PathError(400, '이름이 올바르지 않아요.');
   const name = input.trim();
-  if (!name || name === '.' || name === '..' || /[/\\\x00-\x1f<>:"|?*]/.test(name) || isHiddenName(name) || name.length > 200) {
-    throw new PathError(400, '이름에 쓸 수 없는 글자가 있어요.');
-  }
+  if (!name || name === '.' || name === '..' || BAD_CHARS.test(name)) throw new PathError(400, '이름에 쓸 수 없는 글자가 있어요.');
+  if (isHiddenName(name)) throw new PathError(400, '시스템이 쓰는 이름이라 쓸 수 없어요.');
+  if (name.length > 200 || Buffer.byteLength(name) > NAME_BYTES) throw new PathError(400, '이름이 너무 길어요. 한글은 80자쯤까지 돼요.');
   return name;
 }
+const BAD_CHARS = /[/\\\x00-\x1f<>:"|?*]/;
+/** The longest name Linux keeps, in bytes (a Korean letter is three). */
+const NAME_BYTES = 255;
 
-const rootReal = () => fs.realpathSync(config.filesRoot);
+/** Cuts a name to fit, at the end of the part before the extension. */
+function fitName(name: string, room = NAME_BYTES): string {
+  if (Buffer.byteLength(name) <= room && name.length <= 200) return name;
+  const ext = path.extname(name).slice(0, 20);
+  const chars = [...name.slice(0, name.length - path.extname(name).length)];
+  while (chars.length && (Buffer.byteLength(chars.join('') + ext) > room || chars.length > 180)) chars.pop();
+  return chars.join('').trimEnd() + ext;
+}
+
+/** The name of something sent here from another system: what can't be in a name here is replaced, not refused. */
+export function incomingName(input: unknown): string {
+  if (typeof input !== 'string') throw new PathError(400, '이름이 올바르지 않아요.');
+  return cleanName(fitName(input.trim().replace(/[<>:"|?*\x00-\x1f]/g, '_')));
+}
+
+// .native: asks the system once; the plain one looks at every folder on the way by itself (very slow on Windows).
+const rootReal = () => fs.realpathSync.native(config.filesRoot);
 
 /** Absolute path for a clean relative path; guarantees it stays inside the files root (also via symlinks). */
 export function absPath(rel: string): string {
@@ -60,7 +79,7 @@ export function absPath(rel: string): string {
   let probe = abs;
   for (;;) {
     try {
-      const real = fs.realpathSync(probe);
+      const real = fs.realpathSync.native(probe);
       const r = rootReal();
       if (real !== r && !real.startsWith(r + path.sep)) throw new PathError(403, '접근할 수 없는 위치예요.');
       break;
@@ -139,8 +158,15 @@ export function setOwner(rel: string, userId: number, size = 0): void {
 
 /** A deleted item (and everything inside it) no longer belongs to anyone or counts toward a quota. */
 export function forgetOwners(rel: string): void {
-  db.prepare("DELETE FROM file_owners WHERE path = ? OR path LIKE ? ESCAPE '\\'").run(rel, `${rel.replace(/[\\%_]/g, '\\$&')}/%`);
+  db.prepare(`DELETE FROM file_owners WHERE ${UNDER}`).run(...under(rel));
 }
+
+/**
+ * SQL for "this path or anything under it", with under(rel) as its values. (Not LIKE: that takes "photos" and
+ * "Photos" for the same, which on the NAS are two folders. "0" is the character right after "/".)
+ */
+export const UNDER = '(path = ? OR (path > ? AND path < ?))';
+export const under = (rel: string): [string, string, string] => [rel, `${rel}/`, `${rel}0`];
 
 const ownerOf = (rel: string) => (db.prepare('SELECT user_id FROM file_owners WHERE path = ?').get(rel) as { user_id: number } | undefined)?.user_id;
 
@@ -202,6 +228,15 @@ export function assertChange(user: User, rel: string, perm: ChangePerm): void {
   if (g?.ownOnly && !owns(user.id, rel)) {
     throw new PathError(403, OWN_ONLY[perm]);
   }
+  // Moving or deleting a folder takes along everything in it: also what the admin hid from them or keeps from being changed.
+  if (perm !== 'rename') {
+    for (const inner of effectiveGrants(user.id)) {
+      if (!inner.path.startsWith(`${rel}/`)) continue;
+      if (!inner.perms.includes(perm) || (inner.ownOnly && !owns(user.id, inner.path))) {
+        throw new PathError(403, `이 폴더 안에 내가 ${perm === 'move' ? '옮길' : '지울'} 수 없는 것이 있어서 통째로는 안 돼요. 안에 있는 것을 하나씩 해 주세요.`);
+      }
+    }
+  }
 }
 
 /** What the UI should offer in this folder. */
@@ -241,13 +276,21 @@ export interface Entry {
 
 export function statEntry(rel: string, name: string): Entry | null {
   try {
-    const st = fs.statSync(absPath(rel));
+    return entryAt(absPath(rel), rel, name);
+  } catch {
+    return null;
+  }
+}
+
+function entryAt(abs: string, rel: string, name: string): Entry | null {
+  try {
+    const st = fs.statSync(abs);
     const isDir = st.isDirectory();
     if (!isDir && !st.isFile()) return null;
     let count: number | undefined;
     if (isDir) {
       try {
-        count = fs.readdirSync(absPath(rel)).filter((n) => !isHiddenName(n)).length;
+        count = fs.readdirSync(abs).filter((n) => !isHiddenName(n)).length;
       } catch {
         count = undefined;
       }
@@ -273,9 +316,15 @@ export function listDir(user: User, rel: string): Entry[] {
 
 /** Folder contents without any permission check (callers check first). */
 export function listPath(rel: string): Entry[] {
-  const names = fs.readdirSync(absPath(rel)).filter((n) => !isHiddenName(n));
-  return names
-    .map((n) => statEntry(rel ? `${rel}/${n}` : n, n))
+  const dir = absPath(rel);
+  return fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter((d) => !isHiddenName(d.name))
+    .map((d) => {
+      const child = rel ? `${rel}/${d.name}` : d.name;
+      // Only a link can lead outside the files root; anything else is where its folder is.
+      return d.isFile() || d.isDirectory() ? entryAt(path.join(dir, d.name), child, d.name) : statEntry(child, d.name);
+    })
     .filter((e): e is Entry => e !== null);
 }
 
@@ -285,7 +334,8 @@ export function freeName(dirAbs: string, name: string): string {
   const ext = path.extname(name);
   const base = name.slice(0, name.length - ext.length);
   for (let i = 1; i < 10_000; i++) {
-    const candidate = `${base} (${i})${ext}`;
+    const tail = ` (${i})${ext}`;
+    const candidate = Buffer.byteLength(base + tail) > NAME_BYTES ? fitName(base + ext, NAME_BYTES - 7).slice(0, -ext.length || undefined) + tail : base + tail;
     if (!fs.existsSync(path.join(dirAbs, candidate))) return candidate;
   }
   throw new PathError(409, '같은 이름이 너무 많아요.');

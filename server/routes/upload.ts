@@ -6,8 +6,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { currentUser, requireUser, users } from '../auth.ts';
 import type { User } from '../db.ts';
 import { config } from '../config.ts';
-import { absPath, assertCan, cleanName, cleanRel, freeName, internalPath, PathError, setOwner, statEntry } from '../files.ts';
-import { moveFs } from '../ops.ts';
+import { absPath, assertCan, cleanRel, freeName, incomingName, internalPath, PathError, setOwner, statEntry } from '../files.ts';
+import { moveFs, newAt } from '../ops.ts';
 import { fail, randomId } from '../util.ts';
 import { countReceived, receiveLink } from './share.ts';
 import { BLOCKED_MESSAGE, isBlockedReq } from '../blocks.ts';
@@ -176,6 +176,7 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
     fs.rmSync(statePath(s.id), { force: true });
     states.delete(s.id);
     const rel = dirRel ? `${dirRel}/${name}` : name;
+    newAt(rel);
     setOwner(rel, s.userId, s.size);
     addFolderSize(rel, s.size);
     if (s.via) {
@@ -264,8 +265,8 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
       return await start(req, reply, {
         owner: currentUser(req)!,
         dirRel: cleanRel(dir),
-        name: cleanName(name),
-        sub: Array.isArray(sub) ? sub.map((p) => cleanName(p)) : [],
+        name: incomingName(name),
+        sub: Array.isArray(sub) ? sub.map((p) => incomingName(p)) : [],
         size,
         mtime,
       });
@@ -391,8 +392,8 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
       return await start(req, reply, {
         owner,
         dirRel: link.path,
-        sub: from ? [cleanName(from)] : [],
-        name: cleanName(req.body?.name),
+        sub: from ? [incomingName(from.replaceAll('/', '_').replaceAll('\\', '_'))] : [],
+        name: incomingName(req.body?.name),
         size: req.body?.size,
         mtime: req.body?.mtime,
         via: link.id,

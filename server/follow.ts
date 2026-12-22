@@ -26,7 +26,7 @@ addColumn('folder_ids', 'birth', 'TEXT');
 function referencedPaths(): string[] {
   const out = new Set<string>();
   for (const table of ['user_folders', 'group_folders', 'shares', 'favorites']) {
-    for (const r of db.prepare(`SELECT DISTINCT path FROM ${table}`).all() as { path: string }[]) if (r.path) out.add(r.path);
+    for (const r of db.prepare(`SELECT DISTINCT path FROM ${table}${table === 'shares' ? ' WHERE trash_id IS NULL' : ''}`).all() as { path: string }[]) if (r.path) out.add(r.path);
   }
   for (const r of db.prepare('SELECT folders FROM invites').all() as { folders: string }[]) {
     try {

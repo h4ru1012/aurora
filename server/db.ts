@@ -275,6 +275,11 @@ addColumn('trash', 'owners_kept', 'INTEGER');
 // Share links that stop after so many downloads (NULL = no limit).
 addColumn('shares', 'max_downloads', 'INTEGER');
 addColumn('shares', 'mode', 'TEXT');
+// The shared thing is in the trash (this item, at this place inside it): the link sleeps until it is put back.
+addColumn('shares', 'trash_id', 'TEXT');
+addColumn('shares', 'trash_rel', 'TEXT');
+// Since when a file isn't on the disk any more (deleted on the NAS itself): it stops counting toward the quota.
+addColumn('file_owners', 'missing_at', 'INTEGER');
 addColumn('invite_uses', 'outcome', 'TEXT'); // 'rejected' | 'deleted' once the account is gone
 // Audit log: where and from what device.
 addColumn('activity', 'ip', 'TEXT');
@@ -301,6 +306,7 @@ export interface Share {
   max_downloads: number | null;
   /** 'receive' = a 받기 링크: visitors may only send files into the folder (downloads counts files received). */
   mode: string | null;
+  trash_id: string | null;
 }
 
 export interface TrashItem {

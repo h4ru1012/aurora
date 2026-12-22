@@ -340,10 +340,12 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // Add or change one's e-mail: a code goes to the new address; it counts once typed in.
-  app.post<{ Body: { email?: unknown } }>('/api/me/email', { preHandler: requireUser }, async (req, reply) => {
+  app.post<{ Body: { email?: unknown; password?: unknown } }>('/api/me/email', { preHandler: requireUser }, async (req, reply) => {
     const u = currentUser(req)!;
     const email = cleanEmail(req.body?.email);
     if (!EMAIL_RE.test(email)) return fail(reply, 400, '이메일 주소가 올바르지 않아요.');
+    // The address can set a new password (비밀번호 찾기), so changing a confirmed one asks for the present password.
+    if (u.email_verified_at && !ownPassword(u, req.body?.password, reply)) return reply;
     if (emailTaken(email, u.id)) return fail(reply, 409, '다른 계정이 쓰고 있는 이메일이에요.');
     if (!mailInfo().configured) {
       if (u.role !== 'admin') return fail(reply, 503, '지금은 메일을 보낼 수 없어요. 관리자에게 알려 주세요.');

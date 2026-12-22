@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useRefreshMark } from '@/lib/refresh';
 import { ChevronRight, Download, FolderOpen, Lock, Link2Off } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { FileIcon, Logo } from '@/components/FileIcon';
 import { errorMessage } from '@/components/dialogs';
 import { Preview, type PreviewSource } from '@/components/Preview';
@@ -66,7 +66,10 @@ function Unlock({ id, onDone }: { id: string; onDone: () => void }) {
 
 export function ShareViewPage() {
   const { id = '' } = useParams();
-  const [sub, setSub] = useState('');
+  // The open folder is in the address, so the back button goes up a folder instead of leaving the page.
+  const [params, setParams] = useSearchParams();
+  const sub = params.get('path') ?? '';
+  const setSub = (p: string) => setParams(p ? { path: p } : {});
   /** The open file's path (a shared file itself is ''). */
   const [preview, setPreview] = useState<string | null>(null);
   const isRefresh = useRefreshMark(id);

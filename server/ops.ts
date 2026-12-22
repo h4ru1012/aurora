@@ -5,7 +5,8 @@ import type { Readable } from 'node:stream';
 import yazl from 'yazl';
 import { config } from './config.ts';
 import { db, type TrashItem } from './db.ts';
-import { absPath, dirSize, freeName, internalPath, isHiddenName, PathError } from './files.ts';
+import { absPath, dirSize, forgetOwners, freeName, internalPath, isHiddenName, PathError, UNDER, under } from './files.ts';
+import { bumpGrants } from './groups.ts';
 import { randomId } from './util.ts';
 
 const TRASH = internalPath('trash');
@@ -19,6 +20,16 @@ export function moveFs(from: string, to: string): void {
     fs.cpSync(from, to, { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true });
     fs.rmSync(from, { recursive: true, force: true });
   }
+}
+
+/**
+ * Something new is about to be at this path (its name was free). Links, owners and icons that still name it are left
+ * from something that was deleted there on the NAS itself: they must not open or claim the new one.
+ */
+export function newAt(rel: string): void {
+  db.prepare(`DELETE FROM shares WHERE trash_id IS NULL AND ${UNDER}`).run(...under(rel));
+  db.prepare(`DELETE FROM folder_icons WHERE ${UNDER}`).run(...under(rel));
+  forgetOwners(rel);
 }
 
 /**
@@ -64,8 +75,9 @@ export function trashItems(rels: string[], userId: number, onTrashed?: (rel: str
     ).run(id, rel, path.basename(src), st.isDirectory() ? 1 : 0, size, userId, Date.now());
     // Whose it was (and everything in it), so restoring gives it back to them and not to who deleted it.
     db.prepare(
-      "INSERT INTO trash_owners (trash_id, path, user_id, at, size) SELECT ?, substr(path, ?), user_id, at, size FROM file_owners WHERE path = ? OR path LIKE ? ESCAPE '\\'",
-    ).run(id, rel.length + 1, rel, `${rel.replace(/[\\%_]/g, '\\$&')}/%`);
+      `INSERT INTO trash_owners (trash_id, path, user_id, at, size) SELECT ?, substr(path, ?), user_id, at, size FROM file_owners WHERE ${UNDER}`,
+    ).run(id, [...rel].length + 1, ...under(rel));
+    db.prepare(`UPDATE shares SET trash_id = ?, trash_rel = substr(path, ?) WHERE trash_id IS NULL AND ${UNDER}`).run(id, [...rel].length + 1, ...under(rel));
     onTrashed?.(rel);
     n++;
   }
@@ -93,6 +105,8 @@ export function restoreTrash(ids: string[]): string[] {
     const name = freeName(parentAbs, item.name);
     moveFs(path.join(TRASH, id), path.join(parentAbs, name));
     const rel = parentRel ? `${parentRel}/${name}` : name;
+    newAt(rel);
+    db.prepare("UPDATE shares SET path = ? || trash_rel, trash_id = NULL, trash_rel = NULL WHERE trash_id = ?").run(rel, id);
     db.prepare('INSERT OR REPLACE INTO file_owners (path, user_id, at, size) SELECT ? || path, user_id, at, size FROM trash_owners WHERE trash_id = ?').run(rel, id);
     db.prepare('DELETE FROM trash_owners WHERE trash_id = ?').run(id);
     db.prepare('DELETE FROM trash WHERE id = ?').run(id);
@@ -106,8 +120,21 @@ export function purgeTrash(ids: string[] | 'all'): number {
   for (const item of items) {
     fs.rmSync(path.join(TRASH, item.id), { recursive: true, force: true });
     db.prepare('DELETE FROM trash_owners WHERE trash_id = ?').run(item.id);
+    db.prepare('DELETE FROM shares WHERE trash_id = ?').run(item.id);
     db.prepare('DELETE FROM trash WHERE id = ?').run(item.id);
+    // Gone for good, and nothing else has its place: a new folder of that name starts without the old one's permissions.
+    let there = true;
+    try {
+      there = fs.existsSync(absPath(item.original_path));
+    } catch {
+      // can't tell: leave them
+    }
+    if (!there) {
+      newAt(item.original_path);
+      for (const t of ['user_folders', 'group_folders', 'favorites']) db.prepare(`DELETE FROM ${t} WHERE ${UNDER}`).run(...under(item.original_path));
+    }
   }
+  if (items.length) bumpGrants();
   return items.length;
 }
 

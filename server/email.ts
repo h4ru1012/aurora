@@ -67,7 +67,13 @@ export async function sendCode(user: User, email: string, purpose: CodePurpose):
     user.id, email, purpose, hashCode(user.id, code), now, now + CODE_MINUTES * 60_000,
   );
   db.prepare('INSERT INTO email_sends (user_id, at) VALUES (?, ?)').run(user.id, now);
-  await sendMail(email, `인증 코드 ${code.slice(0, 4)} ${code.slice(4)}`, codeMail(code, purpose, CODE_MINUTES));
+  try {
+    await sendMail(email, `인증 코드 ${code.slice(0, 4)} ${code.slice(4)}`, codeMail(code, purpose, CODE_MINUTES));
+  } catch (err) {
+    // It never went out: trying again right away is fine. (The row stays: it holds the address that was typed.)
+    db.prepare('DELETE FROM email_sends WHERE user_id = ? AND at = ?').run(user.id, now);
+    throw err;
+  }
 }
 
 /** Where the latest code went (for "다시 보내기" and the screen text). */

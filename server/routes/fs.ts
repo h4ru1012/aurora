@@ -17,6 +17,9 @@ import {
   dirSize,
   dirSizeFull,
   forgetOwners,
+  isHiddenName,
+  UNDER,
+  under,
   setOwner,
   cleanName,
   cleanRel,
@@ -30,7 +33,7 @@ import {
   can,
   grantFor,
 } from '../files.ts';
-import { listTrash, makeZip, moveFs, moveInto, purgeTrash, restoreTrash, trashItems } from '../ops.ts';
+import { listTrash, makeZip, moveFs, moveInto, newAt, purgeTrash, restoreTrash, trashItems } from '../ops.ts';
 import { sendFile } from '../serve.ts';
 import { mediaInfo, thumbnail, THUMB_SIZES } from '../thumbs.ts';
 import { contentDisposition, fail, fsErrorMessage, localDate, randomId } from '../util.ts';
@@ -153,56 +156,83 @@ export function invalidateUsage(): void {
 }
 
 /**
- * 최근 파일 walks up to 20,000 entries, so the answer is kept per person for a minute.
- * It is thrown away as soon as files change or that person's permissions change.
+ * 최근 파일 looks at every file, so the answer is kept per person for a minute, and thrown away as soon as files or
+ * that person's permissions change. On a big NAS one look takes a while: then the last answer is shown meanwhile
+ * (the page asks again by itself every minute).
  */
-const recentCache = new Map<number, { key: string; at: number; list: Entry[] }>();
+interface Recent {
+  key: string;
+  at: number;
+  list: Entry[];
+}
+const recentCache = new Map<number, Recent>();
+const recentRunning = new Map<number, { key: string; p: Promise<Entry[]> }>();
 const RECENT_TTL = 60_000;
+const RECENT_WAIT = 4000;
 
-function recentFiles(user: User, limit: number): Entry[] {
+async function recentFiles(user: User, limit: number): Promise<Entry[]> {
   const key = `${filesVersionNow()}|${user.role}|${JSON.stringify(user.role === 'admin' ? null : effectiveGrants(user.id))}`;
   const hit = recentCache.get(user.id);
   if (hit && hit.key === key && Date.now() - hit.at < RECENT_TTL) return hit.list.slice(0, limit);
-  if (recentCache.size > 500) recentCache.clear();
-  const list = walkRecent(user, 200);
-  recentCache.set(user.id, { key, at: Date.now(), list });
-  return list.slice(0, limit);
+  let run = recentRunning.get(user.id);
+  if (!run) {
+    const p = walkRecent(user, 200)
+      .then((list) => {
+        if (recentCache.size > 500) recentCache.clear();
+        recentCache.set(user.id, { key, at: Date.now(), list });
+        return list;
+      })
+      .finally(() => recentRunning.delete(user.id));
+    run = { key, p };
+    recentRunning.set(user.id, run);
+  }
+  // A look that began before the last change may have missed it: wait for it, then look once more.
+  const wanted = run.key === key ? run.p : run.p.then(() => recentFiles(user, 200));
+  const late = new Promise<null>((r) => setTimeout(() => r(null), RECENT_WAIT).unref());
+  const list = await Promise.race([wanted, late]);
+  // Too slow: what was known, as far as they may still see it.
+  return (list ?? (hit?.list ?? []).filter((e) => canAccess(user, e.path))).slice(0, limit);
 }
 
-/** Most recently changed files the user can see (bounded walk). */
-function walkRecent(user: User, limit: number): Entry[] {
-  const roots = allowedRoots(user) ?? [''];
-  const found: { rel: string; name: string; mtime: number }[] = [];
-  let budget = 20_000;
-  const walk = (rel: string, depth: number) => {
-    if (depth > 10 || budget <= 0) return;
-    let entries: fs.Dirent[];
+/** Most recently changed files the user can see. Reads folders without blocking the server. */
+async function walkRecent(user: User, limit: number): Promise<Entry[]> {
+  let found: { rel: string; name: string; mtime: number }[] = [];
+  let oldest = 0;
+  let budget = 3_000_000;
+  const trim = () => {
+    found.sort((a, b) => b.mtime - a.mtime);
+    found = found.slice(0, limit);
+    if (found.length === limit) oldest = found[limit - 1].mtime;
+  };
+  const queue: { rel: string; abs: string; depth: number }[] = [];
+  for (const r of allowedRoots(user) ?? ['']) {
     try {
-      entries = fs.readdirSync(absPath(rel), { withFileTypes: true });
+      queue.push({ rel: r, abs: absPath(r), depth: 0 });
     } catch {
-      return;
+      // not there
     }
+  }
+  const visit = async (dir: { rel: string; abs: string; depth: number }) => {
+    const entries = await fs.promises.readdir(dir.abs, { withFileTypes: true }).catch(() => []);
     for (const e of entries) {
       if (budget-- <= 0) return;
-      if (/^(\.aurora|\.alpha|@eaDir|#recycle|#snapshot|\.DS_Store|Thumbs\.db|desktop\.ini)$/i.test(e.name)) continue;
-      const childRel = rel ? `${rel}/${e.name}` : e.name;
-      if (!canAccess(user, childRel)) continue;
-      if (e.isDirectory()) walk(childRel, depth + 1);
-      else if (e.isFile()) {
-        try {
-          found.push({ rel: childRel, name: e.name, mtime: fs.statSync(absPath(childRel)).mtimeMs });
-        } catch {
-          // ignore
-        }
+      if (isHiddenName(e.name)) continue;
+      const rel = dir.rel ? `${dir.rel}/${e.name}` : e.name;
+      if (!canAccess(user, rel)) continue;
+      const abs = path.join(dir.abs, e.name);
+      if (e.isDirectory()) {
+        if (dir.depth < 30) queue.push({ rel, abs, depth: dir.depth + 1 });
+      } else if (e.isFile()) {
+        const st = await fs.promises.stat(abs).catch(() => null);
+        if (!st || st.mtimeMs <= oldest) continue;
+        found.push({ rel, name: e.name, mtime: st.mtimeMs });
+        if (found.length >= limit * 4) trim();
       }
     }
   };
-  for (const r of roots) walk(r, 0);
-  found.sort((a, b) => b.mtime - a.mtime);
-  return found
-    .slice(0, limit)
-    .map((f) => statEntry(f.rel, f.name))
-    .filter((e): e is Entry => e !== null);
+  while (queue.length && budget > 0) await Promise.all(queue.splice(-8).map(visit));
+  trim();
+  return found.map((f) => statEntry(f.rel, f.name)).filter((e): e is Entry => e !== null);
 }
 
 export async function fsRoutes(app: FastifyInstance): Promise<void> {
@@ -248,7 +278,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
 
   app.get<{ Querystring: { limit?: string } }>('/api/fs/recent', { preHandler: requireUser }, async (req) => {
     const limit = Math.min(Math.max(Number(req.query.limit) || 40, 1), 200);
-    return { entries: recentFiles(user(req), limit) };
+    return { entries: await recentFiles(user(req), limit) };
   });
 
   app.get<{ Querystring: { path?: string; dl?: string } }>('/api/fs/file', { preHandler: requireUser }, async (req, reply) => {
@@ -439,8 +469,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const rel = parent ? `${parent}/${name}` : name;
       assertCan(user(req), parent, 'mkdir');
       fs.mkdirSync(absPath(rel));
-      // A new folder starts with the guessed icon, not one an old folder of that name had.
-      db.prepare('DELETE FROM folder_icons WHERE path = ?').run(rel);
+      newAt(rel);
       setOwner(rel, user(req).id);
       audit(req, 'mkdir', { path: rel });
       return reply.code(201).send({ entry: statEntry(rel, name) });
@@ -457,6 +486,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       const rel = parent ? `${parent}/${name}` : name;
       assertCan(user(req), parent, 'upload');
       fs.writeFileSync(absPath(rel), '', { flag: 'wx' });
+      newAt(rel);
       setOwner(rel, user(req).id, 0);
       audit(req, 'upload', { path: rel, bytes: 0, detail: '새 파일' });
       return reply.code(201).send({ entry: statEntry(rel, name) });
@@ -503,6 +533,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
         if (a.ino !== b.ino || a.dev !== b.dev) throw new PathError(409, '같은 이름이 이미 있어요.');
       }
       moveFs(from, to);
+      newAt(nextRel);
       rewriteRefs(rel, nextRel);
       forgetFolderSizes();
       bumpGrants();
@@ -548,6 +579,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
           // Into someone's 컨테이너 from outside: other people's permissions and links must not come along.
           const box = containerNameOf(to);
           if (box && containerNameOf(from) !== box) dropRefs(from, users.byUsername(box)?.id ?? -1);
+          newAt(to);
           rewriteRefs(from, to);
           audit(req, 'move', { path: to, detail: `원래 위치: /${from}` });
         });
@@ -685,16 +717,14 @@ function folderIcons(paths: string[]): Map<string, string> {
 
 /** Keeps member permissions, favorites, share links and folder icons pointing at a renamed/moved item. */
 export function rewriteRefs(from: string, to: string): void {
-  const like = `${from.replace(/[\\%_]/g, '\\$&')}/%`;
+  const cut = [...from].length + 1; // SQLite counts letters, not halves of an emoji
   for (const table of ['user_folders', 'group_folders', 'favorites', 'shares', 'file_owners', 'folder_icons']) {
-    db.prepare(`UPDATE OR IGNORE ${table} SET path = ? || substr(path, ?) WHERE path = ? OR path LIKE ? ESCAPE '\\'`).run(
-      to, from.length + 1, from, like,
-    );
+    db.prepare(`UPDATE OR IGNORE ${table} SET path = ? || substr(path, ?) WHERE ${UNDER}${table === 'shares' ? ' AND trash_id IS NULL' : ''}`).run(to, cut, ...under(from));
   }
   // Things deleted from inside it go back to where it is now.
-  db.prepare("UPDATE trash SET original_path = ? || substr(original_path, ?) WHERE original_path LIKE ? ESCAPE '\\'").run(to, from.length + 1, like);
+  db.prepare('UPDATE trash SET original_path = ? || substr(original_path, ?) WHERE original_path > ? AND original_path < ?').run(to, cut, `${from}/`, `${from}0`);
   // The disk identities remembered for following moves made outside the app (follow.ts) move along too.
-  db.prepare(`UPDATE OR REPLACE folder_ids SET path = ? || substr(path, ?) WHERE path = ? OR path LIKE ? ESCAPE '\\'`).run(to, from.length + 1, from, like);
+  db.prepare(`UPDATE OR REPLACE folder_ids SET path = ? || substr(path, ?) WHERE ${UNDER}`).run(to, cut, ...under(from));
   // Invites keep their folders as a list of paths.
   const movedPath = (p: string) => (p === from ? to : p.startsWith(from + '/') ? to + p.slice(from.length) : p);
   for (const r of db.prepare('SELECT code, folders FROM invites').all() as { code: string; folders: string }[]) {
@@ -741,15 +771,10 @@ function claimTree(rel: string, userId: number | null): void {
   filesChanged();
 }
 
-/** SQL for "this path or anything under it". */
-function under(rel: string): [string, string] {
-  return [rel, `${rel.replace(/[\\%_]/g, '\\$&')}/%`];
-}
-
 /** Forgets member permissions and share links on a path. Links made by `keepLinksOf` stay. */
 function dropRefs(rel: string, keepLinksOf = -1): void {
-  db.prepare("DELETE FROM user_folders WHERE path = ? OR path LIKE ? ESCAPE '\\'").run(...under(rel));
-  db.prepare("DELETE FROM shares WHERE (path = ? OR path LIKE ? ESCAPE '\\') AND created_by IS NOT ?").run(...under(rel), keepLinksOf);
+  db.prepare(`DELETE FROM user_folders WHERE ${UNDER}`).run(...under(rel));
+  db.prepare(`DELETE FROM shares WHERE ${UNDER} AND created_by IS NOT ?`).run(...under(rel), keepLinksOf);
 }
 
 /**
@@ -762,12 +787,10 @@ export function retireAccountFiles(username: string): void {
   dropRefs(r.from); // their links stop working; nobody else had permissions here anyway
   if (r.kept) rewriteRefs(r.from, r.to);
   for (const table of ['user_folders', 'group_folders', 'favorites', 'shares', 'file_owners', 'folder_icons']) {
-    db.prepare(`DELETE FROM ${table} WHERE path = ? OR path LIKE ? ESCAPE '\\'`).run(...under(r.from));
+    db.prepare(`DELETE FROM ${table} WHERE ${UNDER}`).run(...under(r.from));
   }
   // Things of theirs still in the trash go back to the put-away folder, not to the live name.
-  db.prepare("UPDATE trash SET original_path = ? || substr(original_path, ?) WHERE original_path LIKE ? ESCAPE '\\'").run(
-    r.to, r.from.length + 1, under(r.from)[1],
-  );
+  db.prepare('UPDATE trash SET original_path = ? || substr(original_path, ?) WHERE original_path > ? AND original_path < ?').run(r.to, r.from.length + 1, `${r.from}/`, `${r.from}0`);
   bumpGrants();
   forgetFolderSizes();
 }

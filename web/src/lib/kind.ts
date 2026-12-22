@@ -17,5 +17,5 @@ export const kindFromName = (name: string): Kind => EXT[extOf(name)] ?? 'other';
 /** Kinds the preview overlay can show. */
 export const PREVIEWABLE: Kind[] = ['image', 'video', 'audio', 'pdf', 'text'];
 
-/** Browsers can't play these containers/codecs natively; we still try and show a hint on failure. */
-export const BROWSER_IMAGE = /\.(jpe?g|png|gif|webp|avif|bmp|svg)$/i;
+/** Files the system leaves in folders by itself: nobody means to send them. */
+export const isJunk = (name: string) => /^(\.DS_Store|Thumbs\.db|desktop\.ini|\.localized|\._.*)$/i.test(name);

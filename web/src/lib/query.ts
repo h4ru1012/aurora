@@ -30,7 +30,15 @@ export interface MeResponse {
 }
 
 export function useMe() {
-  return useQuery({ queryKey: ['me'], queryFn: () => api.get<MeResponse>('/api/me'), staleTime: 60_000 });
+  return useQuery({ queryKey: ['me'], queryFn: () => api.get<MeResponse>('/api/me'), staleTime: 60_000,
+    // The server is away: ask until it is back.
+    refetchInterval: (q) => (q.state.status === 'error' ? 5000 : false) });
+}
+
+/** Where logging in leads: the page that was asked for (?next=), only ever one of this site. */
+export function afterLogin(search: string): string {
+  const next = new URLSearchParams(search).get('next');
+  return next && /^\/(?![/\\])/.test(next) && !next.startsWith('/login') ? next : '/files';
 }
 
 /** The logged-in user (only use inside the logged-in part of the app). */

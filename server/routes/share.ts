@@ -31,6 +31,8 @@ function publicShare(s: Share) {
     hasPassword: !!s.password_hash,
     downloads: s.downloads,
     maxDownloads: s.max_downloads ?? null,
+    /** What it shares is in the trash (the link works again once that is put back). */
+    trashed: !!s.trash_id,
     used: s.mode !== 'receive' && !!s.max_downloads && s.downloads >= s.max_downloads,
     /** 받기 링크: visitors send files into the folder; downloads = files received. */
     receive: s.mode === 'receive',
@@ -64,9 +66,9 @@ function maxDownloadsOf(v: unknown): number | null | undefined {
 }
 
 /** Not expired, not downloaded as many times as it allows, its maker is still let in (a suspended member's links stop until they are let back in), and still allowed. */
-const alive = (s: Share | undefined): s is Share => {
-  if (!s || (s.expires_at && s.expires_at <= Date.now())) return false;
-  if (s.mode !== 'receive' && s.max_downloads && s.downloads >= s.max_downloads) return false;
+const alive = (s: Share | undefined, resuming = false): s is Share => {
+  if (!s || s.trash_id || (s.expires_at && s.expires_at <= Date.now())) return false;
+  if (!resuming && s.mode !== 'receive' && s.max_downloads && s.downloads >= s.max_downloads) return false;
   const maker = s.created_by ? users.byId(s.created_by) : undefined;
   if (maker && maker.status !== 'active') return false;
   // A 받기 링크 also needs its maker to still be allowed to upload there.
@@ -78,6 +80,26 @@ const alive = (s: Share | undefined): s is Share => {
 export function receiveLink(req: FastifyRequest, id: string): Share | null {
   const s = getShare(id);
   return alive(s) && s.mode === 'receive' && s.is_dir === 1 && unlocked(req, s) ? s : null;
+}
+
+/** Links that open something right now, for the numbers on 관리. */
+export const activeShares = () =>
+  (db
+    .prepare("SELECT COUNT(*) AS n FROM shares WHERE trash_id IS NULL AND (expires_at IS NULL OR expires_at > ?) AND (mode = 'receive' OR max_downloads IS NULL OR downloads < max_downloads)")
+    .get(Date.now()) as { n: number }).n;
+
+/**
+ * Downloads under way: a browser that lost the connection (or fetches in pieces) asks for the rest with Range. That is
+ * the same download: not counted again, and let through even when it was the last one the link allowed.
+ */
+const started = new Map<string, number>();
+const RESUME_MS = 6 * 60 * 60_000;
+const startKey = (req: FastifyRequest, s: Share, rel: string) => `${s.id}|${clientInfo(req).ip}|${rel}`;
+const resuming = (req: FastifyRequest, s: Share, rel: string) => !!req.headers.range && (started.get(startKey(req, s, rel)) ?? 0) > Date.now() - RESUME_MS;
+function noteStart(req: FastifyRequest, s: Share, rel: string): void {
+  if (started.size > 5000) for (const [k, at] of started) if (at < Date.now() - RESUME_MS) started.delete(k);
+  if (started.size > 20_000) started.clear();
+  started.set(startKey(req, s, rel), Date.now());
 }
 
 /** One more file arrived through a 받기 링크. */
@@ -200,10 +222,10 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
 
   // ------------------------------------------------------------- visitors
 
-  const open = (req: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply): Share | null => {
+  const open = (req: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply, more = false): Share | null => {
     const s = getShare(req.params.id);
     // A 받기 링크 never shows what is in its folder.
-    if (!alive(s) || s.mode === 'receive') {
+    if (!alive(s, more) || s.mode === 'receive') {
       fail(reply, 404, '없거나 만료된 링크예요.');
       return null;
     }
@@ -272,16 +294,27 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.get<{ Params: { id: string }; Querystring: { path?: string; dl?: string } }>('/api/s/:id/file', async (req, reply) => {
-    const s = open(req, reply);
+    const download = req.query.dl === '1';
+    let more = false;
+    try {
+      const known = getShare(req.params.id);
+      more = download && !!known && resuming(req, known, innerRel(known, req.query.path));
+    } catch {
+      // a wrong path: said below
+    }
+    const s = open(req, reply, more);
     if (!s) return reply;
     try {
       const rel = innerRel(s, req.query.path);
-      const download = req.query.dl === '1';
       return sendFile(req, reply, absPath(rel), {
         download,
         throttle: download || limitViewing() ? visitorThrottle(req) : null,
         onDownload: (bytes) => {
-          if (download) db.prepare('UPDATE shares SET downloads = downloads + 1 WHERE id = ?').run(s.id);
+          if (more) return;
+          if (download) {
+            db.prepare('UPDATE shares SET downloads = downloads + 1 WHERE id = ?').run(s.id);
+            noteStart(req, s, rel);
+          }
           if (download || !sameOpening(req, rel)) audit(req, download ? 'share-download' : 'share-view', { path: rel, bytes: download ? bytes : 0, detail: `/s/${s.id}` });
         },
         onCached: () => {

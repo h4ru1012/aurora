@@ -3,7 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from '@/components/AppShell';
 import { Spinner } from '@/components/ui/misc';
 import { SkyTestPanel } from '@/components/SkyTestPanel';
-import { useMe } from '@/lib/query';
+import { afterLogin, useMe } from '@/lib/query';
 import { FilesPage, RecentPage, SearchPage } from '@/pages/Files';
 import { StoragePage } from '@/pages/Storage';
 import { LoginPage } from '@/pages/Login';
@@ -29,10 +29,11 @@ function RequireUser({ admin, children }: { admin?: boolean; children: ReactNode
   const { data, isLoading, error } = useMe();
   const location = useLocation();
   if (isLoading) return <Loading />;
-  if (error) {
+  // Only when nothing is known yet: a server away for a moment (an update) must not take the open page down.
+  if (error && !data) {
     return (
       <div className="grid min-h-dvh place-items-center px-6 text-center text-sm text-muted-foreground">
-        서버에 연결할 수 없어요. 잠시 후 새로고침해 주세요.
+        서버에 연결할 수 없어요. 연결되면 저절로 열려요.
       </div>
     );
   }
@@ -56,9 +57,10 @@ function OldManageRoute() {
 
 function LoginRoute() {
   const { data, isLoading } = useMe();
+  const { search } = useLocation();
   if (isLoading) return <Loading />;
   if (data?.setupRequired) return <Navigate to="/setup" replace />;
-  if (data?.user) return <Navigate to="/files" replace />;
+  if (data?.user) return <Navigate to={afterLogin(search)} replace />;
   return <LoginPage />;
 }
 

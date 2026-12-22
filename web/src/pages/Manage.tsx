@@ -27,11 +27,11 @@ import {
   Upload,
   DatabaseBackup,
 } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Avatar } from '@/components/AppShell';
-import { ConfirmDialog, errorMessage } from '@/components/dialogs';
+import { ConfirmDialog, copyText, errorMessage } from '@/components/dialogs';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/input';
 import { Badge, Progress, Skeleton } from '@/components/ui/misc';
@@ -491,7 +491,7 @@ function DiscordSetup({ d }: { d: { clientId: boolean; clientSecret: boolean; re
       <span className="mt-1 font-medium">디스코드 앱 OAuth2 → Redirects 에 넣을 주소</span>
       <div className="flex flex-wrap items-center gap-2">
         <code className="break-all rounded-md bg-muted/40 px-2 py-1 text-[12px]">{d.redirectUri}</code>
-        <Button type="button" variant="ghost" size="sm" onClick={() => void navigator.clipboard.writeText(d.redirectUri).then(() => toast.success('복사했어요.'))}>
+        <Button type="button" variant="ghost" size="sm" onClick={() => void copyText(d.redirectUri, '주소')}>
           복사
         </Button>
       </div>
@@ -796,22 +796,37 @@ function SettingsForm() {
   const [f, setF] = useState<Settings | null>(null);
   const [bump, setBump] = useState(false);
   const [testing, setTesting] = useState(false);
+  // What the form was filled from. When the settings change meanwhile (another admin, a renamed folder), only what
+  // wasn't touched here follows, and only what was touched here is saved.
+  const base = useRef<Settings | null>(null);
+  const differs = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
   useEffect(() => {
-    if (data) setF(data.settings);
+    if (!data) return;
+    const was = base.current;
+    base.current = data.settings;
+    setF((cur) => {
+      if (!cur || !was) return data.settings;
+      const next = { ...data.settings } as Record<string, unknown>;
+      for (const k of Object.keys(cur) as (keyof Settings)[]) if (differs(cur[k], was[k])) next[k] = cur[k];
+      return next as unknown as Settings;
+    });
   }, [data]);
   const save = useMutation({
     mutationFn: () =>
       api.patch<{ settings: Settings }>('/api/admin/settings', {
-        ...(f as unknown as Record<string, unknown>),
-        // The built-in draft is stored as '' so it keeps following the site name etc.
-        legalTerms: f!.legalTerms === data?.defaults.legalTerms ? '' : f!.legalTerms,
-        legalPrivacy: f!.legalPrivacy === data?.defaults.legalPrivacy ? '' : f!.legalPrivacy,
+        ...Object.fromEntries(
+          Object.entries(f!)
+            // The built-in draft is stored as '' so it keeps following the site name etc.
+            .map(([k, v]) => [k, (k === 'legalTerms' || k === 'legalPrivacy') && v === data?.defaults[k] ? '' : v] as const)
+            .filter(([k, v]) => differs(v, base.current?.[k as keyof Settings])),
+        ),
         ...(bump ? { bumpLegalVersion: true } : {}),
       }),
     onSuccess: (r) => {
       setBump(false);
       // What was really saved (the server tidies some values up, "  a " → "a"): shown at once, or a value tidied
       // back to what it was would look like a change that isn't saved.
+      base.current = r.settings;
       setF(r.settings);
       void queryClient.invalidateQueries({ queryKey: ['admin-settings'] });
       void queryClient.invalidateQueries({ queryKey: ['legal'] });

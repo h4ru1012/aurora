@@ -12,7 +12,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input, Label } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, ApiError, type User } from '@/lib/api';
-import { queryClient, useMe, usePageTitle, type MeResponse } from '@/lib/query';
+import { afterLogin, queryClient, useMe, usePageTitle, type MeResponse } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import { CodeStep } from '@/components/EmailCode';
 import { SIGNUP_RESULT, SignupDiscordStep } from '@/components/Discord';
@@ -271,8 +271,7 @@ function LoginForm({ onSwitch }: { onSwitch: () => void }) {
   });
   const loggedIn = (user: User) => {
     queryClient.setQueryData<MeResponse>(['me'], (old) => ({ ...old, siteName: old?.siteName ?? 'Aurora', user }));
-    const next = params.get('next');
-    navigate(next && next.startsWith('/') && !next.startsWith('//') ? next : '/files', { replace: true });
+    navigate(afterLogin(window.location.search), { replace: true });
   };
   if (otpTicket) return <OtpStep ticket={otpTicket} onDone={loggedIn} onBack={() => (setOtpTicket(null), setPassword(''), login.reset())} />;
   if (discordPass) return <SignupDiscordStep pass={discordPass} onBack={() => (setDiscordPass(null), login.reset())} />;

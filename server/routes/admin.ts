@@ -13,6 +13,7 @@ import { bumpGrants, groups } from '../groups.ts';
 import { emailRequired } from '../email.ts';
 import { CONTAINER_DIR } from '../containers.ts';
 import { retireAccountFiles } from './fs.ts';
+import { activeShares } from './share.ts';
 import { followMovedFolders, rememberFolders } from '../follow.ts';
 
 const ROLES: Role[] = ['admin', 'user'];
@@ -198,9 +199,11 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
           if (JSON.stringify(users.folders(target.id)) !== before) log('member-folders', list.length ? list.map(grantText).join(', ') : '없음');
         }
         if (password !== undefined) {
+          // One's own needs the present one first (내 정보), or whoever finds this PC unlocked could take the account.
+          if (isSelf) throw new Refused('내 비밀번호는 내 정보에서 바꿔 주세요.');
           if (!validPassword(password)) throw new Refused('비밀번호는 8자 이상이어야 해요.');
           db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), target.id);
-          if (!isSelf) destroyUserSessions(target.id);
+          destroyUserSessions(target.id);
           log('member-password', '비밀번호 새로 정함');
         }
         if (req.body?.top === true) {
@@ -255,6 +258,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     if (!target) return fail(reply, 404, '회원을 찾을 수 없어요.');
     const me = currentUser(req)!;
     if (target.role === 'admin' && target.id !== me.id && me.id !== topAdminId()) return fail(reply, 403, '다른 관리자 계정은 최고관리자만 바꿀 수 있어요.');
+    if (target.id === me.id) return fail(reply, 400, '내 2단계 인증은 내 정보에서 꺼 주세요.');
     if (!target.totp_on_at) return { user: publicUser(target) };
     db.prepare('UPDATE users SET totp_secret = NULL, totp_on_at = NULL, totp_last_step = NULL, totp_recovery = NULL WHERE id = ?').run(target.id);
     audit(req, '2fa-reset', { detail: `${target.name} (@${target.username})` });
@@ -284,33 +288,35 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     const g = groups.byId(Number(req.params.id));
     if (!g) return fail(reply, 404, '그룹을 찾을 수 없어요.');
     const { name, members, folders } = req.body ?? {};
-    if (name !== undefined) {
-      const n = typeof name === 'string' ? name.trim().slice(0, 30) : '';
-      if (!n) return fail(reply, 400, '그룹 이름을 입력해 주세요.');
-      const clash = db.prepare('SELECT id FROM groups WHERE name = ?').get(n) as { id: number } | undefined;
-      if (clash && clash.id !== g.id) return fail(reply, 409, '같은 이름의 그룹이 있어요.');
+    // Everything is checked first: one wrong value, and nothing of it is saved.
+    const n = name === undefined ? g.name : typeof name === 'string' ? name.trim().slice(0, 30) : '';
+    if (!n) return fail(reply, 400, '그룹 이름을 입력해 주세요.');
+    const clash = db.prepare('SELECT id FROM groups WHERE name = ?').get(n) as { id: number } | undefined;
+    if (clash && clash.id !== g.id) return fail(reply, 409, '같은 이름의 그룹이 있어요.');
+    if (members !== undefined && !Array.isArray(members)) return fail(reply, 400, '회원 목록이 올바르지 않아요.');
+    let list: Grant[] | null = null;
+    try {
+      if (folders !== undefined) list = cleanGrants(folders);
+    } catch (err) {
+      if (err instanceof PathError) return fail(reply, err.code, err.message);
+      throw err;
+    }
+    if (n !== g.name) {
       db.prepare('UPDATE groups SET name = ? WHERE id = ?').run(n, g.id);
-      if (n !== g.name) audit(req, 'group-edit', { detail: `${g.name} → ${n}` });
+      audit(req, 'group-edit', { detail: `${g.name} → ${n}` });
     }
     if (members !== undefined) {
-      const ids = [...new Set(Array.isArray(members) ? members.filter((x): x is number => Number.isInteger(x) && !!users.byId(x)) : [])];
+      const ids = [...new Set((members as unknown[]).filter((x): x is number => Number.isInteger(x) && !!users.byId(x as number)))];
       const before = new Set(groups.members(g.id));
       groups.setMembers(g.id, ids);
       // A line only when someone actually joined or left.
       if (ids.length !== before.size || ids.some((i) => !before.has(i))) {
-        audit(req, 'group-edit', { detail: `${g.name} · 회원: ${ids.map((i) => users.byId(i)!.name).join(', ') || '없음'}` });
+        audit(req, 'group-edit', { detail: `${n} · 회원: ${ids.map((i) => users.byId(i)!.name).join(', ') || '없음'}` });
       }
     }
-    if (folders !== undefined) {
-      let list: Grant[];
-      try {
-        list = cleanGrants(folders);
-      } catch (err) {
-        if (err instanceof PathError) return fail(reply, err.code, err.message);
-        throw err;
-      }
+    if (list) {
       groups.setFolders(g.id, list);
-      audit(req, 'group-edit', { detail: `${g.name} · 폴더: ${list.map(grantText).join(', ') || '없음'}` });
+      audit(req, 'group-edit', { detail: `${n} · 폴더: ${list.map(grantText).join(', ') || '없음'}` });
     }
     rememberFolders();
     return { group: publicGroup(groups.byId(g.id)!) };
@@ -368,7 +374,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       pending: one("SELECT COUNT(*) AS n FROM users WHERE status = 'pending'"),
       downloadsToday: one("SELECT COUNT(*) AS n FROM activity WHERE action IN ('download', 'zip', 'share-download', 'share-zip') AND at >= ?", dayStart.getTime()),
       bytesToday: one("SELECT COALESCE(SUM(bytes), 0) AS n FROM activity WHERE action IN ('download', 'zip', 'share-download', 'share-zip') AND at >= ?", dayStart.getTime()),
-      activeShares: one('SELECT COUNT(*) AS n FROM shares WHERE expires_at IS NULL OR expires_at > ?', Date.now()),
+      activeShares: activeShares(),
     };
   });
 

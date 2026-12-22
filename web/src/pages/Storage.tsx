@@ -453,7 +453,7 @@ function Largest({ files, me }: { files: NonNullable<StorageInfo['folder']>['lar
         <ul className="mt-2 divide-y divide-border/60">
           {shown.map((x) => {
             const dir = x.path.split('/').slice(0, -1).join('/');
-            const where = inBox(dir) ? (dir.startsWith(`${BOX}/${me}`) ? ['내 컨테이너', ...dir.split('/').slice(2)] : dir.split('/')) : ['스토리지', ...dir.split('/').filter(Boolean)];
+            const where = inBox(dir) ? (dir === `${BOX}/${me}` || dir.startsWith(`${BOX}/${me}/`) ? ['내 컨테이너', ...dir.split('/').slice(2)] : dir.split('/')) : ['스토리지', ...dir.split('/').filter(Boolean)];
             return (
               <li key={x.path} className="flex items-center gap-3 py-2.5">
                 <FileIcon kind={x.kind} name={x.name} />

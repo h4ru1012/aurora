@@ -13,6 +13,7 @@ import { SKY_CITIES } from '../skycities.ts';
 import { contentDisposition, fail, localDate, randomId, sha256 } from '../util.ts';
 import { wipeActivity } from '../limits.ts';
 import { invalidateUsage } from './fs.ts';
+import { activeShares } from './share.ts';
 import { purgeStaleUploads } from './upload.ts';
 import { audit } from '../audit.ts';
 import { listBlocks, unblock } from '../blocks.ts';
@@ -170,7 +171,7 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
         pending: one("SELECT COUNT(*) AS n FROM users WHERE status = 'pending'"),
         disabled: one("SELECT COUNT(*) AS n FROM users WHERE status = 'disabled'"),
         sessions: one('SELECT COUNT(*) AS n FROM sessions WHERE expires_at > ?', Date.now()),
-        shares: one('SELECT COUNT(*) AS n FROM shares WHERE expires_at IS NULL OR expires_at > ?', Date.now()),
+        shares: activeShares(),
         trash: one('SELECT COUNT(*) AS n FROM trash'),
         trashBytes: one('SELECT COALESCE(SUM(size), 0) AS n FROM trash'),
         invites: one('SELECT COUNT(*) AS n FROM invites WHERE uses < max_uses AND (expires_at IS NULL OR expires_at > ?)', Date.now()),

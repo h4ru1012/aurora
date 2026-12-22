@@ -60,7 +60,7 @@ export function SharesPage() {
       ) : (
         <ul className="stagger glass divide-y divide-border/60 overflow-hidden rounded-2xl">
           {data.shares.map((s) => {
-            const expired = (!!s.expiresAt && s.expiresAt < Date.now()) || s.used;
+            const expired = (!!s.expiresAt && s.expiresAt < Date.now()) || s.used || s.trashed;
             return (
               <li key={s.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                 <FileIcon kind={s.kind} name={s.name} />
@@ -68,7 +68,7 @@ export function SharesPage() {
                   <div className="truncate text-sm font-semibold">{s.name}</div>
                   <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                     <span className="truncate">/{s.path}</span>
-                    <span>· {s.used ? '횟수를 다 씀' : expired ? '만료됨' : s.expiresAt ? `${formatDate(s.expiresAt)}까지` : '기한 없음'}</span>
+                    <span>· {s.trashed ? '파일이 휴지통에 있음' : s.used ? '횟수를 다 씀' : expired ? '만료됨' : s.expiresAt ? `${formatDate(s.expiresAt)}까지` : '기한 없음'}</span>
                     <span>· {s.receive ? `받은 파일 ${s.downloads}개` : `다운로드 ${s.downloads}${s.maxDownloads ? `/${s.maxDownloads}` : ''}번`}</span>
                   </div>
                 </div>
@@ -82,7 +82,7 @@ export function SharesPage() {
                     <Lock className="size-3" /> 비밀번호
                   </Badge>
                 )}
-                {expired && <Badge>만료</Badge>}
+                {expired && <Badge>{s.trashed ? '멈춤' : '만료'}</Badge>}
                 <div className="flex gap-1">
                   <Button variant="ghost" size="icon-sm" onClick={() => void copyText(s.url)} disabled={expired}>
                     <Copy />
@@ -179,9 +179,10 @@ function EmailRow() {
   const user = useUser();
   const [editing, setEditing] = useState(false);
   const [email, setEmail] = useState('');
+  const [pw, setPw] = useState('');
   const [sentTo, setSentTo] = useState<string | null>(null);
   const send = useMutation({
-    mutationFn: (to: string) => api.post<{ email?: string; sent: boolean }>('/api/me/email', { email: to }),
+    mutationFn: (to: string) => api.post<{ email?: string; sent: boolean }>('/api/me/email', { email: to, password: pw || undefined }),
     onSuccess: (r, to) => {
       if (r.sent) setSentTo(r.email ?? to);
       else {
@@ -196,6 +197,7 @@ function EmailRow() {
     setEditing(false);
     setSentTo(null);
     setEmail('');
+    setPw('');
   };
   return (
     <div className="grid gap-2">
@@ -211,7 +213,7 @@ function EmailRow() {
               toast.success('이메일을 바꿨어요.');
               reset();
             }}
-            onResend={() => api.post('/api/me/email', { email: sentTo })}
+            onResend={() => api.post('/api/me/email', { email: sentTo, password: pw || undefined })}
           />
           <button type="button" className="mt-2 w-full text-xs text-muted-foreground hover:underline" onClick={reset}>
             취소
@@ -219,14 +221,15 @@ function EmailRow() {
         </div>
       ) : editing ? (
         <form
-          className="flex gap-2"
+          className="flex flex-wrap gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             send.mutate(email.trim());
           }}
         >
-          <Input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="새 이메일" className="h-11" autoFocus />
-          <Button type="submit" variant="glass" disabled={!email.includes('@') || send.isPending}>
+          <Input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="새 이메일" className="h-11 min-w-[200px] flex-1" autoFocus />
+          {user.emailVerified && <Input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="지금 비밀번호" className="h-11 min-w-[140px] flex-1" />}
+          <Button type="submit" variant="glass" className="h-11" disabled={!email.includes('@') || (user.emailVerified && !pw) || send.isPending}>
             코드 받기
           </Button>
           <Button type="button" variant="ghost" onClick={reset}>

@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { users } from './auth.ts';
+import { config } from './config.ts';
 import { CONTAINER_DIR, containerNameOf, containerPath, containerQuota } from './containers.ts';
 import { db, type User } from './db.ts';
 import { absPath, dirSize, PathError } from './files.ts';
@@ -67,7 +68,28 @@ export function assertDownloadAllowed(user: User, bytes: number): void {
 
 /** Bytes of files this member uploaded that still exist (deleted files stop counting). */
 export function uploadedBy(userId: number): number {
-  return (db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM file_owners WHERE user_id = ?').get(userId) as { n: number }).n;
+  return (db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM file_owners WHERE user_id = ? AND missing_at IS NULL').get(userId) as { n: number }).n;
+}
+
+const checkedAt = new Map<number, number>();
+/**
+ * Files deleted or moved away on the NAS itself don't tell the app. Looks which of a member's files are still there
+ * (at most once a minute each); ones gone for a month are forgotten, sooner they may only be on a disk that is away.
+ */
+export async function checkOwned(userId: number): Promise<void> {
+  if ((checkedAt.get(userId) ?? 0) > Date.now() - 60_000) return;
+  checkedAt.set(userId, Date.now());
+  const rows = db.prepare('SELECT path, missing_at FROM file_owners WHERE user_id = ?').all(userId) as { path: string; missing_at: number | null }[];
+  for (let i = 0; i < rows.length; i += 50) {
+    await Promise.all(
+      rows.slice(i, i + 50).map(async (r) => {
+        const there = await fs.promises.access(path.join(config.filesRoot, r.path)).then(() => true, (e: NodeJS.ErrnoException) => e.code !== 'ENOENT');
+        if (there && r.missing_at) db.prepare('UPDATE file_owners SET missing_at = NULL WHERE path = ?').run(r.path);
+        else if (!there && !r.missing_at) db.prepare('UPDATE file_owners SET missing_at = ? WHERE path = ?').run(Date.now(), r.path);
+        else if (!there && r.missing_at! < Date.now() - 30 * 86_400_000) db.prepare('DELETE FROM file_owners WHERE path = ?').run(r.path);
+      }),
+    );
+  }
 }
 
 // How much a capped folder (a 컨테이너, or a folder with a size limit) holds. Walking a big folder is slow, so:
@@ -195,6 +217,7 @@ export function assertUploadAllowed(user: User, dirRel: string, bytes: number): 
   if (user.role !== 'admin' && user.upload_quota) {
     const used = uploadedBy(user.id);
     if (used + bytes > user.upload_quota) {
+      void checkOwned(user.id); // maybe some of it is long gone from the NAS: right on the next try
       throw new PathError(507, `올릴 수 있는 양(${fmtSize(user.upload_quota)})을 넘어요. 남은 양: ${fmtSize(Math.max(0, user.upload_quota - used))}`);
     }
   }
@@ -213,7 +236,8 @@ export function assertFolderRoom(dirRel: string, bytes: number): void {
 }
 
 /** What the member sees on 내 정보. */
-export function usageOf(user: User) {
+export async function usageOf(user: User) {
+  await checkOwned(user.id);
   const home = containerPath(user);
   return {
     container: home ? { path: home, used: folderSize(home), quota: containerQuota(user) } : null,

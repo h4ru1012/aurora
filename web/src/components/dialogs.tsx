@@ -15,20 +15,43 @@ import { Switch } from './ui/switch';
 
 export const errorMessage = (err: unknown) => (err instanceof ApiError ? err.message : '문제가 생겼어요.');
 
-/** Copies and says what was copied ("링크", "초대 코드", ...). */
+/** Copies and says what was copied ("링크", "초대 코드", ...), or that it didn't work. */
 export async function copyText(text: string, what = '링크') {
+  let ok = false;
   try {
     await navigator.clipboard.writeText(text);
+    ok = true;
   } catch {
     // http:// or old browsers
     const ta = document.createElement('textarea');
     ta.value = text;
-    document.body.appendChild(ta);
+    ta.style.position = 'fixed';
+    // Inside an open dialog: the dialog takes the focus back from anything outside it.
+    (document.querySelector('[role="dialog"]') ?? document.body).appendChild(ta);
     ta.select();
-    document.execCommand('copy');
+    ok = document.execCommand('copy');
     ta.remove();
   }
-  toast.success(`${what}${/[가-힣]$/.test(what) && (what.charCodeAt(what.length - 1) - 0xac00) % 28 ? '을' : '를'} 복사했어요.`);
+  sayCopied(ok, what);
+}
+function sayCopied(ok: boolean, what: string) {
+  const josa = /[가-힣]$/.test(what) && (what.charCodeAt(what.length - 1) - 0xac00) % 28 ? '을' : '를';
+  if (ok) toast.success(`${what}${josa} 복사했어요.`);
+  else toast.error(`${what}${josa} 복사하지 못했어요. 글자를 길게 눌러 직접 복사해 주세요.`);
+}
+
+/**
+ * Copies text that has yet to come from the server. Safari only lets a page copy right at the tap, so it is promised
+ * the text then; the others copy when it is here.
+ */
+export function copyWhenReady(text: Promise<string>, what = '링크') {
+  if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+    const blob = text.then((t) => new Blob([t], { type: 'text/plain' }));
+    navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]).then(
+      () => sayCopied(true, what),
+      () => void text.then((t) => copyText(t, what)).catch(() => {}),
+    );
+  } else void text.then((t) => copyText(t, what)).catch(() => {});
 }
 
 export function NameDialog({
@@ -412,12 +435,14 @@ export function SharePanel({ path, compact, isDir }: { path: string; compact?: b
   }, [path]);
   const create = useMutation({
     mutationFn: () => api.post<{ share: Share }>('/api/shares', { path, days, password: usePw ? pw : null, maxDownloads: receive ? null : times, receive }),
-    onSuccess: (r) => {
-      setShare(r.share);
-      void copyText(r.share.url);
-    },
+    onSuccess: (r) => setShare(r.share),
     onError: (err) => toast.error(errorMessage(err)),
   });
+  // A link already made keeps the settings it was made with: changing one starts a new link.
+  const change = (f: () => void) => {
+    f();
+    setShare(null);
+  };
   return (
     <div className={cn('grid gap-4', compact && 'mt-4 border-t border-border pt-5')}>
       <div className="flex items-center gap-2 text-sm font-semibold">
@@ -431,7 +456,7 @@ export function SharePanel({ path, compact, isDir }: { path: string; compact?: b
                 key={String(r)}
                 role="radio"
                 aria-checked={receive === r}
-                onClick={() => (setReceive(r), setShare(null))}
+                onClick={() => change(() => setReceive(r))}
                 className={cn(
                   'h-10 rounded-lg border border-border text-[13px] font-semibold text-text-2 hover:bg-hover',
                   receive === r && 'border-primary/50 bg-selected text-foreground',
@@ -452,7 +477,7 @@ export function SharePanel({ path, compact, isDir }: { path: string; compact?: b
           {EXPIRY.map((e) => (
             <button
               key={e.label}
-              onClick={() => setDays(e.days)}
+              onClick={() => change(() => setDays(e.days))}
               className={cn(
                 'h-10 rounded-lg border border-border text-[13px] font-semibold text-text-2 hover:bg-hover',
                 days === e.days && 'border-primary/50 bg-selected text-foreground',
@@ -469,7 +494,7 @@ export function SharePanel({ path, compact, isDir }: { path: string; compact?: b
           {TIMES.map((e) => (
             <button
               key={e.label}
-              onClick={() => setTimes(e.n)}
+              onClick={() => change(() => setTimes(e.n))}
               className={cn(
                 'h-10 rounded-lg border border-border text-[13px] font-semibold text-text-2 hover:bg-hover',
                 times === e.n && 'border-primary/50 bg-selected text-foreground',
@@ -484,9 +509,9 @@ export function SharePanel({ path, compact, isDir }: { path: string; compact?: b
         <span className="flex items-center gap-2 text-sm text-text-2">
           <Lock className="size-4 text-muted-foreground" /> 비밀번호 걸기
         </span>
-        <Switch checked={usePw} onCheckedChange={setUsePw} />
+        <Switch checked={usePw} onCheckedChange={(v) => change(() => setUsePw(v))} />
       </label>
-      {usePw && <Input type="text" placeholder="링크 비밀번호 (4자 이상)" value={pw} onChange={(e) => setPw(e.target.value)} className="h-11" autoComplete="off" />}
+      {usePw && <Input type="text" placeholder="링크 비밀번호 (4자 이상)" value={pw} onChange={(e) => change(() => setPw(e.target.value))} className="h-11" autoComplete="off" />}
       {share ? (
         <div className="grid gap-2">
           <div className="flex gap-2">
@@ -497,12 +522,12 @@ export function SharePanel({ path, compact, isDir }: { path: string; compact?: b
             </Button>
           </div>
           <p className="flex items-center gap-1.5 text-xs text-ok-soft">
-            <Check className="size-3.5" /> 링크를 만들고 복사했어요{share.expiresAt ? ` · ${formatDate(share.expiresAt)}까지` : ' · 기한 없음'}
+            <Check className="size-3.5" /> 링크를 만들었어요{share.expiresAt ? ` · ${formatDate(share.expiresAt)}까지` : ' · 기한 없음'}
             {share.maxDownloads ? ` · ${share.maxDownloads}번까지` : ''}
           </p>
         </div>
       ) : (
-        <Button variant="primary" disabled={create.isPending || (usePw && pw.length < 4)} onClick={() => create.mutate()}>
+        <Button variant="primary" disabled={create.isPending || (usePw && pw.length < 4)} onClick={() => copyWhenReady(create.mutateAsync().then((r) => r.share.url))}>
           <Link2 /> 링크 만들고 복사
         </Button>
       )}

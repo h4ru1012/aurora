@@ -50,6 +50,8 @@ export function fsErrorMessage(err: unknown): { code: number; message: string } 
       return { code: 409, message: '폴더가 비어 있지 않아요.' };
     case 'ENOSPC':
       return { code: 507, message: 'NAS 저장 공간이 부족해요.' };
+    case 'ENAMETOOLONG':
+      return { code: 400, message: '이름이 너무 길어요.' };
     case 'EXDEV':
       return { code: 409, message: '다른 볼륨으로는 옮길 수 없어요.' };
     default:
