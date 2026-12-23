@@ -439,7 +439,7 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
     if (!link) fail(reply, 404, '없거나 만료된 링크예요.');
     return link;
   };
-  app.post<{ Params: { id: string }; Body: { name?: unknown; size?: unknown; mtime?: unknown; from?: unknown } }>('/api/r/:id/uploads', async (req, reply) => {
+  app.post<{ Params: { id: string }; Body: { name?: unknown; size?: unknown; mtime?: unknown; from?: unknown; sub?: unknown } }>('/api/r/:id/uploads', async (req, reply) => {
     const link = viaLink(req, reply);
     if (!link) return reply;
     try {
@@ -450,7 +450,8 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
       return await start(req, reply, {
         owner,
         dirRel: link.path,
-        sub: from ? [incomingName(from.replaceAll('/', '_').replaceAll('\\', '_'))] : [],
+        // Their name, then the folders of a folder they dropped.
+        sub: [...(from ? [from.replaceAll('/', '_').replaceAll('\\', '_')] : []), ...(Array.isArray(req.body?.sub) ? req.body.sub : [])].map((p) => incomingName(p)),
         name: incomingName(req.body?.name),
         size: req.body?.size,
         mtime: req.body?.mtime,

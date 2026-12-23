@@ -204,7 +204,6 @@ const DOT: Record<string, string> = {
   green: 'bg-[#34D399]',
 };
 
-/** decodeURI throws on a hand-typed broken address; the menu shouldn't break over that. */
 function NavItem({ to, icon, label, badge, end }: { to: string; icon: ReactNode; label: string; badge?: number; end?: boolean }) {
   return (
     <NavLink

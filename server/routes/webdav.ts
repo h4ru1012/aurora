@@ -173,7 +173,8 @@ function assertUnlocked(u: User, rel: string): void {
 
 // ------------------------------------------------------------ answers
 
-const x = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+// Control characters may be in a file name on Linux, but nowhere in XML: one would make the whole list unreadable.
+const x = (s: string) => s.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, '_').replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const xml = (reply: FastifyReply, code: number, body: string) => reply.code(code).type('application/xml; charset=utf-8').send(`<?xml version="1.0" encoding="utf-8"?>\n${body}`);
 const hrefOf = (p: string, folder: boolean) => `${PREFIX}/${p.split('/').filter(Boolean).map(encodeURIComponent).join('/')}${folder && p ? '/' : ''}`;
 

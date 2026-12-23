@@ -54,6 +54,8 @@ export interface TestServer {
   admin: Client;
   /** A member let in with these folders, logged in, from an address of their own. */
   member: (username: string, folders: unknown[], extra?: object) => Promise<{ c: Client; id: number }>;
+  /** Stops the server, lets `between` change its files, and starts it again on the same data. */
+  restart: (between?: () => void) => Promise<void>;
   stop: () => Promise<void>;
 }
 
@@ -65,19 +67,29 @@ export async function startServer(name: string, firstPort: number, env: Record<s
   fs.mkdirSync(files, { recursive: true });
   const port = firstPort + (process.pid % 90);
   const base = `http://localhost:${port}`;
-  const server: ChildProcess = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/main.ts'], {
-    cwd: root,
-    env: { ...process.env, PORT: String(port), DATA_DIR: path.join(tmp, 'db'), FILES_ROOT: files, TRUST_PROXY: '127.0.0.1', LOG_LEVEL: 'warn', SKY_SERVICES_URL: 'http://127.0.0.1:9', UPDATE_REGISTRY_URL: 'http://127.0.0.1:9', ...env },
-    stdio: ['ignore', 'ignore', 'inherit'],
-  });
-  for (let i = 0; i < 75; i++) {
-    try {
-      if ((await fetch(`${base}/healthz`)).ok) break;
-    } catch {
-      // not yet
+  let server: ChildProcess;
+  const run = async () => {
+    server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/main.ts'], {
+      cwd: root,
+      env: { ...process.env, PORT: String(port), DATA_DIR: path.join(tmp, 'db'), FILES_ROOT: files, TRUST_PROXY: '127.0.0.1', LOG_LEVEL: 'warn', SKY_SERVICES_URL: 'http://127.0.0.1:9', UPDATE_REGISTRY_URL: 'http://127.0.0.1:9', ...env },
+      stdio: ['ignore', 'ignore', 'inherit'],
+    });
+    for (let i = 0; i < 75; i++) {
+      try {
+        if ((await fetch(`${base}/healthz`)).ok) break;
+      } catch {
+        // not yet
+      }
+      await new Promise((r) => setTimeout(r, 200));
     }
-    await new Promise((r) => setTimeout(r, 200));
-  }
+  };
+  const halt = async () => {
+    if (server.exitCode !== null) return;
+    const exited = new Promise((r) => server.once('exit', r));
+    server.kill();
+    await exited;
+  };
+  await run();
   const admin = new Client(base);
   assert.equal((await admin.req('POST', '/api/setup', { siteName: 't', username: 'boss', name: '대장', password: 'boss-password', folders: [], signupOpen: true, cdnEnabled: true })).status, 200);
   return {
@@ -95,12 +107,13 @@ export async function startServer(name: string, firstPort: number, env: Record<s
       assert.equal((await c.req('POST', '/api/auth/login', { username, password: 'member-pass' })).status, 200);
       return { c, id };
     },
+    restart: async (between) => {
+      await halt();
+      between?.();
+      await run();
+    },
     stop: async () => {
-      if (server.exitCode === null) {
-        const exited = new Promise((r) => server.once('exit', r));
-        server.kill();
-        await exited;
-      }
+      await halt();
       // Windows may hold the database a moment longer.
       for (let i = 0; i < 10; i++) {
         try {

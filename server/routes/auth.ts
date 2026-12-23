@@ -40,6 +40,8 @@ export const USERNAME_RE = /^[A-Za-z0-9]{4,20}$/;
 export const MIN_PASSWORD = 8;
 
 const signupLimiter = new FailureLimiter(5, 60 * 60 * 1000);
+/** "That e-mail (or id) is taken" is told a few times an hour, not to someone trying a whole list. */
+const takenLimiter = new FailureLimiter(15, 60 * 60 * 1000);
 /** 아이디·비밀번호 찾기: a few tries per address an hour, so it can't be used to flood someone's inbox. */
 const findLimiter = new FailureLimiter(6, 60 * 60 * 1000);
 // Per address too (from any network), but not so tight that a stranger could keep its owner out for long.
@@ -565,7 +567,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     '/api/auth/signup',
     async (req, reply) => {
       if (isBlockedReq(req)) return fail(reply, 403, BLOCKED_MESSAGE);
-      if (signupLimiter.isBlocked(clientInfo(req).ip)) return fail(reply, 429, '가입 시도가 너무 많아요. 나중에 다시 해 주세요.');
+      if (signupLimiter.isBlocked(clientInfo(req).ip) || takenLimiter.isBlocked(clientInfo(req).ip)) return fail(reply, 429, '가입 시도가 너무 많아요. 나중에 다시 해 주세요.');
       const { username, name, password, inviteCode, agree } = req.body ?? {};
       const email = cleanEmail(req.body?.email);
       if (typeof username !== 'string' || !USERNAME_RE.test(username)) {
@@ -578,7 +580,6 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       const mustConfirm = emailRequired();
       if (mustConfirm && !email) return fail(reply, 400, '이메일을 입력해 주세요.');
       if (email && !EMAIL_RE.test(email)) return fail(reply, 400, '이메일 주소가 올바르지 않아요.');
-      if (email && emailTaken(email)) return fail(reply, 409, '이미 가입에 쓰인 이메일이에요.');
 
       // An invite code lets someone apply while open signup is off and pre-selects their folders.
       // Either way the admin approves every new member.
@@ -593,8 +594,14 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         }
       }
       if (!invite && !getSettings().signupOpen) return fail(reply, 403, '지금은 초대 코드가 있어야 가입할 수 있어요.');
-      if (users.nameTaken(username)) return fail(reply, 409, '이미 쓰고 있는 아이디예요. (대소문자만 다른 아이디도 안 돼요)');
-      if (isGone(username)) return fail(reply, 403, '탈퇴했거나 삭제된 계정의 아이디는 다시 쓸 수 없어요. 다른 아이디로 가입해 주세요.');
+      // Only from here on is anything told about other accounts: to people who may sign up at all.
+      const taken = (code: number, message: string) => {
+        takenLimiter.recordFailure(clientInfo(req).ip);
+        return fail(reply, code, message);
+      };
+      if (email && emailTaken(email)) return taken(409, '이미 가입에 쓰인 이메일이에요.');
+      if (users.nameTaken(username)) return taken(409, '이미 쓰고 있는 아이디예요. (대소문자만 다른 아이디도 안 돼요)');
+      if (isGone(username)) return taken(403, '탈퇴했거나 삭제된 계정의 아이디는 다시 쓸 수 없어요. 다른 아이디로 가입해 주세요.');
 
       db.exec('BEGIN');
       let id: number;
@@ -675,7 +682,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const rows = db
       .prepare(
         `SELECT id, action, path, bytes, at, ip, country, ua, detail, user_id AS userId, ? AS username, ? AS name
-         FROM activity WHERE user_id = ? AND id < ? AND action NOT IN ('browse', 'page', 'download-part') ORDER BY id DESC LIMIT ?`,
+         FROM activity WHERE user_id = ? AND id < ? AND action NOT IN ('browse', 'page', 'download-part', 'view-part', 'share-part') ORDER BY id DESC LIMIT ?`,
       )
       .all(u.username, u.name, u.id, before, limit + 1) as { id: number }[];
     return { activity: rows.slice(0, limit), more: rows.length > limit };

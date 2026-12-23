@@ -8,7 +8,7 @@ import { currentUser, requireUser } from './auth.ts';
 import { config } from './config.ts';
 import { CONTAINER_DIR, containerPath } from './containers.ts';
 import { db, type User } from './db.ts';
-import { can, isHiddenName, kindOf } from './files.ts';
+import { can, isHiddenName, kindOf, UNDER, under } from './files.ts';
 import { filesVersionNow } from './limits.ts';
 import { takenAt } from './thumbs.ts';
 
@@ -29,17 +29,19 @@ const MIN_GAP = 15_000;
 async function scan(): Promise<void> {
   const version = filesVersionNow();
   const round = Date.now();
-  const known = db.prepare('SELECT mtime, size FROM media_index WHERE path = ?');
+  const known = db.prepare('SELECT mtime, size, read FROM media_index WHERE path = ?');
   const touch = db.prepare('UPDATE media_index SET seen = ? WHERE path = ?');
-  const put = db.prepare('INSERT OR REPLACE INTO media_index (path, mtime, size, kind, taken, seen) VALUES (?, ?, ?, ?, ?, ?)');
-  const fresh: { rel: string; abs: string; name: string; kind: string; mtime: number }[] = [];
+  const put = db.prepare('INSERT OR REPLACE INTO media_index (path, mtime, size, kind, taken, seen, read) VALUES (?, ?, ?, ?, ?, ?, 0)');
+  const fresh: { rel: string; abs: string; mtime: number }[] = [];
   const queue = [''];
-  let whole = true;
+  /** Folders that couldn't be looked into: what was known in there stays. */
+  const closed: string[] = [];
   while (queue.length) {
     await Promise.all(
       queue.splice(-8).map(async (dir) => {
-        const entries = await fs.promises.readdir(path.join(config.filesRoot, dir), { withFileTypes: true }).catch(() => {
-          whole = false; // couldn't look: what was known in there stays
+        const entries = await fs.promises.readdir(path.join(config.filesRoot, dir), { withFileTypes: true }).catch((err: NodeJS.ErrnoException) => {
+          // (A folder that went away meanwhile is not closed, it is gone. All of the files gone at once: not plugged in.)
+          if (!dir || err.code !== 'ENOENT') closed.push(dir);
           return [];
         });
         for (const e of entries) {
@@ -52,27 +54,34 @@ async function scan(): Promise<void> {
           const abs = path.join(config.filesRoot, rel);
           const st = await fs.promises.stat(abs).catch(() => null);
           if (!st) continue;
-          const was = known.get(rel) as { mtime: number; size: number } | undefined;
-          if (was && was.mtime === st.mtimeMs && was.size === st.size) touch.run(round, rel);
-          else {
+          const was = known.get(rel) as { mtime: number; size: number; read: number } | undefined;
+          if (was && was.mtime === st.mtimeMs && was.size === st.size) {
+            touch.run(round, rel);
+            // Stopped before its turn came the last time.
+            if (!was.read) fresh.push({ rel, abs, mtime: st.mtimeMs });
+          } else {
             // Shown right away by what is quick to know; the file itself is asked below.
             put.run(rel, st.mtimeMs, st.size, kind, Math.round(dateInName(e.name) ?? st.mtimeMs), round);
-            fresh.push({ rel, abs, name: e.name, kind, mtime: st.mtimeMs });
+            fresh.push({ rel, abs, mtime: st.mtimeMs });
           }
         }
       }),
     );
   }
-  if (whole) db.prepare('DELETE FROM media_index WHERE seen < ?').run(round);
+  if (!closed.includes('')) {
+    const keep = db.prepare(`UPDATE media_index SET seen = ? WHERE ${UNDER}`);
+    for (const dir of closed) keep.run(round, ...under(dir));
+    db.prepare('DELETE FROM media_index WHERE seen < ?').run(round);
+  }
   last = { at: Date.now(), version };
   // A few at a time, so the disk stays free for people.
-  const set = db.prepare('UPDATE media_index SET taken = ? WHERE path = ? AND mtime = ?');
+  const set = db.prepare('UPDATE media_index SET taken = COALESCE(?, taken), read = 1 WHERE path = ? AND mtime = ?');
   while (fresh.length)
     await Promise.all(
       fresh.splice(0, 4).map(async (f) => {
         const t = await takenAt(f.abs).catch(() => null);
         // Cameras whose clock was never set say 1970 or 2000; those dates help nobody.
-        if (t && t > Date.UTC(1990, 0, 2) && t < Date.now() + 86_400_000) set.run(t, f.rel, f.mtime);
+        set.run(t && t > Date.UTC(1990, 0, 2) && t < Date.now() + 86_400_000 ? t : null, f.rel, f.mtime);
       }),
     );
 }

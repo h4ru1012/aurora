@@ -86,7 +86,7 @@ function SubfolderPicker({ open, onClose, onPick, taken }: { open: boolean; onCl
 
 /** Which folders a member or group gets and what they may do in each. */
 export function GrantEditor({ value, onChange }: { value: Grant[]; onChange: (v: Grant[]) => void }) {
-  const { data } = useQuery({ queryKey: ['admin-folders'], queryFn: () => api.get<{ folders: string[] }>('/api/admin/folders') });
+  const { data, isLoading } = useQuery({ queryKey: ['admin-folders'], queryFn: () => api.get<{ folders: string[] }>('/api/admin/folders') });
   const [openPath, setOpenPath] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const top = [...new Set([...(data?.folders ?? []), ...value.filter((g) => !g.path.includes('/')).map((g) => g.path)])];
@@ -95,7 +95,7 @@ export function GrantEditor({ value, onChange }: { value: Grant[]; onChange: (v:
   const rows = top.flatMap((t) => [t, ...subs.filter((s) => s.startsWith(t + '/')).sort()]);
   const orphanSubs = subs.filter((s) => !rows.includes(s));
   const all = [...rows, ...orphanSubs];
-  if (!all.length) return <p className="text-sm text-muted-foreground">NAS 에 폴더가 아직 없어요.</p>;
+  if (!all.length) return <p className="text-sm text-muted-foreground">{isLoading ? '폴더를 불러오는 중…' : 'NAS 에 폴더가 아직 없어요.'}</p>;
 
   const grantOf = (path: string) => value.find((g) => g.path === path);
   const put = (g: Grant) => onChange([...value.filter((x) => x.path !== g.path), g]);

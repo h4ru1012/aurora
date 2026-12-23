@@ -134,8 +134,11 @@ export function DuplicatesCard() {
         confirmLabel="휴지통으로"
         danger
         onConfirm={async () => {
-          await api.post('/api/admin/duplicates/trash', { paths: [...picked] });
-          toast.success('휴지통으로 옮겼어요.');
+          // The server takes 5000 at a time.
+          const all = [...picked];
+          let n = 0;
+          while (all.length) n += (await api.post<{ trashed: number }>('/api/admin/duplicates/trash', { paths: all.splice(0, 5000) })).trashed;
+          toast.success(`${n}개를 휴지통으로 옮겼어요.`);
           refreshFiles();
           void queryClient.invalidateQueries({ queryKey: ['trash'] });
           await refetch();

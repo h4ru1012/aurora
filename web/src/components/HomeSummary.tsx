@@ -45,7 +45,9 @@ export function HomeSummary() {
   const live = (shares.data?.shares ?? []).filter((s) => !s.used && !s.trashed && (!s.expiresAt || s.expiresAt > now));
   const downloads = live.reduce((n, s) => n + (s.receive ? 0 : s.downloads), 0);
   const next = live.filter((s) => s.expiresAt).sort((a, b) => a.expiresAt! - b.expiresAt!)[0];
-  const daysLeft = next?.expiresAt ? Math.max(0, Math.ceil((next.expiresAt - now) / 86_400_000)) : null;
+  // By the calendar: a link that ends at any time today ends "today".
+  const midnight = (t: number) => new Date(t).setHours(0, 0, 0, 0);
+  const daysLeft = next?.expiresAt ? Math.round((midnight(next.expiresAt) - midnight(now)) / 86_400_000) : null;
 
   return (
     <div className={cn('stagger mb-6 grid gap-3', admin ? 'sm:grid-cols-[1.1fr_1.5fr_1fr]' : canShare && 'sm:grid-cols-[1.6fr_1fr]')}>

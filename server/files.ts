@@ -489,7 +489,8 @@ export async function search(user: User, query: string, filter: SearchFilter = {
     }
     await Promise.all(queue.splice(0, 8).map(visit));
   }
-  const entries = out.sort((a, b) => b.score - a.score || (nameMatcher(query) ? 0 : b.e.mtime - a.e.mtime) || a.e.name.localeCompare(b.e.name, 'ko')).map((x) => x.e);
+  const words = !!nameMatcher(query);
+  const entries = out.sort((a, b) => b.score - a.score || (words ? 0 : b.e.mtime - a.e.mtime) || a.e.name.localeCompare(b.e.name, 'ko')).map((x) => x.e);
   return { entries, more };
 }
 

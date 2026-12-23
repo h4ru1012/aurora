@@ -258,12 +258,16 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
 
   const open = (req: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply, more = false): Share | null => {
     const s = getShare(req.params.id);
+    // A download button pressed on a page left open: back to the link's page, which says why (not bare JSON).
+    const page = /^\/api\/s\/[^/]+\/(file|zip)/.test(req.url) && /text\/html/.test(req.headers.accept ?? '') && (req.headers['sec-fetch-dest'] ?? 'document') === 'document';
     // A 받기 링크 never shows what is in its folder.
     if (!alive(s, more) || s.mode === 'receive') {
+      if (page) return void reply.redirect(`/s/${encodeURIComponent(req.params.id)}`), null;
       fail(reply, 404, '없거나 만료된 링크예요.');
       return null;
     }
     if (!unlocked(req, s)) {
+      if (page) return void reply.redirect(`/s/${encodeURIComponent(req.params.id)}`), null;
       reply.code(401).send({ error: '비밀번호가 필요해요.', locked: true });
       return null;
     }
@@ -344,7 +348,7 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
         download,
         throttle: download || limitViewing() ? visitorThrottle(req) : null,
         onDownload: (bytes) => {
-          if (more) return;
+          if (more) return void audit(req, 'share-part', { path: rel, bytes }); // the same download goes on: only its bytes
           if (download) {
             db.prepare('UPDATE shares SET downloads = downloads + 1 WHERE id = ?').run(s.id);
             noteStart(req, s, rel);

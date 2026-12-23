@@ -14,6 +14,9 @@ import { formatDate } from '@/lib/utils';
 
 const setUser = (user: User) => queryClient.setQueryData<MeResponse>(['me'], (old) => ({ ...old, siteName: old?.siteName ?? 'Aurora', user }));
 
+/** While the codes show, a touch beside the window or Esc doesn't close it: they are not shown again. */
+const KEEP_OPEN = { onInteractOutside: (e: Event) => e.preventDefault(), onEscapeKeyDown: (e: Event) => e.preventDefault() };
+
 /** The recovery codes, shown once: copy or save as a text file. */
 function RecoveryCodes({ codes }: { codes: string[] }) {
   const site = useMe().data?.siteName ?? 'Aurora';
@@ -73,7 +76,7 @@ function SetupDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: 
   };
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent>
+      <DialogContent {...(codes ? KEEP_OPEN : {})}>
         <DialogHeader>
           <DialogTitle>{codes ? '복구 코드' : '2단계 인증 켜기'}</DialogTitle>
           <DialogDescription>
@@ -162,7 +165,7 @@ function PasswordDialog({ mode, onOpenChange }: { mode: 'recovery' | 'off' | nul
   };
   return (
     <Dialog open={!!mode} onOpenChange={close}>
-      <DialogContent>
+      <DialogContent {...(codes ? KEEP_OPEN : {})}>
         <DialogHeader>
           <DialogTitle>{mode === 'off' ? '2단계 인증 끄기' : '복구 코드 새로 받기'}</DialogTitle>
           <DialogDescription>

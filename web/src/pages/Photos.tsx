@@ -1,8 +1,8 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { Images, Play } from 'lucide-react';
+import { CloudOff, Images, Play } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Preview } from '@/components/Preview';
-import { SharePanel } from '@/components/dialogs';
+import { errorMessage, SharePanel } from '@/components/dialogs';
 import { EmptyState, Skeleton, Spinner } from '@/components/ui/misc';
 import { api, urls, type Entry } from '@/lib/api';
 import { imgLoaded } from '@/lib/motion';
@@ -116,6 +116,10 @@ export function PhotosPage() {
       </section>
       {list.isLoading ? (
         <Skeleton className="h-96 rounded-2xl" />
+      ) : list.error && !photos.length ? (
+        <div className="rounded-xl border border-dashed border-border-strong">
+          <EmptyState icon={<CloudOff />} title={errorMessage(list.error)} />
+        </div>
       ) : !photos.length ? (
         <div className="rounded-xl border border-dashed border-border-strong">
           <EmptyState icon={indexing ? <Spinner /> : <Images />} title={indexing ? '사진을 찾고 있어요.' : '볼 수 있는 사진이 없어요.'} />

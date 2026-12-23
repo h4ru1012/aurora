@@ -26,7 +26,7 @@ import {
   UploadCloud,
   X,
   FolderOpen,
-  SearchX,
+  Search, SearchX,
   Clock,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -421,7 +421,8 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
         e.preventDefault();
         dragDepth.current = 0;
         setDragging(false);
-        const files = await filesFromDrop(e.dataTransfer);
+        const { files, skipped } = await filesFromDrop(e.dataTransfer);
+        if (skipped) toast.error(`${skipped}개는 읽지 못해서 뺐어요. 다른 프로그램에서 열려 있거나 권한이 없는 파일일 수 있어요.`);
         await addUploads(files, dir!);
       }}
     >
@@ -905,10 +906,11 @@ export function SearchPage() {
   const [kind, when, size] = [params.get('kind') ?? '', params.get('when') ?? '', params.get('size') ?? ''];
   const [, min, max] = SEARCH_SIZE[size] ?? SEARCH_SIZE[''];
   const filtered = !!(kind || when || min || max);
+  const asked = !!q || filtered;
   usePageTitle(q ? `“${q}” 검색` : '검색');
   const key = [q, kind, when, size].join('|');
   const isRefresh = useRefreshMark(key);
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error } = useQuery({
     queryKey: ['search', q, kind, when, size],
     queryFn: () => {
       const p = new URLSearchParams({ q });
@@ -920,7 +922,7 @@ export function SearchPage() {
       if (isRefresh()) p.set('refresh', '1');
       return api.get<{ entries: Entry[]; more?: 'limit' | 'time' | null }>(`/api/fs/search?${p}`);
     },
-    enabled: !!q || filtered,
+    enabled: asked,
   });
   const set = (k: string, v: string) => {
     const p = new URLSearchParams(params);
@@ -943,7 +945,7 @@ export function SearchPage() {
       title={q ? `“${q}” 검색 결과` : '검색 결과'}
       crumbs={
         <p className="text-[13px] text-muted-foreground">
-          {data ? `${data.entries.length}개 찾았어요.` : '찾는 중…'}
+          {data ? `${data.entries.length}개 찾았어요.` : error ? '찾지 못했어요.' : asked ? '찾는 중…' : '찾을 낱말을 넣거나 아래에서 골라 주세요.'}
           {data?.more === 'limit' && ' 더 있어요. 낱말을 더 자세히 적으면 나머지도 찾을 수 있어요.'}
           {data?.more === 'time' && ' 폴더가 아주 많아서 일부만 찾았어요. 낱말을 더 자세히 적어 보세요.'}
         </p>
@@ -962,8 +964,9 @@ export function SearchPage() {
       }
       entries={data?.entries}
       loading={isLoading}
+      error={error && !data ? errorMessage(error) : undefined}
       showLocation
-      empty={<EmptyState art="search" icon={<SearchX />} title="찾는 파일이 없어요.">다른 낱말로 찾아보세요. 낱말을 띄어 쓰면 모두 들어간 것만 찾고, * 와 ? 도 쓸 수 있어요 (예: *.zip).</EmptyState>}
+      empty={!asked ? <EmptyState art="search" icon={<Search />} title="무엇을 찾을까요?">위의 검색 칸에 낱말을 넣어 주세요. 낱말 없이 종류나 크기만 골라도 돼요.</EmptyState> : <EmptyState art="search" icon={<SearchX />} title="찾는 파일이 없어요.">다른 낱말로 찾아보세요. 낱말을 띄어 쓰면 모두 들어간 것만 찾고, * 와 ? 도 쓸 수 있어요 (예: *.zip).</EmptyState>}
     />
   );
 }
@@ -971,7 +974,7 @@ export function SearchPage() {
 export function RecentPage() {
   usePageTitle('최근 파일');
   const location = useLocation();
-  const { data, isLoading } = useQuery({ queryKey: ['recent'], queryFn: () => api.get<{ entries: Entry[] }>('/api/fs/recent?limit=60') });
+  const { data, isLoading, error } = useQuery({ queryKey: ['recent'], queryFn: () => api.get<{ entries: Entry[] }>('/api/fs/recent?limit=60') });
   return (
     <FileBrowser
       key={location.key}
@@ -979,6 +982,7 @@ export function RecentPage() {
       crumbs={<p className="text-[13px] text-muted-foreground">최근에 바뀌거나 올라온 파일</p>}
       entries={data?.entries}
       loading={isLoading}
+      error={error && !data ? errorMessage(error) : undefined}
       showLocation
       empty={<EmptyState art="clock" icon={<Clock />} title="최근 파일이 없어요." />}
     />

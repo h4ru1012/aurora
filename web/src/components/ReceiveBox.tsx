@@ -2,17 +2,21 @@
 // three pieces side by side. They only ever see what they sent from this page.
 import { CheckCircle2, CloudUpload, RotateCw, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { FileIcon } from './FileIcon';
 import { Button } from './ui/button';
 import { Input, Label } from './ui/input';
 import { EmptyState, Progress } from './ui/misc';
 import { api, ApiError } from '@/lib/api';
 import { isJunk, kindFromName } from '@/lib/kind';
+import { filesFromDrop } from '@/lib/upload';
 import { cn, formatBytes } from '@/lib/utils';
 
 interface Sending {
   key: string;
   file: File;
+  /** The folders it was in, when a whole folder was dropped. */
+  sub: string[];
   sent: number;
   state: 'wait' | 'send' | 'done' | 'error';
   error?: string;
@@ -68,6 +72,7 @@ export function ReceiveBox({ id, name, full, filesLeft, bytesLeft }: { id: strin
         size: it.file.size,
         mtime: it.file.lastModified,
         from: from.trim() || undefined,
+        sub: it.sub.length ? it.sub : undefined,
       });
       if (!start.complete) {
         const n = Math.max(1, Math.ceil(it.file.size / start.chunkSize));
@@ -107,8 +112,8 @@ export function ReceiveBox({ id, name, full, filesLeft, bytesLeft }: { id: strin
     busy.current = false;
   }
 
-  const add = (files: FileList | File[]) => {
-    const list = [...files].filter((file) => !isJunk(file.name)).map((file) => ({ key: `${Date.now()}-${Math.random()}`, file, sent: 0, state: 'wait' as const }));
+  const add = (files: { file: File; sub: string[] }[]) => {
+    const list = files.filter(({ file }) => !isJunk(file.name)).map(({ file, sub }) => ({ key: `${Date.now()}-${Math.random()}`, file, sub, sent: 0, state: 'wait' as const }));
     if (!list.length) return;
     setItems((old) => [...old, ...list]);
     queue.current.push(...list);
@@ -154,10 +159,13 @@ export function ReceiveBox({ id, name, full, filesLeft, bytesLeft }: { id: strin
         onClick={() => input.current?.click()}
         onDragOver={(e) => (e.preventDefault(), setOver(true))}
         onDragLeave={() => setOver(false)}
-        onDrop={(e) => {
+        onDrop={async (e) => {
           e.preventDefault();
           setOver(false);
-          add(e.dataTransfer.files);
+          const { files, skipped } = await filesFromDrop(e.dataTransfer);
+          if (skipped) toast.error(`${skipped}개는 읽지 못해서 뺐어요.`);
+          else if (!files.length) toast.error('보낼 파일이 없어요.');
+          add(files);
         }}
         className={cn(
           'grid min-h-44 place-items-center rounded-2xl border-2 border-dashed border-border-strong px-6 py-8 text-center transition-colors hover:bg-hover',
@@ -167,10 +175,10 @@ export function ReceiveBox({ id, name, full, filesLeft, bytesLeft }: { id: strin
         <span className="grid justify-items-center gap-2">
           <CloudUpload className="size-8 text-link" />
           <span className="font-semibold">파일을 여기로 끌어 놓거나 눌러서 고르세요</span>
-          <span className="text-xs text-muted-foreground">여러 개를 한꺼번에 보내도 돼요.</span>
+          <span className="text-xs text-muted-foreground">여러 개나 폴더째로 끌어 놓아도 돼요.</span>
         </span>
       </button>
-      <input ref={input} type="file" multiple hidden onChange={(e) => (e.target.files && add(e.target.files), (e.target.value = ''))} />
+      <input ref={input} type="file" multiple hidden onChange={(e) => (e.target.files && add([...e.target.files].map((file) => ({ file, sub: [] }))), (e.target.value = ''))} />
       {!!items.length && (
         <section className="grid gap-2">
           <h2 className="flex items-center gap-3 text-sm font-semibold">
@@ -186,7 +194,7 @@ export function ReceiveBox({ id, name, full, filesLeft, bytesLeft }: { id: strin
               <li key={x.key} className="flex items-center gap-3 px-4 py-2.5">
                 <FileIcon kind={kindFromName(x.file.name)} name={x.file.name} />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-medium">{x.file.name}</div>
+                  <div className="truncate text-sm font-medium">{[...x.sub, x.file.name].join('/')}</div>
                   {x.state === 'send' ? (
                     <Progress value={x.file.size ? (x.sent / x.file.size) * 100 : 100} className="mt-1.5 h-1.5" />
                   ) : (

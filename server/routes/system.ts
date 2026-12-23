@@ -11,7 +11,7 @@ import { newZip, purgeOldTrash } from '../ops.ts';
 import { cleanCdnDomain, getSettings, updateSettings } from '../settings.ts';
 import { SKY_CITIES } from '../skycities.ts';
 import { contentDisposition, fail, localDate, randomId, sha256 } from '../util.ts';
-import { wipeActivity } from '../limits.ts';
+import { DOWNLOAD_BYTES, DOWNLOADS, wipeActivity } from '../limits.ts';
 import { invalidateUsage } from './fs.ts';
 import { activeShares } from './share.ts';
 import { purgeStaleUploads } from './upload.ts';
@@ -104,32 +104,28 @@ function toolVersions() {
   return tools;
 }
 
-function dirBytes(dir: string): { bytes: number; files: number } {
-  let bytes = 0;
-  let files = 0;
-  const walk = (d: string) => {
-    let entries: fs.Dirent[];
-    try {
-      entries = fs.readdirSync(d, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const e of entries) {
-      const p = path.join(d, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (e.isFile()) {
-        try {
-          bytes += fs.statSync(p).size;
-          files++;
-        } catch {
-          // gone
-        }
-      }
-    }
-  };
-  walk(dir);
-  return { bytes, files };
+/** How much is in a folder, looked at without holding up everyone else. */
+async function dirBytes(dir: string): Promise<{ bytes: number; files: number }> {
+  const sum = { bytes: 0, files: 0 };
+  const entries = await fs.promises.readdir(dir, { withFileTypes: true }).catch(() => []);
+  const files = entries.filter((e) => e.isFile());
+  while (files.length) {
+    const sizes = await Promise.all(files.splice(-32).map((e) => fs.promises.stat(path.join(dir, e.name)).then((st) => st.size, () => null)));
+    for (const n of sizes) if (n !== null) ((sum.bytes += n), sum.files++);
+  }
+  for (const e of entries) {
+    if (!e.isDirectory()) continue;
+    const inner = await dirBytes(path.join(dir, e.name));
+    sum.bytes += inner.bytes;
+    sum.files += inner.files;
+  }
+  return sum;
 }
+
+const THUMBS = path.join(config.dataDir, 'thumbs');
+/** Kept for ten minutes: the page asks every half a minute, and there may be tens of thousands. */
+let thumbs: { at: number; size: ReturnType<typeof dirBytes> } | null = null;
+const thumbsSize = () => (thumbs && Date.now() - thumbs.at < 600_000 ? thumbs : (thumbs = { at: Date.now(), size: dirBytes(THUMBS) })).size;
 
 const fileSize = (p: string) => {
   try {
@@ -168,7 +164,7 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
       disk: { total: disk.blocks * disk.bsize, free: disk.bavail * disk.bsize },
       db: { bytes: fileSize(dbFile) + fileSize(`${dbFile}-wal`) },
       backups: autoBackups().map(({ name, size, at }) => ({ name, size, at })),
-      thumbs: dirBytes(path.join(config.dataDir, 'thumbs')),
+      thumbs: await thumbsSize(),
       counts: {
         users: one("SELECT COUNT(*) AS n FROM users WHERE status = 'active'"),
         pending: one("SELECT COUNT(*) AS n FROM users WHERE status = 'pending'"),
@@ -183,8 +179,8 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
       week: db
         .prepare(
           `SELECT date(at / 1000, 'unixepoch', 'localtime') AS day,
-                  SUM(action = 'download') AS downloads, SUM(action = 'upload') AS uploads,
-                  COALESCE(SUM(CASE WHEN action = 'download' THEN bytes END), 0) AS downBytes,
+                  SUM(action IN ${DOWNLOADS}) AS downloads, SUM(action = 'upload') AS uploads,
+                  COALESCE(SUM(CASE WHEN action IN ${DOWNLOAD_BYTES} THEN bytes END), 0) AS downBytes,
                   COALESCE(SUM(CASE WHEN action = 'upload' THEN bytes END), 0) AS upBytes
            FROM activity WHERE at > ? GROUP BY day ORDER BY day`,
         )
@@ -359,10 +355,10 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
     if (what) audit(req, 'maintenance', { detail: what });
     switch (req.body?.action) {
       case 'thumbs': {
-        const dir = path.join(config.dataDir, 'thumbs');
-        const before = dirBytes(dir);
-        fs.rmSync(dir, { recursive: true, force: true });
-        fs.mkdirSync(dir, { recursive: true });
+        const before = await dirBytes(THUMBS);
+        fs.rmSync(THUMBS, { recursive: true, force: true });
+        fs.mkdirSync(THUMBS, { recursive: true });
+        thumbs = null;
         return { message: `썸네일 ${before.files}개를 지웠어요. 다시 볼 때 새로 만들어요.` };
       }
       case 'cleanup': {

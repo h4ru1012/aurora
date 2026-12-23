@@ -401,7 +401,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
         onSent: (bytes, start) => {
           // One log line per start (not per video seek); the later pieces only add to today's amount.
           if (start === 0 && (download || !sameOpening(req, rel))) audit(req, download ? 'download' : 'view', { path: rel, bytes: counts ? bytes : 0 });
-          else if (counts) audit(req, 'download-part', { path: rel, bytes });
+          else if (counts) audit(req, download ? 'download-part' : 'view-part', { path: rel, bytes });
         },
         onCached: () => {
           if (download || !sameOpening(req, rel)) audit(req, download ? 'download' : 'view', { path: rel });

@@ -289,6 +289,8 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS media_index_taken ON media_index(taken DESC, path DESC);
 `);
 addColumn('file_owners', 'size', 'INTEGER NOT NULL DEFAULT 0');
+// 1 = the file itself was asked when it was taken (0: only its name or date so far, or an older version's row).
+addColumn('media_index', 'read', 'INTEGER NOT NULL DEFAULT 0');
 // Whose the things in the trash were, to give them back when restored. path = inside the item ('' = the item itself).
 db.exec(`CREATE TABLE IF NOT EXISTS trash_owners (trash_id TEXT NOT NULL, path TEXT NOT NULL, user_id INTEGER NOT NULL, at INTEGER NOT NULL, size INTEGER NOT NULL, PRIMARY KEY (trash_id, path))`);
 // 1 = noted in trash_owners when it was deleted (NULL: deleted by an older version, which didn't).

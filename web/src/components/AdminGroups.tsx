@@ -85,7 +85,7 @@ type SpeedMode = 'default' | 'none' | 'set';
 const speedMode = (b: number | null | undefined): SpeedMode => (b === null || b === undefined ? 'default' : b === 0 ? 'none' : 'set');
 
 /** Digits and one point. ("1.2.3" is no number and would have been saved as "no limit".) */
-const decimal = (v: string) => v.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1');
+const decimal = (v: string) => v.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1').replace(/^\./, '0.');
 
 function SpeedRow({ label, mode, value, onMode, onValue }: { label: string; mode: SpeedMode; value: string; onMode: (m: SpeedMode) => void; onValue: (v: string) => void }) {
   return (
@@ -140,6 +140,15 @@ export function LimitsDialog({ user, onClose }: { user: User | null; onClose: ()
   // Admins aren't limited in speed or amount; only their 컨테이너 has a size.
   const adminOnly = user?.role === 'admin';
   const speedValue = (m: SpeedMode, v: string) => (m === 'default' ? null : m === 'none' ? 0 : Number(v) || null);
+  /** What was typed but is no amount. It must not be saved as "no limit". */
+  const wrong = () => {
+    const half = (v: string) => v.trim().endsWith('.');
+    if (half(box) || (!adminOnly && (half(down) || half(up)))) return '숫자를 끝까지 적어 주세요. 예: 1.5';
+    if (adminOnly) return null;
+    if ([down, up].some((v) => v.trim() && !Number(v))) return '0 은 넣을 수 없어요. 제한이 없으면 비워 두세요.';
+    if ((dMode === 'set' && !Number(dSpeed)) || (uMode === 'set' && !Number(uSpeed))) return '속도를 숫자로 적거나 다른 것을 골라 주세요.';
+    return null;
+  };
   const save = useMutation({
     mutationFn: () =>
       api.patch(
@@ -161,6 +170,11 @@ export function LimitsDialog({ user, onClose }: { user: User | null; onClose: ()
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
+  const submit = () => {
+    const no = wrong();
+    if (no) toast.error(no);
+    else save.mutate();
+  };
   const num = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => set(decimal(e.target.value));
   return (
     <Dialog open={!!user} onOpenChange={(o) => !o && onClose()}>
@@ -204,7 +218,7 @@ export function LimitsDialog({ user, onClose }: { user: User | null; onClose: ()
           <Button variant="ghost" onClick={onClose}>
             취소
           </Button>
-          <Button variant="primary" disabled={save.isPending} onClick={() => save.mutate()}>
+          <Button variant="primary" disabled={save.isPending} onClick={submit}>
             저장
           </Button>
         </DialogFooter>

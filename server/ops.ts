@@ -139,10 +139,19 @@ export function purgeTrash(ids: string[] | 'all'): number {
   return items.length;
 }
 
-export function purgeOldTrash(): number {
+/** One that can't be deleted doesn't keep the others: `failed` hears about it, and it is tried again the next time. */
+export function purgeOldTrash(failed?: (err: Error) => void): number {
   const cutoff = Date.now() - config.trashDays * 86_400_000;
   const ids = (db.prepare('SELECT id FROM trash WHERE deleted_at < ?').all(cutoff) as { id: string }[]).map((r) => r.id);
-  return ids.length ? purgeTrash(ids) : 0;
+  let n = 0;
+  for (const id of ids) {
+    try {
+      n += purgeTrash([id]);
+    } catch (err) {
+      failed?.(err as Error);
+    }
+  }
+  return n;
 }
 
 /**

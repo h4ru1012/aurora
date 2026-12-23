@@ -276,27 +276,44 @@ export function isPreviewBot(ua: string | string[] | undefined): boolean {
 let lastThumbPrune = 0;
 
 function housekeeping(log: { info: (m: string) => void; warn: (m: string) => void }) {
-  try {
-    // Once a day: thumbnails nobody has looked at in 90 days.
-    if (Date.now() - lastThumbPrune > 86_400_000) {
-      lastThumbPrune = Date.now();
-      const thumbs = pruneThumbs();
-      if (thumbs) log.info(`[Aurora] 정리: 안 쓰는 썸네일 ${thumbs}개`);
+  // Each by itself: one that fails (no room for the backup, say) must not keep the others from being done.
+  const step = (what: string, run: () => void) => {
+    try {
+      run();
+    } catch (err) {
+      log.warn(`[Aurora] ${what} 중 문제: ${(err as Error).message}`);
     }
-    const copy = dailyBackup();
-    if (copy) log.info(`[Aurora] 자동 백업: ${copy}`);
-    checkDisk();
+  };
+  step('디스크 확인', () => void checkDisk());
+  step('로그인 기록 정리', () => {
     purgeExpiredSessions();
     purgeOldFailures();
     purgeOldCodes();
-    const trash = purgeOldTrash();
-    const uploads = purgeStaleUploads();
+  });
+  step('휴지통 정리', () => {
+    const n = purgeOldTrash((err) => log.warn(`[Aurora] 휴지통에서 지우지 못한 파일: ${err.message}`));
+    if (n) log.info(`[Aurora] 정리: 휴지통 ${n}개`);
+  });
+  step('멈춘 업로드 정리', () => {
+    const n = purgeStaleUploads();
+    if (n) log.info(`[Aurora] 정리: 멈춘 업로드 ${n}개`);
+  });
+  step('활동 기록 정리', () => {
     db.prepare('DELETE FROM activity WHERE at < ?').run(Date.now() - 180 * 86_400_000);
     db.prepare('DELETE FROM shares WHERE expires_at IS NOT NULL AND expires_at < ?').run(Date.now() - 30 * 86_400_000);
-    if (trash || uploads) log.info(`[Aurora] 정리: 휴지통 ${trash}개, 멈춘 업로드 ${uploads}개`);
-  } catch (err) {
-    log.warn(`[Aurora] 정리 중 문제: ${(err as Error).message}`);
-  }
+  });
+  // Once a day: thumbnails nobody has looked at in 90 days.
+  step('썸네일 정리', () => {
+    if (Date.now() - lastThumbPrune < 86_400_000) return;
+    lastThumbPrune = Date.now();
+    const n = pruneThumbs();
+    if (n) log.info(`[Aurora] 정리: 안 쓰는 썸네일 ${n}개`);
+  });
+  // Last, when the rest has made room.
+  step('자동 백업', () => {
+    const copy = dailyBackup();
+    if (copy) log.info(`[Aurora] 자동 백업: ${copy}`);
+  });
 }
 
 if (import.meta.main) {

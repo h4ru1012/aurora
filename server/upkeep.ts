@@ -43,7 +43,12 @@ export function dailyBackup(): string | null {
   // Under another name until it is whole.
   const tmp = `${file}.tmp`;
   fs.rmSync(tmp, { force: true });
-  db.prepare('VACUUM INTO ?').run(tmp);
+  try {
+    db.prepare('VACUUM INTO ?').run(tmp);
+  } catch (err) {
+    fs.rmSync(tmp, { force: true }); // half a copy is no use, and takes room
+    throw err;
+  }
   fs.renameSync(tmp, file);
   for (const old of autoBackups().slice(keep)) fs.rmSync(path.join(BACKUPS, old.name), { force: true });
   return name;

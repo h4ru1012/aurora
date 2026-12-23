@@ -38,7 +38,8 @@ interface Running {
 }
 
 const RESUME_KEY = 'aurora:uploads';
-const fingerprint = (f: File, dir: string, sub: string[]) => `${dir}|${sub.join('/')}|${f.name}|${f.size}|${f.lastModified}`;
+// (Replacing or keeping both is part of it: an upload begun the one way doesn't go on the other way.)
+const fingerprint = (f: File, dir: string, sub: string[], replace?: boolean) => `${dir}|${sub.join('/')}|${f.name}|${f.size}|${f.lastModified}${replace ? '|replace' : ''}`;
 
 function readResume(): Record<string, string> {
   try {
@@ -139,7 +140,7 @@ class UploadManager {
 
   private forgetResume(item: UploadItem) {
     const map = readResume();
-    delete map[fingerprint(item.file, item.dir, item.sub)];
+    delete map[fingerprint(item.file, item.dir, item.sub, item.replace)];
     writeResume(map);
   }
 
@@ -172,7 +173,7 @@ class UploadManager {
       item.status = 'uploading';
       item.startedAt = Date.now();
       this.emit();
-      const fp = fingerprint(item.file, item.dir, item.sub);
+      const fp = fingerprint(item.file, item.dir, item.sub, item.replace);
       const resumeId = readResume()[fp];
       let info: { id: string; chunkSize: number; done: number[]; complete?: boolean } | null = null;
       if (resumeId) {
@@ -332,26 +333,29 @@ export function useUploads(): UploadItem[] {
   return useSyncExternalStore(uploads.subscribe, uploads.getSnapshot);
 }
 
-/** Walks dropped folders (DataTransferItemList) into files with their sub-folder path. */
-export async function filesFromDrop(dt: DataTransfer): Promise<{ file: File; sub: string[] }[]> {
+/** Walks dropped folders (DataTransferItemList) into files with their sub-folder path. `skipped`: how many couldn't be read. */
+export async function filesFromDrop(dt: DataTransfer): Promise<{ files: { file: File; sub: string[] }[]; skipped: number }> {
   const entries = [...dt.items].map((i) => i.webkitGetAsEntry?.()).filter((e): e is FileSystemEntry => !!e);
-  if (!entries.length) return [...dt.files].map((file) => ({ file, sub: [] }));
+  if (!entries.length) return { files: [...dt.files].map((file) => ({ file, sub: [] })), skipped: 0 };
   const out: { file: File; sub: string[] }[] = [];
+  let skipped = 0;
   const walk = async (entry: FileSystemEntry, sub: string[]): Promise<void> => {
     if (entry.isFile) {
-      const file = await new Promise<File>((res, rej) => (entry as FileSystemFileEntry).file(res, rej));
-      if (!isJunk(file.name)) out.push({ file, sub });
+      if (isJunk(entry.name)) return;
+      const file = await new Promise<File>((res, rej) => (entry as FileSystemFileEntry).file(res, rej)).catch(() => null);
+      if (file) out.push({ file, sub });
+      else skipped++;
     } else if (entry.isDirectory) {
       const reader = (entry as FileSystemDirectoryEntry).createReader();
       for (;;) {
-        const batch = await new Promise<FileSystemEntry[]>((res, rej) => reader.readEntries(res, rej));
+        const batch = await new Promise<FileSystemEntry[]>((res, rej) => reader.readEntries(res, rej)).catch(() => (skipped++, []));
         if (!batch.length) break;
         for (const child of batch) await walk(child, [...sub, entry.name]);
       }
     }
   };
   for (const e of entries) await walk(e, []);
-  return out;
+  return { files: out, skipped };
 }
 
 /** <input webkitdirectory> gives webkitRelativePath "folder/sub/file.jpg". */

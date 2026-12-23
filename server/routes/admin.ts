@@ -17,7 +17,7 @@ import { CONTAINER_DIR } from '../containers.ts';
 import { removeAppPasswords } from '../apppass.ts';
 import { findDuplicates, forgetDuplicates, lastDuplicates, safeToTrash } from '../duplicates.ts';
 import { runJob } from '../jobs.ts';
-import { forgetFolderSizes } from '../limits.ts';
+import { DOWNLOAD_BYTES, DOWNLOADS, forgetFolderSizes } from '../limits.ts';
 import { ACTION_NAMES } from '../notify.ts';
 import { trashItems } from '../ops.ts';
 import { shortUA } from '../ua.ts';
@@ -386,8 +386,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     return {
       members: one("SELECT COUNT(*) AS n FROM users WHERE status != 'pending'"),
       pending: one("SELECT COUNT(*) AS n FROM users WHERE status = 'pending'"),
-      downloadsToday: one("SELECT COUNT(*) AS n FROM activity WHERE action IN ('download', 'zip', 'share-download', 'share-zip') AND at >= ?", dayStart.getTime()),
-      bytesToday: one("SELECT COALESCE(SUM(bytes), 0) AS n FROM activity WHERE action IN ('download', 'zip', 'share-download', 'share-zip') AND at >= ?", dayStart.getTime()),
+      downloadsToday: one(`SELECT COUNT(*) AS n FROM activity WHERE action IN ${DOWNLOADS} AND at >= ?`, dayStart.getTime()),
+      bytesToday: one(`SELECT COALESCE(SUM(bytes), 0) AS n FROM activity WHERE action IN ${DOWNLOAD_BYTES} AND at >= ?`, dayStart.getTime()),
       activeShares: activeShares(),
     };
   });
@@ -441,7 +441,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       args.push(...k);
     }
     // Later pieces of one download only count toward the daily amount; they aren't lines of their own.
-    if (req.query.action !== 'download-part') where.push("a.action <> 'download-part'");
+    if (req.query.action !== 'download-part') where.push("a.action NOT IN ('download-part', 'view-part', 'share-part')");
     const q = (req.query.q ?? '').trim().slice(0, 100);
     if (q) {
       where.push("(a.path LIKE ? ESCAPE '\\' OR a.detail LIKE ? ESCAPE '\\' OR a.ip LIKE ? ESCAPE '\\' OR u.name LIKE ? ESCAPE '\\' OR u.username LIKE ? ESCAPE '\\')");

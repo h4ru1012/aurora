@@ -103,6 +103,8 @@ before(async () => {
       DATA_DIR: path.join(tmp, 'db'),
       FILES_ROOT: path.join(tmp, 'files'),
       LOG_LEVEL: 'error',
+      SKY_SERVICES_URL: 'http://127.0.0.1:9', // (nothing outside is asked)
+      UPDATE_REGISTRY_URL: 'http://127.0.0.1:9',
       TRUST_PROXY: '127.0.0.1',
       MAIL_CAPTURE_DIR: path.join(tmp, 'mail'),
       DISCORD_CLIENT_ID: 'test-client',

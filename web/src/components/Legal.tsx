@@ -167,8 +167,12 @@ export function WithdrawDialog({ open, onOpenChange }: { open: boolean; onOpenCh
       navigate('/login', { replace: true });
     },
   });
+  const close = (o: boolean) => {
+    onOpenChange(o);
+    if (!o) (setPw(''), go.reset());
+  };
   return (
-    <Dialog open={open} onOpenChange={(o) => (onOpenChange(o), setPw(''))}>
+    <Dialog open={open} onOpenChange={close}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>정말 탈퇴할까요?</DialogTitle>
@@ -179,7 +183,7 @@ export function WithdrawDialog({ open, onOpenChange }: { open: boolean; onOpenCh
         <Input type="password" placeholder="비밀번호" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} className="h-11" />
         {go.error && <p className="text-[13px] text-danger-soft">{errorMessage(go.error)}</p>}
         <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+          <Button variant="ghost" onClick={() => close(false)}>
             취소
           </Button>
           <Button variant="danger" disabled={!pw || go.isPending} onClick={() => go.mutate()}>

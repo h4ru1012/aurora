@@ -553,7 +553,7 @@ function DecimalInput({ value, onChange, className }: { value: number; onChange:
       value={text}
       onChange={(e) => {
         // Digits and one point.
-        const v = e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1');
+        const v = e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1').replace(/^\./, '0.');
         setText(v);
         onChange(Number(v) > 0 ? Number(v) : 0);
       }}
@@ -659,6 +659,12 @@ function SkyPlacePicker({
   const [hits, setHits] = useState<PlaceHit[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [manual, setManual] = useState(false);
+  /** Another spot than the town picked before: its clock doesn't belong to it any more. */
+  const byHand = (k: 'skyLat' | 'skyLon', v: number) => {
+    set(k, v);
+    set('skyTz', '');
+    if (f.skyCity !== 'custom') set('skyCity', 'custom');
+  };
   const now = f.skyCity === 'custom' ? f.skyName || '직접 정한 곳' : (cities.find((c) => c.key === f.skyCity)?.name ?? '서울');
   const find = async () => {
     if (!q.trim()) return;
@@ -749,10 +755,7 @@ function SkyPlacePicker({
             min={-90}
             max={90}
             value={f.skyLat}
-            onChange={(e) => {
-              set('skyLat', Number(e.target.value));
-            }}
-            onBlur={() => f.skyCity !== 'custom' && set('skyCity', 'custom')}
+            onChange={(e) => byHand('skyLat', Number(e.target.value))}
             aria-label="위도"
             className="h-11"
           />
@@ -762,8 +765,7 @@ function SkyPlacePicker({
             min={-180}
             max={180}
             value={f.skyLon}
-            onChange={(e) => set('skyLon', Number(e.target.value))}
-            onBlur={() => f.skyCity !== 'custom' && set('skyCity', 'custom')}
+            onChange={(e) => byHand('skyLon', Number(e.target.value))}
             aria-label="경도"
             className="h-11"
           />
@@ -843,7 +845,7 @@ function SettingsForm() {
   });
   if (!f || !data) return <Skeleton className="h-[480px] rounded-2xl" />;
   const dirty = JSON.stringify(f) !== JSON.stringify(data.settings) || bump;
-  const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setF({ ...f, [k]: v });
+  const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setF((cur) => (cur ? { ...cur, [k]: v } : cur)); // (several in a row all count)
   const num = (k: 'backupKeep' | 'diskAlertPercent' | 'trashDays' | 'maxUploadGB' | 'shareDefaultDays' | 'loginMaxFailures' | 'loginFailWindowMinutes') => (e: React.ChangeEvent<HTMLInputElement>) => set(k, Number(e.target.value.replace(/\D/g, '')) || 0);
 
   return (
@@ -1015,7 +1017,7 @@ function SettingsForm() {
           <Field
             key={k}
             label={label}
-            hint="# 제목, ## 소제목, - 목록. {{site}} {{operator}} {{contact}} {{trashDays}} {{logDays}} {{failDays}} {{date}} 는 실제 값으로 바뀌어요. {{date}} 는 위의 시행일이에요."
+            hint="# 제목, ## 소제목, - 목록. {{site}} {{operator}} {{contact}} {{trashDays}} {{logDays}} {{failDays}} {{backupKeep}} {{date}} 는 실제 값으로 바뀌어요. {{date}} 는 위의 시행일이에요."
           >
             <textarea
               value={f[k] || data.defaults[k]}

@@ -26,8 +26,12 @@ export function startOfToday(): number {
 
 // ------------------------------------------------------------ downloads
 
+/** What the numbers on 관리 count as one download, and whose bytes they add up (a resumed one goes on in parts). */
+export const DOWNLOADS = "('download', 'zip', 'share-download', 'share-zip')";
+export const DOWNLOAD_BYTES = "('download', 'download-part', 'zip', 'share-download', 'share-part', 'share-zip')";
+
 /** What counts toward a member's daily amount. */
-const COUNTED = "('download', 'download-part', 'view', 'zip')";
+const COUNTED = "('download', 'download-part', 'view', 'view-part', 'zip')";
 
 /** Empties the activity log. What each member downloaded today stays counted (as hidden lines), or wiping would refill their daily amount. */
 export function wipeActivity(): number {

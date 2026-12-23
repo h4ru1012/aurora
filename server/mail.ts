@@ -100,9 +100,11 @@ export async function sendMail(to: string, subject: string, body: { html: string
 export function mailError(err: unknown): string {
   const e = err as { code?: string; responseCode?: number; message?: string };
   if (e.code === 'EAUTH' || e.responseCode === 535) return '메일 계정 아이디나 비밀번호가 맞지 않아요. (SMTP_USER, SMTP_PASS)';
+  // (Before the next one: a certificate that is refused comes as a connection problem too.)
+  if (/certificate|self.signed|altnames/i.test(e.message ?? ''))
+    return `메일 서버 인증서를 확인하지 못했어요. 메일 서버를 IP 주소로 적었다면 SMTP_TLS_NAME 에 인증서 도메인(예: example.com)을 넣어 주세요. (${e.message})`;
   if (e.code === 'ECONNREFUSED' || e.code === 'ETIMEDOUT' || e.code === 'ESOCKET' || e.code === 'ECONNECTION')
     return `메일 서버에 연결하지 못했어요. 주소와 포트를 확인해 주세요. (${mailInfo().host}:${mailInfo().port})`;
-  if (/certificate|self.signed|altnames/i.test(e.message ?? '')) return '메일 서버 인증서를 확인하지 못했어요. SMTP_TLS_NAME 에 인증서 도메인(예: example.com)을 넣어 주세요.';
   if (e.responseCode && e.responseCode >= 500) return `메일 서버가 거절했어요: ${e.message}`;
   return e.message || '메일을 보내지 못했어요.';
 }

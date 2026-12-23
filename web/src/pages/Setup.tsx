@@ -70,7 +70,7 @@ export function SetupPage() {
         username: f.username,
         name: f.name,
         password: f.password,
-        folders: folders,
+        folders: named && !folders.includes(named) && !existing.includes(named) ? [...folders, named] : folders,
         signupOpen: f.signupOpen,
         cdnEnabled: f.cdnEnabled,
         cdnFolder: f.cdnFolder,
@@ -90,6 +90,9 @@ export function SetupPage() {
   const existing = info?.existing ?? [];
   const suggestions = [...new Set([...(info?.suggested ?? []), ...(f.folders ?? []).filter((x) => !existing.includes(x))])].filter((x) => !existing.includes(x));
   const folders = f.folders ?? (existing.length ? [] : info?.suggested ?? []);
+
+  // A name typed without pressing + is meant too.
+  const named = f.newFolder.trim();
 
   const next = async () => {
     setError(undefined);

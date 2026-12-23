@@ -94,7 +94,7 @@ function ConvertedVideo({ at, duration, poster, path, tracks }: { tracks: { labe
           <span>{formatDuration(duration)}</span>
         </div>
       )}
-      <p className="text-center text-xs text-muted-foreground">브라우저가 바로 못 트는 형식이라 서버에서 바꿔 가며 보여 줘요. 위치는 아래 막대로 옮겨요.</p>
+      <p className="text-center text-xs text-muted-foreground">브라우저가 바로 못 트는 형식이라 서버에서 바꿔 가며 보여 줘요. 위치는 위 막대로 옮겨요.</p>
     </div>
   );
 }

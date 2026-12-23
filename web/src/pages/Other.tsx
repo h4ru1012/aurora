@@ -339,6 +339,8 @@ export function MePage() {
     mutationFn: () => api.post('/api/me/password', { current: pw.current, next: pw.next }),
     onSuccess: () => {
       setPw({ current: '', next: '', confirm: '' });
+      // Other devices were logged out and the app passwords deleted: both lists are on this page.
+      for (const k of ['my-sessions', 'my-app-passwords']) void queryClient.invalidateQueries({ queryKey: [k] });
       toast.success('비밀번호를 바꿨어요. 다른 기기는 로그아웃됐어요.');
     },
     onError: (e) => toast.error(errorMessage(e)),

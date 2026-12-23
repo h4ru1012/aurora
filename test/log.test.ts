@@ -65,7 +65,7 @@ test('every action in the log has a name on the page, a name in Discord, a filte
   const named = (src: string, a: string) => new RegExp(`(?:'${a}'|\\b${a}): ['{]`).test(src);
   const quiet = new Set(['preview']); // drawing a link card is never an alert
   for (const a of used) {
-    if (a === 'download-part' || a === 'pending') continue; // no line of its own; a member's status, not an action
+    if (a === 'download-part' || a === 'view-part' || a === 'share-part' || a === 'pending') continue; // no line of its own; a member's status, not an action
     assert.ok(named(page, a), `${a}: 활동 기록 이름`);
     assert.ok(kinds.includes(`'${a}'`), `${a}: 거르기`);
     if (quiet.has(a)) continue;
