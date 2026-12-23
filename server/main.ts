@@ -275,42 +275,42 @@ export function isPreviewBot(ua: string | string[] | undefined): boolean {
 
 let lastThumbPrune = 0;
 
-function housekeeping(log: { info: (m: string) => void; warn: (m: string) => void }) {
+async function housekeeping(log: { info: (m: string) => void; warn: (m: string) => void }): Promise<void> {
   // Each by itself: one that fails (no room for the backup, say) must not keep the others from being done.
-  const step = (what: string, run: () => void) => {
+  const step = async (what: string, run: () => unknown) => {
     try {
-      run();
+      await run();
     } catch (err) {
       log.warn(`[Aurora] ${what} 중 문제: ${(err as Error).message}`);
     }
   };
-  step('디스크 확인', () => void checkDisk());
-  step('로그인 기록 정리', () => {
+  await step('디스크 확인', () => checkDisk());
+  await step('로그인 기록 정리', () => {
     purgeExpiredSessions();
     purgeOldFailures();
     purgeOldCodes();
   });
-  step('휴지통 정리', () => {
-    const n = purgeOldTrash((err) => log.warn(`[Aurora] 휴지통에서 지우지 못한 파일: ${err.message}`));
+  await step('휴지통 정리', async () => {
+    const n = await purgeOldTrash((err) => log.warn(`[Aurora] 휴지통에서 지우지 못한 파일: ${err.message}`));
     if (n) log.info(`[Aurora] 정리: 휴지통 ${n}개`);
   });
-  step('멈춘 업로드 정리', () => {
+  await step('멈춘 업로드 정리', () => {
     const n = purgeStaleUploads();
     if (n) log.info(`[Aurora] 정리: 멈춘 업로드 ${n}개`);
   });
-  step('활동 기록 정리', () => {
+  await step('활동 기록 정리', () => {
     db.prepare('DELETE FROM activity WHERE at < ?').run(Date.now() - 180 * 86_400_000);
     db.prepare('DELETE FROM shares WHERE expires_at IS NOT NULL AND expires_at < ?').run(Date.now() - 30 * 86_400_000);
   });
   // Once a day: thumbnails nobody has looked at in 90 days.
-  step('썸네일 정리', () => {
+  await step('썸네일 정리', () => {
     if (Date.now() - lastThumbPrune < 86_400_000) return;
     lastThumbPrune = Date.now();
     const n = pruneThumbs();
     if (n) log.info(`[Aurora] 정리: 안 쓰는 썸네일 ${n}개`);
   });
   // Last, when the rest has made room.
-  step('자동 백업', () => {
+  await step('자동 백업', () => {
     const copy = dailyBackup();
     if (copy) log.info(`[Aurora] 자동 백업: ${copy}`);
   });
@@ -318,8 +318,8 @@ function housekeeping(log: { info: (m: string) => void; warn: (m: string) => voi
 
 if (import.meta.main) {
   const app = await buildApp();
-  housekeeping(app.log);
-  const timer = setInterval(() => housekeeping(app.log), 60 * 60 * 1000);
+  await housekeeping(app.log);
+  const timer = setInterval(() => void housekeeping(app.log), 60 * 60 * 1000);
   timer.unref();
   // Folders renamed or moved on the NAS itself: their permissions, links and the like follow them (follow.ts).
   const follow = async () => {

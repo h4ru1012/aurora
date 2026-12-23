@@ -34,7 +34,7 @@ import {
   can,
   grantFor,
 } from '../files.ts';
-import { listTrash, makeZip, moveFs, moveInto, newAt, purgeTrash, restoreTrash, trashItems } from '../ops.ts';
+import { assertMovable, breather, listTrash, makeZip, moveFs, moveInto, newAt, purgeTrash, restoreTrash, trashItems, trashMany } from '../ops.ts';
 import { sendFile } from '../serve.ts';
 import { mediaInfo, thumbnail, THUMB_SIZES } from '../thumbs.ts';
 import { jobView, runJob, stopJob } from '../jobs.ts';
@@ -48,6 +48,7 @@ import { getSettings, updateSettings } from '../settings.ts';
 import { requireScreen } from '../screens.ts';
 import { CONTAINER_DIR, containerNameOf, ensureContainer, isContainerRoot, retireContainer } from '../containers.ts';
 import { bumpGrants } from '../groups.ts';
+import { LIST_BODY } from '../body.ts';
 import { limitViewing, memberThrottle, through } from '../throttle.ts';
 import { readSubtitle, subtitlesFor } from '../subtitles.ts';
 import { sendTranscoded } from '../transcode.ts';
@@ -304,7 +305,10 @@ export function moveItems(req: FastifyRequest, u: User, rels: string[], dest: st
     const bytes = sizeOf(rels.filter((r) => !(r === cap.path || r.startsWith(cap.path + '/'))));
     if (bytes) assertFolderRoom(dest, bytes);
   }
-  if (onlyCheck) return [];
+  if (onlyCheck) {
+    assertMovable(rels, dest);
+    return [];
+  }
   try {
     const moved = moveInto(rels, dest, (from, to) => {
       // Into someone's 컨테이너 from outside: other people's permissions and links must not come along.
@@ -328,6 +332,39 @@ export function trashFor(req: FastifyRequest, u: User, rels: string[]): number {
       forgetOwners(r);
       audit(req, 'delete', { path: r });
     });
+  } finally {
+    forgetFolderSizes();
+    invalidateUsage();
+  }
+}
+
+/** Both for a list picked on a page: everything is checked first, then done one by one, with room for others between. */
+async function moveMany(req: FastifyRequest, u: User, rels: string[], dest: string): Promise<string[]> {
+  moveItems(req, u, rels, dest, true);
+  const pause = breather();
+  const out: string[] = [];
+  for (const r of rels) {
+    await pause();
+    if (rels.length > 1 && !existsSafe(r)) continue; // someone else took it meanwhile
+    out.push(...moveItems(req, u, [r], dest));
+  }
+  return out;
+}
+async function trashList(req: FastifyRequest, u: User, rels: string[]): Promise<number> {
+  for (const r of rels) assertChange(u, r, 'delete');
+  try {
+    return await trashMany(
+      rels,
+      u.id,
+      (r) => {
+        assertChange(u, r, 'delete');
+        return true;
+      },
+      (r) => {
+        forgetOwners(r);
+        audit(req, 'delete', { path: r });
+      },
+    );
   } finally {
     forgetFolderSizes();
     invalidateUsage();
@@ -496,7 +533,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // Zip download: POST the selection, then GET the returned URL (works like any other download).
-  app.post<{ Body: { paths?: unknown; name?: unknown } }>('/api/fs/zip', { preHandler: requireUser }, async (req, reply) => {
+  app.post<{ Body: { paths?: unknown; name?: unknown } }>('/api/fs/zip', { preHandler: requireUser, bodyLimit: LIST_BODY }, async (req, reply) => {
     try {
       const u = user(req);
       const rels = relsFrom(req.body?.paths, u);
@@ -605,19 +642,19 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.post<{ Body: { paths?: unknown; to?: unknown } }>('/api/fs/move', { preHandler: requireUser }, async (req, reply) => {
+  app.post<{ Body: { paths?: unknown; to?: unknown } }>('/api/fs/move', { preHandler: requireUser, bodyLimit: LIST_BODY }, async (req, reply) => {
     try {
       const u = user(req);
-      return { paths: moveItems(req, u, relsFrom(req.body?.paths, u), cleanRel(req.body?.to)) };
+      return { paths: await moveMany(req, u, relsFrom(req.body?.paths, u), cleanRel(req.body?.to)) };
     } catch (err) {
       return handleFsError(reply, err);
     }
   });
 
-  app.post<{ Body: { paths?: unknown } }>('/api/fs/delete', { preHandler: requireUser }, async (req, reply) => {
+  app.post<{ Body: { paths?: unknown } }>('/api/fs/delete', { preHandler: requireUser, bodyLimit: LIST_BODY }, async (req, reply) => {
     try {
       const u = user(req);
-      return { trashed: trashFor(req, u, relsFrom(req.body?.paths, u)) };
+      return { trashed: await trashList(req, u, relsFrom(req.body?.paths, u)) };
     } catch (err) {
       return handleFsError(reply, err);
     }
@@ -625,7 +662,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
 
   // ------------------------------------------------------------ copying, unpacking, editing
 
-  app.post<{ Body: { paths?: unknown; to?: unknown } }>('/api/fs/copy', { preHandler: requireUser }, async (req, reply) => {
+  app.post<{ Body: { paths?: unknown; to?: unknown } }>('/api/fs/copy', { preHandler: requireUser, bodyLimit: LIST_BODY }, async (req, reply) => {
     try {
       const u = user(req);
       const rels = relsFrom(req.body?.paths, u);
@@ -745,7 +782,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
     days: config.trashDays,
   }));
 
-  app.post<{ Body: { ids?: unknown } }>('/api/trash/restore', { preHandler: requireUser }, async (req, reply) => {
+  app.post<{ Body: { ids?: unknown } }>('/api/trash/restore', { preHandler: requireUser, bodyLimit: LIST_BODY }, async (req, reply) => {
     try {
       const u = user(req);
       const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((x): x is string => typeof x === 'string') : [];
@@ -753,7 +790,9 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
       // Several at once: one that can't be put back doesn't stop the others.
       let failed = 0;
       let why: unknown = null;
+      const pause = breather();
       for (const item of trashOf(u, ids)) {
+        await pause();
         try {
           const parent = item.original_path.split('/').slice(0, -1).join('/');
           // A member puts things back only where they may still put things, within their limits.
@@ -781,14 +820,15 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.post<{ Body: { ids?: unknown; all?: unknown } }>('/api/trash/purge', { preHandler: requireScreen('trash') }, async (req, reply) => {
+  app.post<{ Body: { ids?: unknown; all?: unknown } }>('/api/trash/purge', { preHandler: requireScreen('trash'), bodyLimit: LIST_BODY }, async (req, reply) => {
     try {
       const u = user(req);
       const asked = req.body?.all === true ? 'all' : Array.isArray(req.body?.ids) ? req.body.ids.filter((x): x is string => typeof x === 'string') : [];
       // "비우기" for a member empties only what they deleted.
       const ids = asked === 'all' && u.role === 'admin' ? 'all' : trashOf(u, asked === 'all' ? listTrash(u.id).map((t) => t.id) : asked).map((t) => t.id);
-      const names = ids === 'all' ? [] : listTrash().filter((t) => ids.includes(t.id)).map((t) => t.original_path);
-      const purged = purgeTrash(ids);
+      const chosen = new Set(ids);
+      const names = ids === 'all' ? [] : listTrash().filter((t) => chosen.has(t.id)).map((t) => t.original_path);
+      const purged = await purgeTrash(ids);
       // Gone for good: say what it was.
       audit(req, 'purge', { detail: asked === 'all' ? `휴지통 비우기 · ${purged}개` : `${purged}개: ${names.slice(0, 10).join(', ')}${names.length > 10 ? ' …' : ''}` });
       return { purged };

@@ -191,6 +191,23 @@ export const api = {
   del: <T>(url: string) => request<T>('DELETE', url),
 };
 
+const PART = 500;
+/** A long list a part at a time: on a slow disk one request for thousands of files would run into a proxy's time limit. */
+export async function inParts<T>(list: string[], send: (part: string[]) => Promise<T>): Promise<T[]> {
+  const out: T[] = [];
+  for (let i = 0; i < list.length; i += PART) out.push(await send(list.slice(i, i + PART)));
+  return out;
+}
+/** Moving or trashing what was picked. What is inside a folder that was picked too (search results) goes along with it. */
+export async function eachPath(url: '/api/fs/move' | '/api/fs/delete', paths: string[], more: Record<string, string> = {}): Promise<void> {
+  const picked = new Set(paths);
+  const inPicked = (p: string) => {
+    for (let i = p.lastIndexOf('/'); i > 0; i = p.lastIndexOf('/', i - 1)) if (picked.has(p.slice(0, i))) return true;
+    return false;
+  };
+  await inParts([...picked].filter((p) => !inPicked(p)), (part) => api.post(url, { ...more, paths: part }));
+}
+
 const q = (rel: string) => `path=${encodeURIComponent(rel)}`;
 
 export const urls = {

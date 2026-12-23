@@ -8,7 +8,7 @@ import { ConfirmDialog, errorMessage } from './dialogs';
 import { FileIcon } from './FileIcon';
 import { Button } from './ui/button';
 import { Checkbox } from './ui/checkbox';
-import { api, urls, type Kind } from '@/lib/api';
+import { api, inParts, urls, type Kind } from '@/lib/api';
 import { runJob } from '@/lib/jobs';
 import { queryClient, refreshFiles } from '@/lib/query';
 import { formatBytes, hrefOf, parentOf, whereLabel } from '@/lib/utils';
@@ -134,10 +134,8 @@ export function DuplicatesCard() {
         confirmLabel="휴지통으로"
         danger
         onConfirm={async () => {
-          // The server takes 5000 at a time.
-          const all = [...picked];
-          let n = 0;
-          while (all.length) n += (await api.post<{ trashed: number }>('/api/admin/duplicates/trash', { paths: all.splice(0, 5000) })).trashed;
+          const done = await inParts([...picked], (paths) => api.post<{ trashed: number }>('/api/admin/duplicates/trash', { paths }));
+          const n = done.reduce((sum, d) => sum + d.trashed, 0);
           toast.success(`${n}개를 휴지통으로 옮겼어요.`);
           refreshFiles();
           void queryClient.invalidateQueries({ queryKey: ['trash'] });

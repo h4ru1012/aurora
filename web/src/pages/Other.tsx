@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input, Label } from '@/components/ui/input';
 import { Badge, EmptyState, Progress, Skeleton } from '@/components/ui/misc';
-import { api, type Share, type TrashItem, type Usage, type User } from '@/lib/api';
+import { api, inParts, type Share, type TrashItem, type Usage, type User } from '@/lib/api';
 import { logOut, queryClient, refreshFiles, usePageTitle, useUser, type MeResponse } from '@/lib/query';
 import { formatBytes, formatDate, roleLabel, whereLabel } from '@/lib/utils';
 import { Ago } from '@/components/Ago';
@@ -133,7 +133,10 @@ export function TrashPage() {
     refreshFiles();
   };
   const restore = useMutation({
-    mutationFn: (ids: string[]) => api.post<{ paths: string[]; failed?: number }>('/api/trash/restore', { ids }),
+    mutationFn: async (ids: string[]) => {
+      const done = await inParts(ids, (part) => api.post<{ paths: string[]; failed?: number }>('/api/trash/restore', { ids: part }));
+      return { paths: done.flatMap((d) => d.paths), failed: done.reduce((n, d) => n + (d.failed ?? 0), 0) };
+    },
     onSuccess: (r) => {
       toast.success(r.paths.length === 1 ? `${whereLabel(r.paths[0], !isAdmin)} 으로 되살렸어요.` : `${r.paths.length}개를 되살렸어요.`);
       if (r.failed) toast.error(`${r.failed}개는 되살리지 못했어요. 하나씩 해 보면 까닭이 나와요.`);
@@ -221,7 +224,8 @@ export function TrashPage() {
         confirmLabel="완전히 지우기"
         danger
         onConfirm={async () => {
-          await api.post('/api/trash/purge', confirm === 'all' ? { all: true } : { ids: confirm });
+          if (confirm === 'all') await api.post('/api/trash/purge', { all: true });
+          else if (confirm) await inParts(confirm, (part) => api.post('/api/trash/purge', { ids: part }));
           toast.success('완전히 지웠어요.');
           reload();
         }}

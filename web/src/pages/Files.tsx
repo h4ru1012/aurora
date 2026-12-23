@@ -43,7 +43,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { EmptyState, Skeleton } from '@/components/ui/misc';
 import { Tooltip } from '@/components/ui/tooltip';
-import { api, downloadZip, startDownload, urls, type Entry, type MediaInfo } from '@/lib/api';
+import { api, downloadZip, eachPath, startDownload, urls, type Entry, type MediaInfo } from '@/lib/api';
 import { PREVIEWABLE } from '@/lib/kind';
 import { queryClient, refreshFiles, useMe, useUser, usePageTitle } from '@/lib/query';
 import { filesFromDrop } from '@/lib/upload';
@@ -793,7 +793,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
         danger
         onConfirm={async () => {
           if (dialog?.type !== 'delete') return;
-          await api.post('/api/fs/delete', { paths: dialog.paths });
+          await eachPath('/api/fs/delete', dialog.paths);
           toast.success('휴지통으로 옮겼어요.');
           setSelected(new Set());
           refreshFiles();

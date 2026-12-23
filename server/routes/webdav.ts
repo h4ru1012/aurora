@@ -3,13 +3,14 @@
 // by the same functions as on the pages: permissions, limits, speed, the trash and the log are all the same.
 import fs from 'node:fs';
 import path from 'node:path';
-import { Transform, type Readable } from 'node:stream';
+import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { checkAppPassword, noteAppPasswordUse } from '../apppass.ts';
 import { audit, clientInfo, sameOpening } from '../audit.ts';
 import { actAs, currentUser, needsConsent, users } from '../auth.ts';
 import { BLOCKED_MESSAGE, isBlockedReq } from '../blocks.ts';
+import { bodyOf, letRestIn } from '../body.ts';
 import { config } from '../config.ts';
 import { CONTAINER_DIR, containerPath, ensureContainer } from '../containers.ts';
 import { hasScreen } from '../screens.ts';
@@ -238,8 +239,7 @@ function assertWritable(u: User, rel: string, size: number): fs.Stats | undefine
 }
 
 async function put(req: FastifyRequest, reply: FastifyReply, u: User): Promise<FastifyReply> {
-  // Refused before everything arrived: the rest is still on its way, so this connection ends here.
-  reply.header('connection', 'close');
+  letRestIn(req, reply);
   if (req.headers['content-range']) throw new PathError(400, '파일의 일부만 쓸 수는 없어요.');
   const rel = relOf(u, addressOf(req));
   const length = Number(req.headers['content-length'] ?? req.headers['x-expected-entity-length'] ?? 0) || 0;
@@ -254,10 +254,9 @@ async function put(req: FastifyRequest, reply: FastifyReply, u: User): Promise<F
     },
   });
   try {
-    await pipeline(through(req.raw as Readable, memberThrottle(u, 'up')), guard, fs.createWriteStream(tmp, { flags: 'wx', highWaterMark: 1024 * 1024 }));
+    await pipeline(through(bodyOf(req.raw), memberThrottle(u, 'up')), guard, fs.createWriteStream(tmp, { flags: 'wx', highWaterMark: 1024 * 1024 }));
     if (req.headers['content-length'] !== undefined && seen !== Number(req.headers['content-length'])) throw new PathError(400, '파일이 다 오지 않았어요.');
     const isNew = putInPlace(req, users.byId(u.id) ?? u, tmp, rel, 'upload');
-    reply.removeHeader('connection');
     return reply.code(isNew ? 201 : 204).send();
   } finally {
     fs.rmSync(tmp, { force: true });

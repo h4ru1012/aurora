@@ -72,3 +72,33 @@ test('a copy of the database every day', async () => {
   assert.equal((await s.admin.req('GET', '/api/admin/system')).json.backups[0].name, names[0]);
   assert.equal((await s.admin.req('PATCH', '/api/admin/settings', { backupKeep: 91 })).status, 400);
 });
+
+test('a long list with long names goes through, and nobody else waits for it', async () => {
+  const deep = ['가', ...Array.from({ length: 3 }, (_, i) => `${i}${'긴'.repeat(75)}`)].join('/');
+  fs.mkdirSync(at(deep), { recursive: true });
+  const names = Array.from({ length: 1300 }, (_, i) => `${'름'.repeat(70)}${i}.txt`);
+  for (const n of names) fs.writeFileSync(at(deep, n), 'x');
+  const paths = names.map((n) => `${deep}/${n}`);
+  assert.ok(Buffer.byteLength(JSON.stringify(paths)) > 1024 * 1024);
+  let answered = 0;
+  let going = true;
+  const others = (async () => {
+    while (going) {
+      await s.admin.get('/healthz');
+      answered++;
+    }
+  })();
+  const gone = await s.admin.req('POST', '/api/fs/delete', { paths });
+  going = false;
+  await others;
+  assert.deepEqual([gone.status, gone.json.trashed], [200, 1300], JSON.stringify(gone.json).slice(0, 200));
+  assert.ok(answered > 3, `only ${answered} answers meanwhile`);
+  const ids = ((await s.admin.req('GET', '/api/trash')).json.items as { id: string; name: string }[]).filter((t) => t.name.startsWith('름름')).map((t) => t.id);
+  assert.equal((await s.admin.req('POST', '/api/trash/restore', { ids })).json.paths.length, 1300);
+  assert.equal(fs.readdirSync(at(deep)).length, 1300);
+  // One that is gone by its turn is passed over; nothing at all to move is still said.
+  const moved = await s.admin.req('POST', '/api/fs/move', { paths: paths.slice(0, 20), to: '나' });
+  assert.equal(moved.json.paths.length, 20);
+  assert.equal((await s.admin.req('POST', '/api/fs/move', { paths: ['가'], to: deep })).status, 400);
+  assert.equal((await s.admin.req('POST', '/api/fs/delete', { paths: ['없는것'] })).status, 404);
+});

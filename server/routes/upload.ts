@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { Transform, type Readable } from 'node:stream';
+import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { currentUser, requireUser, users } from '../auth.ts';
@@ -11,6 +11,7 @@ import { moveFs, newAt, trashItems } from '../ops.ts';
 import { fail, randomId } from '../util.ts';
 import { countReceived, receiveFull, receiveLink } from './share.ts';
 import { BLOCKED_MESSAGE, isBlockedReq } from '../blocks.ts';
+import { bodyOf, letRestIn } from '../body.ts';
 import { handleFsError, invalidateUsage } from './fs.ts';
 import { audit } from '../audit.ts';
 import { addFolderSize, assertUploadAllowed } from '../limits.ts';
@@ -351,6 +352,7 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Params: { id: string } }>('/api/uploads/:id', async (req, reply) => status(req, reply, req.params.id));
 
   async function chunk(req: FastifyRequest<{ Querystring: { offset?: string } }>, reply: FastifyReply, uploadId: string, via?: string) {
+    letRestIn(req, reply);
     const s = loadFor(req, uploadId, via);
     const f = s ? null : finishedFor(req, uploadId, via);
     if (f) return { received: f.size, complete: true, entry: f.entry };
@@ -388,11 +390,9 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
       // Reading slower makes the browser send slower (TCP backpressure); all chunks share one limit.
       const owner = users.byId(s.userId);
       const limit = owner ? memberThrottle(owner, 'up') : null;
-      await (limit ? pipeline(req.body as Readable, limit, guard, sink) : pipeline(req.body as Readable, guard, sink));
+      await (limit ? pipeline(bodyOf(req.raw), limit, guard, sink) : pipeline(bodyOf(req.raw), guard, sink));
     } catch (err) {
       failed = err as NodeJS.ErrnoException;
-      // The rest of this piece is still on its way and nobody reads it: the next request must not wait behind it.
-      reply.header('connection', 'close');
       req.log.warn({ err: failed.message }, `업로드 조각 중단: ${s.id} #${index}`);
     } finally {
       writing.delete(key);

@@ -16,11 +16,12 @@ import { emailRequired } from '../email.ts';
 import { approvedMail, mailInfo, sendMail } from '../mail.ts';
 import { CONTAINER_DIR } from '../containers.ts';
 import { removeAppPasswords } from '../apppass.ts';
-import { findDuplicates, forgetDuplicates, lastDuplicates, safeToTrash } from '../duplicates.ts';
+import { LIST_BODY } from '../body.ts';
+import { findDuplicates, forgetDuplicates, lastDuplicates, safeToTrash, unchanged } from '../duplicates.ts';
 import { runJob } from '../jobs.ts';
 import { DOWNLOAD_BYTES, DOWNLOADS, forgetFolderSizes } from '../limits.ts';
 import { ACTION_NAMES } from '../notify.ts';
-import { trashItems } from '../ops.ts';
+import { trashMany } from '../ops.ts';
 import { shortUA } from '../ua.ts';
 import { handleFsError, invalidateUsage, retireAccountFiles } from './fs.ts';
 import { activeShares } from './share.ts';
@@ -518,14 +519,14 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       return handleFsError(reply, err);
     }
   });
-  app.post<{ Body: { paths?: unknown } }>('/api/admin/duplicates/trash', async (req, reply) => {
+  app.post<{ Body: { paths?: unknown } }>('/api/admin/duplicates/trash', { bodyLimit: LIST_BODY }, async (req, reply) => {
     try {
       const u = currentUser(req)!;
       const paths = Array.isArray(req.body?.paths) ? [...new Set(req.body.paths.map((p) => cleanRel(p)))].slice(0, 5000) : [];
       if (!paths.length) throw new PathError(400, '파일을 골라 주세요.');
       // One of each must be left, as it is on the disk now.
       if (!safeToTrash(paths)) throw new PathError(409, '그사이 바뀐 파일이 있어요. 다시 찾아 주세요.');
-      const n = trashItems(paths, u.id, (r) => {
+      const n = await trashMany(paths, u.id, unchanged(), (r) => {
         forgetOwners(r);
         audit(req, 'delete', { path: r, detail: '같은 파일 정리' });
       });

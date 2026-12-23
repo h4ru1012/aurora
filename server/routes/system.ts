@@ -365,7 +365,7 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
       }
       case 'cleanup': {
         purgeExpiredSessions();
-        const trash = purgeOldTrash();
+        const trash = await purgeOldTrash();
         const uploads = purgeStaleUploads();
         const shares = Number(db.prepare('DELETE FROM shares WHERE expires_at IS NOT NULL AND expires_at < ?').run(Date.now()).changes);
         const invites = Number(db.prepare('DELETE FROM invites WHERE uses >= max_uses OR (expires_at IS NOT NULL AND expires_at < ?)').run(Date.now()).changes);

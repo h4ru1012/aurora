@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Box, Check, ChevronDown, ChevronRight, Copy, CornerLeftUp, FolderInput, HardDrive, Link2, Lock, QrCode } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { api, ApiError, type Entry, type Share } from '@/lib/api';
+import { api, ApiError, eachPath, type Entry, type Share } from '@/lib/api';
 import { useMe, useUser } from '@/lib/query';
 import { runJob } from '@/lib/jobs';
 import { capsAt } from '@/lib/perms';
@@ -312,7 +312,7 @@ export function MoveDialog({
   const folders = (data?.entries ?? []).filter((e) => e.kind === 'folder' && (copy || !paths.includes(e.path))).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   const move = useMutation({
     mutationFn: async () => {
-      if (!copy) return void (await api.post('/api/fs/move', { paths, to: dir }));
+      if (!copy) return void (await eachPath('/api/fs/move', paths, { to: dir }));
       // It may take minutes: the window closes and a notice counts up.
       onOpenChange(false);
       if (await runJob('/api/fs/copy', { paths, to: dir }, '복사하는 중')) toast.success(`${paths.length}개를 복사했어요.`);

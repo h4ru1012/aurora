@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { ALL, enc, startServer, type Client, type TestServer } from './helper.ts';
@@ -173,4 +174,35 @@ test('an upload that breaks off leaves nothing behind', async () => {
   await new Promise((r) => setTimeout(r, 600));
   assert.ok(!fs.existsSync(at('작업', '반.bin')));
   assert.deepEqual(fs.readdirSync(at('.aurora', 'uploads')), []);
+});
+
+/** Sends everything before it looks at the answer, as many programs do. */
+function sendAllFirst(address: string, headers: Record<string, string>, body: Buffer): Promise<string> {
+  const { hostname, port } = new URL(s.base);
+  return new Promise((ok, no) => {
+    const c = net.connect(Number(port), hostname);
+    let text = '';
+    c.pause();
+    c.on('error', no);
+    c.write(`PUT ${address} HTTP/1.1\r\nHost: ${hostname}:${port}\r\nContent-Length: ${body.length}\r\n${Object.entries(headers).map(([k, v]) => `${k}: ${v}\r\n`).join('')}\r\n`);
+    c.write(body, () => {
+      c.on('data', (b) => {
+        text += b;
+        if (text.includes('\r\n\r\n')) c.destroy();
+      });
+      c.on('close', () => ok(text.split('\r\n')[0]));
+      c.resume();
+    });
+  });
+}
+test('a refused upload hears why, even when it sends everything first', async () => {
+  const { c, id } = await s.member('filler', []);
+  const auth = { authorization: `Basic ${Buffer.from(`filler:${await appPassword(c, 'member-pass')}`).toString('base64')}` };
+  assert.equal((await s.admin.req('PATCH', `/api/admin/users/${id}`, { containerQuotaGB: 0.001 })).status, 200);
+  const big = Buffer.alloc(12_000_000);
+  for (let i = 0; i < 5; i++) assert.match(await sendAllFirst(url('컨테이너/big.bin'), auth, big), /^HTTP\/1\.1 507 /);
+  // Refused halfway: more arrives in a piece than there should be.
+  const up = await s.admin.req('POST', '/api/uploads', { dir: '깊은', name: '조각.bin', size: 100 });
+  assert.equal(up.status, 201);
+  assert.match(await sendAllFirst(`/api/uploads/${up.json.id}?offset=0`, { cookie: s.admin.cookie, origin: s.base, 'content-type': 'application/octet-stream' }, big), /^HTTP\/1\.1 503 /);
 });

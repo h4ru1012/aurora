@@ -2,7 +2,7 @@
 // (Dragging files in from the computer is uploading; that lives in pages/Files.tsx.)
 import { useState, type DragEvent } from 'react';
 import { toast } from 'sonner';
-import { api, ApiError } from './api';
+import { ApiError, eachPath } from './api';
 import { capsAt } from './perms';
 import { useUser } from './query';
 import { parentOf } from './utils';
@@ -45,7 +45,7 @@ export function useMoveDrop(onMoved?: () => void) {
       dragged = null;
       setOver(null);
       try {
-        await api.post('/api/fs/move', { paths, to });
+        await eachPath('/api/fs/move', paths, { to });
         toast.success(`${paths.length}개를 옮겼어요.`);
         onMoved?.();
       } catch (err) {

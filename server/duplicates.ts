@@ -129,6 +129,15 @@ export function safeToTrash(paths: string[]): boolean {
   }
   return paths.every((p) => known.has(p));
 }
+/** Tells of a file in the report whether it is still as it was then. */
+export function unchanged(): (rel: string) => boolean {
+  const was = new Map((report?.groups ?? []).flatMap((g) => g.files.map((f) => [f.path, { size: g.size, mtime: f.mtime }] as const)));
+  return (rel) => {
+    const f = was.get(rel);
+    const st = fs.statSync(path.join(config.filesRoot, rel), { throwIfNoEntry: false });
+    return !!f && !!st && st.size === f.size && Math.abs(st.mtimeMs - f.mtime) < 2;
+  };
+}
 /** Taken out of the report once they are in the trash. */
 export function forgetDuplicates(paths: string[]): void {
   if (!report) return;
