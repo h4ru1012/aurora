@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { requireScreen } from '../screens.ts';
 import { burnPasswordCheck, currentUser, FailureLimiter, hashPassword, requireUser, users, verifyPassword } from '../auth.ts';
 import { config } from '../config.ts';
 import { db, type Share } from '../db.ts';
@@ -157,7 +158,7 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
   // ------------------------------------------------------------- admins
 
   // Admins see every link; members see (and manage) the links they made.
-  app.get('/api/shares', { preHandler: requireUser }, async (req) => {
+  app.get('/api/shares', { preHandler: requireScreen('shares') }, async (req) => {
     const me = currentUser(req)!;
     const rows = (
       me.role === 'admin'

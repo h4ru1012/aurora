@@ -4,7 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { currentUser, requireUser } from './auth.ts';
+import { currentUser } from './auth.ts';
+import { requireScreen } from './screens.ts';
 import { config } from './config.ts';
 import { CONTAINER_DIR, containerPath } from './containers.ts';
 import { db, type User } from './db.ts';
@@ -110,7 +111,7 @@ function mine(u: User): (p: string) => boolean {
 
 export async function photoRoutes(app: FastifyInstance): Promise<void> {
   // Newest first; `before` = "<taken>|<path>" of the last one shown, `until` = start at this time (jumping to a month).
-  app.get<{ Querystring: { before?: string; until?: string; limit?: string; kind?: string } }>('/api/photos', { preHandler: requireUser }, async (req) => {
+  app.get<{ Querystring: { before?: string; until?: string; limit?: string; kind?: string } }>('/api/photos', { preHandler: requireScreen('photos') }, async (req) => {
     const age = Date.now() - last.at;
     if (!running && (age > MAX_AGE || (last.version !== filesVersionNow() && age > MIN_GAP))) void refreshPhotos();
     // The very first look: a small NAS is done in a moment.
@@ -140,7 +141,7 @@ export async function photoRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** How many in each month, for the jump list. */
-  app.get('/api/photos/months', { preHandler: requireUser }, async (req) => {
+  app.get('/api/photos/months', { preHandler: requireScreen('photos') }, async (req) => {
     const ok = mine(currentUser(req)!);
     const n = new Map<string, number>();
     for (const r of db.prepare("SELECT path, strftime('%Y-%m', taken / 1000, 'unixepoch', 'localtime') AS month FROM media_index ORDER BY taken DESC").iterate() as Iterable<{ path: string; month: string }>) {

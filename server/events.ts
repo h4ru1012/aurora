@@ -23,7 +23,8 @@ export function topicsFor(action: string): Topic[] {
   if (['share', 'share-edit', 'share-delete', 'share-download', 'share-zip', 'share-upload'].includes(action)) t.push('shares');
   if (/^(signup|email-verified|email-change|member-|discord-link|withdraw|profile|consent|2fa-)/.test(action)) t.push('members');
   if (/^(group-|invite-)/.test(action)) t.push('admin');
-  if (action === 'settings') t.push('settings');
+  // (화면 권한: the menu of whoever it is about changes at once.)
+  if (['settings', 'member-screens', 'group-edit', 'group-delete'].includes(action)) t.push('settings');
   if (/^(login|logout|session-end|password$|password-reset$)/.test(action)) t.push('sessions');
   if (/^ip-/.test(action) || action === 'login-fail') t.push('blocks');
   return t;

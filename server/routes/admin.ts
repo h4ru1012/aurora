@@ -11,6 +11,7 @@ import { contentDisposition, fail, localDate } from '../util.ts';
 import { validPassword } from './auth.ts';
 import { audit } from '../audit.ts';
 import { bumpGrants, groups } from '../groups.ts';
+import { cleanScreens, parseScreens, screensText } from '../screens.ts';
 import { emailRequired } from '../email.ts';
 import { approvedMail, mailInfo, sendMail } from '../mail.ts';
 import { CONTAINER_DIR } from '../containers.ts';
@@ -107,7 +108,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     }),
   }));
 
-  app.patch<{ Params: { id: string }; Body: { role?: unknown; status?: unknown; name?: unknown; folders?: unknown; password?: unknown; groups?: unknown; downloadDailyGB?: unknown; uploadQuotaGB?: unknown; containerQuotaGB?: unknown; speedDownMBps?: unknown; speedUpMBps?: unknown; top?: unknown } }>(
+  app.patch<{ Params: { id: string }; Body: { role?: unknown; status?: unknown; name?: unknown; folders?: unknown; password?: unknown; groups?: unknown; downloadDailyGB?: unknown; uploadQuotaGB?: unknown; containerQuotaGB?: unknown; speedDownMBps?: unknown; speedUpMBps?: unknown; hiddenScreens?: unknown; top?: unknown } }>(
     '/api/admin/users/:id',
     async (req, reply) => {
       const me = currentUser(req)!;
@@ -194,6 +195,16 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
           if (b === undefined) throw new Refused('속도는 MB/s 숫자로 적어 주세요.');
           db.prepare(`UPDATE users SET ${col} = ? WHERE id = ?`).run(b, target.id);
           if (b !== target[col]) log('member-limits', `${label} ${b === null ? '기본값' : b === 0 ? '제한 없음' : `${val} MB/s`}`);
+        }
+        // 화면 권한: null = as their groups or everyone have it.
+        if (req.body?.hiddenScreens !== undefined) {
+          const v = req.body.hiddenScreens;
+          const list = v === null ? null : cleanScreens(v);
+          if (list === undefined) throw new Refused('화면 목록이 올바르지 않아요.');
+          const raw = list && JSON.stringify(list);
+          db.prepare('UPDATE users SET hidden_screens = ? WHERE id = ?').run(raw, target.id);
+          bumpGrants(); // (their 컨테이너 comes and goes with its page)
+          if (raw !== target.hidden_screens) log('member-screens', screensText(list));
         }
         if (groupIds !== undefined) {
           const ids = Array.isArray(groupIds) ? groupIds.filter((x): x is number => Number.isInteger(x)) : [];
@@ -285,6 +296,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     ...g,
     members: groups.members(g.id),
     folders: groups.folders(g.id),
+    hiddenScreens: parseScreens((db.prepare('SELECT hidden_screens AS h FROM groups WHERE id = ?').get(g.id) as { h: string | null }).h),
   });
 
   app.get('/api/admin/groups', async () => ({ groups: groups.all().map(publicGroup) }));
@@ -298,16 +310,18 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     return reply.code(201).send({ group: publicGroup({ id, name }) });
   });
 
-  app.patch<{ Params: { id: string }; Body: { name?: unknown; members?: unknown; folders?: unknown } }>('/api/admin/groups/:id', async (req, reply) => {
+  app.patch<{ Params: { id: string }; Body: { name?: unknown; members?: unknown; folders?: unknown; hiddenScreens?: unknown } }>('/api/admin/groups/:id', async (req, reply) => {
     const g = groups.byId(Number(req.params.id));
     if (!g) return fail(reply, 404, '그룹을 찾을 수 없어요.');
-    const { name, members, folders } = req.body ?? {};
+    const { name, members, folders, hiddenScreens } = req.body ?? {};
     // Everything is checked first: one wrong value, and nothing of it is saved.
     const n = name === undefined ? g.name : typeof name === 'string' ? name.trim().slice(0, 30) : '';
     if (!n) return fail(reply, 400, '그룹 이름을 입력해 주세요.');
     const clash = db.prepare('SELECT id FROM groups WHERE name = ?').get(n) as { id: number } | undefined;
     if (clash && clash.id !== g.id) return fail(reply, 409, '같은 이름의 그룹이 있어요.');
     if (members !== undefined && !Array.isArray(members)) return fail(reply, 400, '회원 목록이 올바르지 않아요.');
+    const screens = hiddenScreens === null || hiddenScreens === undefined ? null : cleanScreens(hiddenScreens);
+    if (screens === undefined) return fail(reply, 400, '화면 목록이 올바르지 않아요.');
     let list: Grant[] | null = null;
     try {
       if (folders !== undefined) list = cleanGrants(folders);
@@ -331,6 +345,11 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     if (list) {
       groups.setFolders(g.id, list);
       audit(req, 'group-edit', { detail: `${n} · 폴더: ${list.map(grantText).join(', ') || '없음'}` });
+    }
+    if (hiddenScreens !== undefined) {
+      db.prepare('UPDATE groups SET hidden_screens = ? WHERE id = ?').run(screens && JSON.stringify(screens), g.id);
+      bumpGrants();
+      audit(req, 'group-edit', { detail: `${n} · 화면: ${screensText(screens)}` });
     }
     rememberFolders();
     return { group: publicGroup(groups.byId(g.id)!) };
@@ -424,7 +443,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       read: ['browse', 'page', 'view', 'download', 'zip', 'search'],
       write: ['upload', 'upload-cancel', 'mkdir', 'rename', 'move', 'copy', 'unzip', 'edit', 'delete', 'restore', 'purge'],
       share: ['share', 'share-edit', 'share-delete', 'share-view', 'share-download', 'share-zip', 'share-unlock', 'share-unlock-fail', 'share-upload'],
-      admin: ['member-approve', 'member-reject', 'member-role', 'member-status', 'member-edit', 'member-folders', 'member-password', 'member-discord', 'member-delete', 'member-groups', 'member-limits', 'group-create', 'group-edit', 'group-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'backup', 'export-log', 'disk-ok', '2fa-reset', 'setup', 'ip-unblock', 'clear-log'],
+      admin: ['member-approve', 'member-reject', 'member-role', 'member-status', 'member-edit', 'member-folders', 'member-password', 'member-discord', 'member-delete', 'member-groups', 'member-limits', 'member-screens', 'group-create', 'group-edit', 'group-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'backup', 'export-log', 'disk-ok', '2fa-reset', 'setup', 'ip-unblock', 'clear-log'],
       fail: ['login-fail', 'share-unlock-fail', 'ip-blocked', 'disk-low'],
     };
     // One exact action ("올리기") narrows further than a kind.

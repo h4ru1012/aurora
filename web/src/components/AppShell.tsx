@@ -9,7 +9,6 @@ import {
   Search,
   Trash2,
   UserRound,
-
   Menu,
   PieChart,
   Settings,
@@ -22,7 +21,7 @@ import {
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '@/lib/api';
-import { logOut, refreshFiles, useMe, useUser } from '@/lib/query';
+import { logOut, refreshFiles, seesScreen, useMe, useUser } from '@/lib/query';
 import { useLiveUpdates } from '@/lib/live';
 import { useMoveDrop } from '@/lib/dragmove';
 import { filesFromInput } from '@/lib/upload';
@@ -249,11 +248,11 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             <NavItem to="/container" icon={<Box />} label="컨테이너" />
           </div>
         )}
-        <NavItem to="/recent" icon={<Clock />} label="최근 파일" />
-        <NavItem to="/photos" icon={<Images />} label="사진" />
+        {seesScreen(user, 'recent') && <NavItem to="/recent" icon={<Clock />} label="최근 파일" />}
+        {seesScreen(user, 'photos') && <NavItem to="/photos" icon={<Images />} label="갤러리" />}
         {isAdmin && <NavItem to="/storage" icon={<PieChart />} label="저장 공간" />}
-        {hasAnywhere(user, 'share') && <NavItem to="/shares" icon={<Link2 />} label="공유 링크" />}
-        {(isAdmin || hasAnywhere(user, 'delete')) && <NavItem to="/trash" icon={<Trash2 />} label="휴지통" />}
+        {seesScreen(user, 'shares') && hasAnywhere(user, 'share') && <NavItem to="/shares" icon={<Link2 />} label="공유 링크" />}
+        {seesScreen(user, 'trash') && (isAdmin || hasAnywhere(user, 'delete')) && <NavItem to="/trash" icon={<Trash2 />} label="휴지통" />}
         {isAdmin && <NavItem to="/admin" icon={<Settings />} label="관리" badge={stats?.pending} />}
       </nav>
       {!!favs?.favorites.length && (
@@ -615,9 +614,9 @@ function MobileNav() {
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-background px-1 pb-[env(safe-area-inset-bottom)] lg:hidden">
       {item('/files', <HardDrive />, '파일')}
-      {item('/recent', <Clock />, '최근')}
+      {seesScreen(user, 'recent') && item('/recent', <Clock />, '최근')}
       {user.container && item('/container', <Box />, '컨테이너')}
-      {hasAnywhere(user, 'share') && item('/shares', <Link2 />, '공유')}
+      {seesScreen(user, 'shares') && hasAnywhere(user, 'share') && item('/shares', <Link2 />, '공유')}
       {user.role === 'admin' && item('/admin', <Settings />, '관리')}
       {item('/me', <UserRound />, '내 정보')}
     </nav>
@@ -625,6 +624,7 @@ function MobileNav() {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const user = useUser();
   const [uploadDir, setUploadDir] = useState('');
   const [drawer, setDrawer] = useState(false);
   const filesInput = useRef<HTMLInputElement>(null);
@@ -666,7 +666,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {/* A new version: told above everything, the sky included. */}
           <UpdateBanner />
           <SkyHeader onMenu={() => setDrawer(true)} />
-          <SearchDock />
+          {seesScreen(user, 'search') && <SearchDock />}
           {/* At least a screen tall, so even a short page scrolls far enough for the sky and search to settle into the strip. */}
           <main className="relative min-h-[100dvh] min-w-0 flex-1 pb-24 lg:pb-10">
             <div key={location.pathname} className="anim-page relative z-[1]">

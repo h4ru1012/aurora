@@ -5,6 +5,7 @@ import path from 'node:path';
 import { config } from './config.ts';
 import { db } from './db.ts';
 import { CONTAINER_DIR } from './containers.ts';
+import { cleanScreens } from './screens.ts';
 import { SKY_CITIES } from './skycities.ts';
 import { localDate } from './util.ts';
 
@@ -96,6 +97,8 @@ const defaults = {
   discordLinkRequired: true,
   /** Ask ghcr.io now and then whether a newer Aurora is out (only the 최고관리자 is told). */
   updateCheck: true,
+  /** 화면 권한 of everyone who (and whose groups) have no choice of their own: the pages members don't get. */
+  hiddenScreens: [] as string[],
   /** 드라이브 연결 (WebDAV) at /dav. */
   webdav: false,
   /** A copy of the database every day, and how many of them stay (0 = none are made). */
@@ -248,6 +251,12 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
         const s = str(v, 300) ?? '';
         if (s && !WEBHOOK_RE.test(s)) throw new Error('디스코드 웹훅 주소가 아니에요. (https://discord.com/api/webhooks/… 형태)');
         next.discordWebhook = s;
+        break;
+      }
+      case 'hiddenScreens': {
+        const list = cleanScreens(v);
+        if (!list) throw new Error('화면 목록이 올바르지 않아요.');
+        next.hiddenScreens = list;
         break;
       }
       case 'discordEvents': {

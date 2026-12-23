@@ -1,6 +1,6 @@
 import { QueryClient, useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import { ApiError, api, type User } from './api';
+import { ApiError, api, type Screen, type User } from './api';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -59,6 +59,9 @@ export function useUser(): User {
   if (!data?.user) throw new Error('useUser outside a logged-in route');
   return data.user;
 }
+
+/** May I see this page? (관리 → 화면 권한; admins see all of them.) */
+export const seesScreen = (u: User, s: Screen) => !u.hiddenScreens?.includes(s);
 
 window.addEventListener('aurora:logged-out', () => {
   queryClient.setQueryData<MeResponse>(['me'], (old) => (old ? { ...old, user: null } : old));

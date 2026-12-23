@@ -13,6 +13,9 @@ export interface Grant {
 }
 export type Kind = 'folder' | 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'archive' | 'doc' | 'other';
 
+/** Pages an admin can keep from members (server/screens.ts). */
+export type Screen = 'recent' | 'photos' | 'search' | 'container' | 'shares' | 'trash';
+
 export interface User {
   id: number;
   username: string;
@@ -35,6 +38,9 @@ export interface User {
   container?: string | null;
   containerQuota?: number | null;
   containerQuotaSet?: number | null;
+  /** 화면 권한: pages this person doesn't get, and what was chosen for them alone (null = nothing). */
+  hiddenScreens?: Screen[];
+  hiddenScreensSet?: Screen[] | null;
   /** bytes/s: null = site default, 0 = no limit */
   speedDown?: number | null;
   speedUp?: number | null;
@@ -232,6 +238,7 @@ export interface GroupInfo {
   name: string;
   members: number[];
   folders: Grant[];
+  hiddenScreens: Screen[] | null;
 }
 
 export interface Usage {

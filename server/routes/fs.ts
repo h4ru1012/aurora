@@ -45,6 +45,7 @@ import { audit, auditBrowse, sameOpening } from '../audit.ts';
 import { addFolderSize, fmtSize, assertContainerRoom, assertDownloadAllowed, assertFolderRoom, assertUploadAllowed, folderQuotaFor, filesChanged, filesVersionNow, forgetFolderSizes } from '../limits.ts';
 import { effectiveGrants } from '../groups.ts';
 import { getSettings, updateSettings } from '../settings.ts';
+import { requireScreen } from '../screens.ts';
 import { CONTAINER_DIR, containerNameOf, ensureContainer, isContainerRoot, retireContainer } from '../containers.ts';
 import { bumpGrants } from '../groups.ts';
 import { limitViewing, memberThrottle, through } from '../throttle.ts';
@@ -366,7 +367,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.get<{ Querystring: { q?: string; refresh?: string; kind?: string; since?: string; min?: string; max?: string } }>('/api/fs/search', { preHandler: requireUser }, async (req) => {
+  app.get<{ Querystring: { q?: string; refresh?: string; kind?: string; since?: string; min?: string; max?: string } }>('/api/fs/search', { preHandler: requireScreen('search') }, async (req) => {
     const q = (req.query.q ?? '').slice(0, 100);
     const num = (v: string | undefined) => (Number(v) > 0 ? Number(v) : undefined);
     const kind = /^(folder|image|video|audio|doc|archive|other)$/.test(req.query.kind ?? '') ? req.query.kind : undefined;
@@ -378,7 +379,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
     return { entries, more };
   });
 
-  app.get<{ Querystring: { limit?: string } }>('/api/fs/recent', { preHandler: requireUser }, async (req) => {
+  app.get<{ Querystring: { limit?: string } }>('/api/fs/recent', { preHandler: requireScreen('recent') }, async (req) => {
     const limit = Math.min(Math.max(Number(req.query.limit) || 40, 1), 200);
     return { entries: await recentFiles(user(req), limit) };
   });
@@ -731,7 +732,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
 
   // --------------------------------------------------------------- trash
 
-  app.get('/api/trash', { preHandler: requireUser }, async (req) => ({
+  app.get('/api/trash', { preHandler: requireScreen('trash') }, async (req) => ({
     items: listTrash(user(req).role === 'admin' ? undefined : user(req).id).map((t) => ({
       id: t.id,
       name: t.name,
@@ -780,7 +781,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.post<{ Body: { ids?: unknown; all?: unknown } }>('/api/trash/purge', { preHandler: requireUser }, async (req, reply) => {
+  app.post<{ Body: { ids?: unknown; all?: unknown } }>('/api/trash/purge', { preHandler: requireScreen('trash') }, async (req, reply) => {
     try {
       const u = user(req);
       const asked = req.body?.all === true ? 'all' : Array.isArray(req.body?.ids) ? req.body.ids.filter((x): x is string => typeof x === 'string') : [];

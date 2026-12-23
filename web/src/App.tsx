@@ -3,7 +3,8 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from '@/components/AppShell';
 import { Spinner } from '@/components/ui/misc';
 import { SkyTestPanel } from '@/components/SkyTestPanel';
-import { afterLogin, useMe } from '@/lib/query';
+import type { Screen } from '@/lib/api';
+import { afterLogin, seesScreen, useMe } from '@/lib/query';
 import { FilesPage, RecentPage, SearchPage } from '@/pages/Files';
 import { PhotosPage } from '@/pages/Photos';
 import { StoragePage } from '@/pages/Storage';
@@ -27,7 +28,7 @@ function Loading() {
   );
 }
 
-function RequireUser({ admin, children }: { admin?: boolean; children: ReactNode }) {
+function RequireUser({ admin, screen, children }: { admin?: boolean; screen?: Screen; children: ReactNode }) {
   const { data, isLoading, error } = useMe();
   const location = useLocation();
   if (isLoading) return <Loading />;
@@ -42,6 +43,7 @@ function RequireUser({ admin, children }: { admin?: boolean; children: ReactNode
   if (data?.setupRequired) return <Navigate to="/setup" replace />;
   if (!data?.user) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
   if (admin && data.user.role !== 'admin') return <Navigate to="/files" replace />;
+  if (screen && !seesScreen(data.user, screen)) return <Navigate to="/files" replace />;
   if (data.user.needsConsent) return <ConsentGate user={data.user} />;
   if (data.user.needsEmail) return <EmailGate user={data.user} />;
   if (data.user.needsDiscord) return <DiscordGate user={data.user} />;
@@ -78,15 +80,15 @@ export function App() {
         <Route path="/privacy" element={<LegalPage which="privacy" />} />
         <Route path="/s/:id" element={<ShareViewPage />} />
         <Route path="/files/*" element={<RequireUser><FilesPage /></RequireUser>} />
-        <Route path="/container/*" element={<RequireUser><FilesPage box /></RequireUser>} />
-        <Route path="/search" element={<RequireUser><SearchPage /></RequireUser>} />
-        <Route path="/recent" element={<RequireUser><RecentPage /></RequireUser>} />
+        <Route path="/container/*" element={<RequireUser screen="container"><FilesPage box /></RequireUser>} />
+        <Route path="/search" element={<RequireUser screen="search"><SearchPage /></RequireUser>} />
+        <Route path="/recent" element={<RequireUser screen="recent"><RecentPage /></RequireUser>} />
         <Route path="/incoming" element={<RequireUser><IncomingPage /></RequireUser>} />
-        <Route path="/photos" element={<RequireUser><PhotosPage /></RequireUser>} />
+        <Route path="/photos" element={<RequireUser screen="photos"><PhotosPage /></RequireUser>} />
         <Route path="/storage" element={<RequireUser admin><StoragePage /></RequireUser>} />
         <Route path="/me" element={<RequireUser><MePage /></RequireUser>} />
-        <Route path="/shares" element={<RequireUser><SharesPage /></RequireUser>} />
-        <Route path="/trash" element={<RequireUser><TrashPage /></RequireUser>} />
+        <Route path="/shares" element={<RequireUser screen="shares"><SharesPage /></RequireUser>} />
+        <Route path="/trash" element={<RequireUser screen="trash"><TrashPage /></RequireUser>} />
         <Route path="/admin" element={<RequireUser admin><ManagePage /></RequireUser>} />
         <Route path="/manage" element={<OldManageRoute />} />
         <Route path="*" element={<Navigate to="/files" replace />} />

@@ -33,9 +33,9 @@ const KINDS = [
   ['video', '영상'],
 ] as const;
 
-/** 사진: every photo and video I can open, by the day it was taken. */
+/** 갤러리: every photo and video I can open, by the day it was taken. */
 export function PhotosPage() {
-  usePageTitle('사진');
+  usePageTitle('갤러리');
   const user = useUser();
   const [kind, setKind] = useState('');
   const [month, setMonth] = useState('');
@@ -94,7 +94,7 @@ export function PhotosPage() {
       <section className="mb-5 flex flex-wrap items-end gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-[13px] text-muted-foreground">찍은 날짜별로 모아 봐요{indexing ? ' · 새 사진을 읽는 중…' : ''}</p>
-          <h1 className="mt-0.5 text-[22px] font-bold tracking-tight sm:text-[24px]">사진</h1>
+          <h1 className="mt-0.5 text-[22px] font-bold tracking-tight sm:text-[24px]">갤러리</h1>
         </div>
         <div className="flex rounded-xl border border-border bg-tint/[0.03] p-1">
           {KINDS.map(([v, label]) => (

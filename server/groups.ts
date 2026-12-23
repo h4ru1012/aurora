@@ -2,6 +2,7 @@
 // group grants for the same folder are combined; a member's own grant for that folder wins.
 import { users } from './auth.ts';
 import { CONTAINER_DIR, containerGrant } from './containers.ts';
+import { hasScreen } from './screens.ts';
 import { addColumn, db, grantLive, normalizePerms, type Grant, type Perm } from './db.ts';
 
 db.exec(`
@@ -24,6 +25,7 @@ db.exec(`
   );
 `);
 addColumn('group_folders', 'until', 'INTEGER');
+addColumn('groups', 'hidden_screens', 'TEXT');
 
 export interface Group {
   id: number;
@@ -123,9 +125,9 @@ export function effectiveGrants(userId: number): Grant[] {
   for (const own of users.folders(userId).filter(live)) byPath.set(own.path, own);
   // Nobody is given 컨테이너 or someone else's: those are private, whatever a grant says.
   for (const p of [...byPath.keys()]) if (p === CONTAINER_DIR || p.startsWith(CONTAINER_DIR + '/')) byPath.delete(p);
-  // Their own 컨테이너: always everything, whatever else was set for that path.
+  // Their own 컨테이너: always everything, whatever else was set for that path (unless the admin gives them none).
   const u = users.byId(userId);
-  const home = u && containerGrant(u);
+  const home = u && hasScreen(u, 'container') ? containerGrant(u) : null;
   if (home) byPath.set(home.path, home);
   const grants = [...byPath.values()].sort((a, b) => a.path.localeCompare(b.path));
   cache.set(userId, { v: version, grants, nextEnd });

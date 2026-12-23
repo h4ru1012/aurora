@@ -510,7 +510,7 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
             {(
               [
                 ['list', List, '목록', '목록으로 보기'],
-                ['grid', LayoutGrid, '갤러리', '갤러리로 보기'],
+                ['grid', LayoutGrid, '바둑판', '바둑판으로 보기'],
               ] as const
             ).map(([v, Icon, label, tip]) => (
               <Tooltip key={v} label={tip}>

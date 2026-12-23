@@ -12,6 +12,7 @@ import { actAs, currentUser, needsConsent, users } from '../auth.ts';
 import { BLOCKED_MESSAGE, isBlockedReq } from '../blocks.ts';
 import { config } from '../config.ts';
 import { CONTAINER_DIR, containerPath, ensureContainer } from '../containers.ts';
+import { hasScreen } from '../screens.ts';
 import { db, type User } from '../db.ts';
 import { needsDiscord } from '../discord.ts';
 import { needsEmail } from '../email.ts';
@@ -84,7 +85,7 @@ async function signIn(req: FastifyRequest, reply: FastifyReply): Promise<Fastify
 function topOf(u: User): Map<string, string> | null {
   const roots = allowedRoots(u);
   if (roots === null) return null;
-  const home = containerPath(u);
+  const home = hasScreen(u, 'container') ? containerPath(u) : null;
   const top = new Map<string, string>();
   const put = (want: string, rel: string) => {
     let name = want;

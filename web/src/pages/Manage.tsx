@@ -44,6 +44,7 @@ import { queryClient, useMe, usePageTitle, useUser } from '@/lib/query';
 import { MembersPanel } from '@/pages/Admin';
 import { cn, formatBytes, formatDate, versionLabel } from '@/lib/utils';
 import { Ago } from '@/components/Ago';
+import { ScreensPanel } from '@/components/ScreensPanel';
 import { ActivityLog } from '@/components/ActivityLog';
 import { UpdateSteps, useUpdateInfo } from '@/components/UpdateNotice';
 import { countryName, describeUA, isLanIp } from '@/lib/ua';
@@ -1276,7 +1277,7 @@ function Sessions() {
   );
 }
 
-const TABS = ['overview', 'members', 'settings', 'sessions', 'activity'];
+const TABS = ['overview', 'members', 'screens', 'settings', 'sessions', 'activity'];
 
 export function ManagePage() {
   usePageTitle('관리');
@@ -1287,11 +1288,11 @@ export function ManagePage() {
   return (
     <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8">
       <section className="mb-6">
-        <p className="text-[13px] text-muted-foreground">서버 상태, 회원, 설정, 로그인된 기기, 활동 기록</p>
+        <p className="text-[13px] text-muted-foreground">서버 상태, 회원, 화면 권한, 설정, 로그인된 기기, 활동 기록</p>
         <h1 className="mt-0.5 text-[22px] font-bold tracking-tight sm:text-[24px]">관리</h1>
       </section>
       <Tabs value={tab} onValueChange={(v) => setParams(v === 'overview' ? {} : { tab: v }, { replace: true })}>
-        <TabsList className="mb-4 inline-grid w-full max-w-[680px]">
+        <TabsList className="mb-4 inline-grid w-full max-w-[760px]">
           <TabsTrigger value="overview">개요</TabsTrigger>
           <TabsTrigger value="members">
             <span className="inline-flex items-center gap-1.5">
@@ -1299,6 +1300,7 @@ export function ManagePage() {
               {!!stats?.pending && <span className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-warn px-1 text-[11px] font-bold text-[#2a1a00]">{stats.pending}</span>}
             </span>
           </TabsTrigger>
+          <TabsTrigger value="screens">화면 권한</TabsTrigger>
           <TabsTrigger value="settings">설정</TabsTrigger>
           <TabsTrigger value="sessions">접속 기기</TabsTrigger>
           <TabsTrigger value="activity">활동 기록</TabsTrigger>
@@ -1308,6 +1310,9 @@ export function ManagePage() {
         </TabsContent>
         <TabsContent value="members" className="outline-none">
           <MembersPanel />
+        </TabsContent>
+        <TabsContent value="screens" className="outline-none">
+          <ScreensPanel />
         </TabsContent>
         <TabsContent value="settings" className="outline-none">
           <SettingsForm />

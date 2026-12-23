@@ -5,6 +5,7 @@ import { sha256 } from './util.ts';
 import { clientInfo, userAgent } from './audit.ts';
 import { bumpGrants, effectiveGrants, groups } from './groups.ts';
 import { containerQuota, ensureContainer } from './containers.ts';
+import { hasScreen, hiddenScreens, parseScreens } from './screens.ts';
 import { getSettings } from './settings.ts';
 import { needsEmail, pendingEmail } from './email.ts';
 import { discordConfigured, needsDiscord, signupNeedsDiscord } from './discord.ts';
@@ -274,10 +275,13 @@ export function publicUser(u: User) {
     downloadDaily: u.download_daily ?? null,
     uploadQuota: u.upload_quota ?? null,
     /** Their own folder (made on first use) and its size cap in bytes (null = no limit). */
-    container: ensureContainer(u),
+    container: hasScreen(u, 'container') ? ensureContainer(u) : null,
     containerQuota: containerQuota(u),
     /** What the admin chose: null = default, 0 = no limit. */
     containerQuotaSet: u.container_quota ?? null,
+    /** 화면 권한: pages they don't get, and what was chosen for this person alone (null = nothing). */
+    hiddenScreens: hiddenScreens(u),
+    hiddenScreensSet: parseScreens(u.hidden_screens),
     speedDown: u.speed_down ?? null,
     speedUp: u.speed_up ?? null,
     needsConsent: needsConsent(u),

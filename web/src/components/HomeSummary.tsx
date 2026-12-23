@@ -6,7 +6,7 @@ import { CountUp } from '@/components/ui/misc';
 import { api, urls, type Entry, type Share } from '@/lib/api';
 import { imgLoaded } from '@/lib/motion';
 import { hasAnywhere } from '@/lib/perms';
-import { useUser } from '@/lib/query';
+import { seesScreen, useUser } from '@/lib/query';
 import { cn, formatBytes, hrefOf, parentOf } from '@/lib/utils';
 import { Ago } from '@/components/Ago';
 
@@ -34,9 +34,10 @@ export function HomeSummary() {
   const user = useUser();
   // The whole disk is the admins' to see.
   const admin = user.role === 'admin';
-  const canShare = hasAnywhere(user, 'share');
+  const canShare = hasAnywhere(user, 'share') && seesScreen(user, 'shares');
+  const showRecent = seesScreen(user, 'recent');
   const usage = useQuery({ queryKey: ['usage'], queryFn: () => api.get<Usage>('/api/fs/usage'), staleTime: 60_000, enabled: admin });
-  const recent = useQuery({ queryKey: ['recent', 'home'], queryFn: () => api.get<{ entries: Entry[] }>('/api/fs/recent?limit=3') });
+  const recent = useQuery({ queryKey: ['recent', 'home'], queryFn: () => api.get<{ entries: Entry[] }>('/api/fs/recent?limit=3'), enabled: showRecent });
   const shares = useQuery({ queryKey: ['shares'], queryFn: () => api.get<{ shares: Share[] }>('/api/shares'), enabled: canShare });
 
   const u = usage.data;
@@ -49,8 +50,9 @@ export function HomeSummary() {
   const midnight = (t: number) => new Date(t).setHours(0, 0, 0, 0);
   const daysLeft = next?.expiresAt ? Math.round((midnight(next.expiresAt) - midnight(now)) / 86_400_000) : null;
 
+  if (!admin && !canShare && !showRecent) return null;
   return (
-    <div className={cn('stagger mb-6 grid gap-3', admin ? 'sm:grid-cols-[1.1fr_1.5fr_1fr]' : canShare && 'sm:grid-cols-[1.6fr_1fr]')}>
+    <div className={cn('stagger mb-6 grid gap-3', admin ? 'sm:grid-cols-[1.1fr_1.5fr_1fr]' : canShare && showRecent && 'sm:grid-cols-[1.6fr_1fr]', !showRecent && 'max-sm:hidden')}>
       {admin && (
         <Link to="/storage" className={cn(card, 'block max-sm:hidden')}>
           <div className={label}>
@@ -78,33 +80,35 @@ export function HomeSummary() {
         </Link>
       )}
 
-      <div className={card}>
-        <div className={label}>
-          <Clock /> 최근 파일
-          <Link to="/recent" className="ml-auto text-[12px] font-medium text-link hover:underline">
-            모두 보기
-          </Link>
-        </div>
-        <div className="stagger mt-3 grid grid-cols-3 gap-2">
-          {(recent.data?.entries ?? []).slice(0, 3).map((e) => (
-            <Link key={e.path} to={hrefOf(parentOf(e.path))} className="group min-w-0" title={e.name}>
-              <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-tint/[0.05]">
-                {e.kind === 'image' || e.kind === 'video' ? (
-                  <img src={urls.thumb(e.path, 240)} alt="" loading="lazy" className="img-in size-full object-cover transition-transform duration-500 group-hover:scale-110" onLoad={imgLoaded} onError={(ev) => (ev.currentTarget.style.visibility = 'hidden')} />
-                ) : (
-                  <div className="grid size-full place-items-center">
-                    <FileIcon kind={e.kind} name={e.name} />
-                  </div>
-                )}
-              </div>
-              <div className="mt-1 truncate text-[11.5px] font-medium">{e.name}</div>
-              <div className="truncate text-[11px] text-muted-foreground"><Ago ms={e.mtime} /></div>
+      {showRecent && (
+        <div className={card}>
+          <div className={label}>
+            <Clock /> 최근 파일
+            <Link to="/recent" className="ml-auto text-[12px] font-medium text-link hover:underline">
+              모두 보기
             </Link>
-          ))}
-          {recent.data && !recent.data.entries.length && <div className="col-span-3 py-5 text-center text-[12.5px] text-muted-foreground">아직 올라온 파일이 없어요.</div>}
-          {!recent.data && Array.from({ length: 3 }, (_, i) => <div key={i} className="skeleton aspect-[4/3] rounded-lg" />)}
+          </div>
+          <div className="stagger mt-3 grid grid-cols-3 gap-2">
+            {(recent.data?.entries ?? []).slice(0, 3).map((e) => (
+              <Link key={e.path} to={hrefOf(parentOf(e.path))} className="group min-w-0" title={e.name}>
+                <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-tint/[0.05]">
+                  {e.kind === 'image' || e.kind === 'video' ? (
+                    <img src={urls.thumb(e.path, 240)} alt="" loading="lazy" className="img-in size-full object-cover transition-transform duration-500 group-hover:scale-110" onLoad={imgLoaded} onError={(ev) => (ev.currentTarget.style.visibility = 'hidden')} />
+                  ) : (
+                    <div className="grid size-full place-items-center">
+                      <FileIcon kind={e.kind} name={e.name} />
+                    </div>
+                  )}
+                </div>
+                <div className="mt-1 truncate text-[11.5px] font-medium">{e.name}</div>
+                <div className="truncate text-[11px] text-muted-foreground"><Ago ms={e.mtime} /></div>
+              </Link>
+            ))}
+            {recent.data && !recent.data.entries.length && <div className="col-span-3 py-5 text-center text-[12.5px] text-muted-foreground">아직 올라온 파일이 없어요.</div>}
+            {!recent.data && Array.from({ length: 3 }, (_, i) => <div key={i} className="skeleton aspect-[4/3] rounded-lg" />)}
+          </div>
         </div>
-      </div>
+      )}
 
       {canShare && (
         <Link to="/shares" className={cn(card, 'block max-sm:hidden')}>

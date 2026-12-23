@@ -7,6 +7,7 @@ import { currentUser, FailureLimiter, purgeExpiredSessions, requireAdmin, sessio
 import { appVersion as version, config } from '../config.ts';
 import { db, topAdminId } from '../db.ts';
 import { internalPath } from '../files.ts';
+import { bumpGrants } from '../groups.ts';
 import { newZip, purgeOldTrash } from '../ops.ts';
 import { cleanCdnDomain, getSettings, updateSettings } from '../settings.ts';
 import { SKY_CITIES } from '../skycities.ts';
@@ -282,6 +283,7 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
       const before = getSettings();
       const after = updateSettings(req.body ?? {});
       const changed = (Object.keys(after) as (keyof typeof after)[]).filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]));
+      if (changed.includes('hiddenScreens')) bumpGrants(); // (the 컨테이너 comes and goes with its page)
       if (changed.length) audit(req, 'settings', { detail: changed.map((k) => settingChange(k, before[k], after[k])).join(' · ') });
       return { settings: after };
     } catch (err) {

@@ -56,6 +56,8 @@ export interface User {
   top: number;
   speed_down: number | null;
   speed_up: number | null;
+  /** 화면 권한: pages hidden from this member (JSON list); null = as their groups or everyone have it. */
+  hidden_screens: string | null;
   terms_version: number | null;
   terms_agreed_at: number | null;
   email: string | null;
@@ -245,6 +247,7 @@ export function setTopAdmin(id: number): void {
 // Speed per member in bytes/s: NULL = site default, 0 = no limit.
 addColumn('users', 'speed_down', 'INTEGER');
 addColumn('users', 'speed_up', 'INTEGER');
+addColumn('users', 'hidden_screens', 'TEXT');
 // Which version of the terms/privacy policy the member agreed to, and when.
 addColumn('users', 'terms_version', 'INTEGER');
 addColumn('users', 'terms_agreed_at', 'INTEGER');

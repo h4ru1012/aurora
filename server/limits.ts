@@ -4,6 +4,7 @@ import path from 'node:path';
 import { users } from './auth.ts';
 import { config } from './config.ts';
 import { CONTAINER_DIR, containerNameOf, containerPath, containerQuota } from './containers.ts';
+import { hasScreen } from './screens.ts';
 import { db, type User } from './db.ts';
 import { absPath, dirSize, PathError } from './files.ts';
 import { getSettings } from './settings.ts';
@@ -242,7 +243,7 @@ export function assertFolderRoom(dirRel: string, bytes: number): void {
 /** What the member sees on 내 정보. */
 export async function usageOf(user: User) {
   await checkOwned(user.id);
-  const home = containerPath(user);
+  const home = hasScreen(user, 'container') ? containerPath(user) : null;
   return {
     container: home ? { path: home, used: folderSize(home), quota: containerQuota(user) } : null,
     downloadToday: downloadedToday(user.id),

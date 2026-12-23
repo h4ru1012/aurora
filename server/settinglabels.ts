@@ -1,4 +1,5 @@
 // How changed settings read in the activity log and Discord alerts: "휴지통 보관 기간(일): 30 → 60".
+import { screensText } from './screens.ts';
 import type { Settings } from './settings.ts';
 
 export const SETTING_LABEL: Record<keyof Settings, string> = {
@@ -37,6 +38,7 @@ export const SETTING_LABEL: Record<keyof Settings, string> = {
   discordLinkRequired: '회원 디스코드 연결 받기',
   updateCheck: '새 버전 알림',
   webdav: '드라이브 연결',
+  hiddenScreens: '화면 권한(모든 회원)',
   backupKeep: '자동 백업 남길 개수',
   diskAlertPercent: '디스크 알림(%)',
   skyCity: '하늘 배너 위치',
@@ -55,6 +57,7 @@ export const GROUP_LABEL: Record<string, string> = {
 function show(k: keyof Settings, v: unknown): string {
   if (typeof v === 'boolean') return v ? '켬' : '끔';
   if (k === 'discordEvents') return (v as string[]).map((g) => GROUP_LABEL[g] ?? g).join(', ') || '없음';
+  if (k === 'hiddenScreens') return screensText(v as string[]);
   if (k === 'folderQuotas') return Object.entries(v as Record<string, number>).map(([p, gb]) => `${p} ${gb}GB`).join(', ') || '없음';
   return v === '' ? '(비움)' : String(v).replace(/\s+/g, ' ').slice(0, 80);
 }
