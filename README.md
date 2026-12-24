@@ -423,14 +423,14 @@ cd ~/aurora && npm start
 > 처음 켤 때 "node 가 들어오는 네트워크 연결을 허용하겠습니까?" 가 뜨면 **허용**을 눌러요.
 > 파일 폴더가 `문서`·`데스크탑`·외장 디스크에 있으면 시스템 설정 → 개인정보 보호 및 보안 → **전체 디스크 접근 권한**에 터미널(또는 node)을 넣어야 할 수 있어요.
 
-로그인하면 자동으로 켜지게 하려면 `~/Library/LaunchAgents/xyz.h4ru.aurora.plist` 를 만들어요(`내이름` 과 node 경로를 바꾸세요 — `which node` 로 확인).
+로그인하면 자동으로 켜지게 하려면 `~/Library/LaunchAgents/com.example.aurora.plist` 를 만들어요(`내이름` 과 node 경로를 바꾸세요 — `which node` 로 확인).
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>Label</key><string>xyz.h4ru.aurora</string>
+  <key>Label</key><string>com.example.aurora</string>
   <key>WorkingDirectory</key><string>/Users/내이름/aurora</string>
   <key>ProgramArguments</key>
   <array>
@@ -450,8 +450,8 @@ cd ~/aurora && npm start
 ```
 
 ```bash
-launchctl load ~/Library/LaunchAgents/xyz.h4ru.aurora.plist      # 켜기
-launchctl unload ~/Library/LaunchAgents/xyz.h4ru.aurora.plist    # 끄기
+launchctl load ~/Library/LaunchAgents/com.example.aurora.plist      # 켜기
+launchctl unload ~/Library/LaunchAgents/com.example.aurora.plist    # 끄기
 ```
 
 Mac 이 잠자기에 들어가면 Aurora도 멈춰요. 서버로 쓰려면 시스템 설정 → 에너지에서 잠자기를 막아 두세요.
