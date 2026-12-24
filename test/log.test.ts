@@ -45,7 +45,7 @@ beforeEach(() => {
 const until = async (ok: () => boolean, ms = 6000) => {
   for (const end = Date.now() + ms; !ok() && Date.now() < end; ) await new Promise((r) => setTimeout(r, 20));
 };
-const base = { who: '하루 (@haru)', ip: '203.0.113.5', country: 'KR', ua: 'curl/8', at: Date.now() };
+const base = { who: '홍길동 (@hong)', ip: '203.0.113.5', country: 'KR', ua: 'curl/8', at: Date.now() };
 
 test('every action in the log has a name on the page, a name in Discord, a filter and an alert group', () => {
   const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');

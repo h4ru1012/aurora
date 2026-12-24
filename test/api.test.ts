@@ -854,7 +854,7 @@ test('terms: agree to sign up; a new version must be agreed before using the sit
   assert.equal((await m.req('GET', '/api/fs/list?path=CDN')).status, 200);
 
   // The admin changes the terms and asks everyone to agree again.
-  await admin.req('PATCH', '/api/admin/settings', { legalOperator: '하루', legalContact: 'help@example.com', bumpLegalVersion: true });
+  await admin.req('PATCH', '/api/admin/settings', { legalOperator: '홍길동', legalContact: 'help@example.com', bumpLegalVersion: true });
   const me = (await m.req('GET', '/api/me')).json.user;
   assert.equal(me.needsConsent, true);
   const blocked = await m.req('GET', '/api/fs/list?path=CDN');

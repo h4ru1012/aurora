@@ -999,7 +999,7 @@ function SettingsForm() {
         <SectionTitle icon={<FileText />} title="약관·개인정보 처리방침" />
         <Field label="운영자" hint="처리방침의 '개인정보 보호책임자'에 들어가요. 실명이 아니어도 돼요.">
           <div className="grid max-w-md gap-2">
-            <Input value={f.legalOperator} onChange={(e) => set('legalOperator', e.target.value)} placeholder="이름 (예: 하루)" className="h-11" />
+            <Input value={f.legalOperator} onChange={(e) => set('legalOperator', e.target.value)} placeholder="이름 (예: 홍길동)" className="h-11" />
             <Input value={f.legalContact} onChange={(e) => set('legalContact', e.target.value)} placeholder="연락처 (이메일, 디스코드 아이디 등)" className="h-11" />
           </div>
         </Field>
