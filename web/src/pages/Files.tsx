@@ -202,6 +202,8 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
   const canPickedDownload = picked.length > 0 && (pickedOneFile ? capsOf(picked[0]).download : picked.every((e) => capsOf(e).zip));
   const canPickedMove = picked.length > 0 && picked.every((e) => canChange(user, e, 'move'));
   const canPickedDelete = picked.length > 0 && picked.every((e) => canChange(user, e, 'delete'));
+  // Files inside the CDN folder: their public addresses, one per line when several are picked.
+  const pickedCdn = picked.length > 0 && picked.every((e) => e.cdn) ? picked.map((e) => e.cdn!) : null;
   const favs = useQuery({ queryKey: ['favorites'], queryFn: () => api.get<{ favorites: { path: string; color: string }[] }>('/api/favorites') });
   const favSet = new Set(favs.data?.favorites.map((f) => f.path));
 
@@ -687,6 +689,11 @@ function FileBrowser({ title, crumbs, entries, loading, error, dir, showLocation
           {picked.length === 1 && capsOf(picked[0]).share && (
             <Button variant="ghost" size="sm" onClick={() => setDialog({ type: 'share', entry: picked[0] })}>
               <Link2 /> <span className="hidden sm:inline">공유</span>
+            </Button>
+          )}
+          {pickedCdn && (
+            <Button variant="ghost" size="sm" aria-label="CDN 링크 복사" title="CDN 링크 복사" onClick={() => void copyText(pickedCdn.join('\n'), pickedCdn.length > 1 ? `CDN 링크 ${pickedCdn.length}개` : 'CDN 링크')}>
+              <Globe /> <span className="hidden sm:inline">CDN 링크 복사</span>
             </Button>
           )}
           {canPickedDelete && (

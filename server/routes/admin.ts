@@ -444,6 +444,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       read: ['browse', 'page', 'view', 'download', 'zip', 'search'],
       write: ['upload', 'upload-cancel', 'mkdir', 'rename', 'move', 'copy', 'unzip', 'edit', 'delete', 'restore', 'purge'],
       share: ['share', 'share-edit', 'share-delete', 'share-view', 'share-download', 'share-zip', 'share-unlock', 'share-unlock-fail', 'share-upload'],
+      cdn: ['cdn'],
       admin: ['member-approve', 'member-reject', 'member-role', 'member-status', 'member-edit', 'member-folders', 'member-password', 'member-discord', 'member-delete', 'member-groups', 'member-limits', 'member-screens', 'group-create', 'group-edit', 'group-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'backup', 'export-log', 'disk-ok', '2fa-reset', 'setup', 'ip-unblock', 'clear-log'],
       fail: ['login-fail', 'share-unlock-fail', 'ip-blocked', 'disk-low'],
     };

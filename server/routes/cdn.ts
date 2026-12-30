@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { audit, cdnAgain } from '../audit.ts';
 import { config } from '../config.ts';
 import { absPath, cleanRel } from '../files.ts';
 import { sendFile } from '../serve.ts';
@@ -77,7 +78,26 @@ function cdnFile(relInside: string): string | null {
 function serveCdn(req: FastifyRequest, reply: FastifyReply, relInside: string, download: boolean, cdn: 'site' | 'own'): FastifyReply | Promise<FastifyReply> {
   const abs = cdnFile(relInside); // null also when the CDN is turned off in settings
   if (!abs) return sendStatus(reply, 404);
-  return sendFile(req, reply, abs, { download, publicCache: true, cacheSeconds: 4 * 60 * 60, cors: true, cdn });
+  // The activity log: what was fetched through the CDN, by which address, from which page.
+  const rel = `${config.cdnFolder}/${cleanRel(relInside)}`;
+  const log = (bytes: number) => {
+    if (cdnAgain(req, rel)) return;
+    const from = refererHost(req);
+    const how = cdn === 'own' ? 'CDN 주소' : '사이트 /cdn 주소';
+    audit(req, 'cdn', { path: rel, bytes, userId: null, detail: [how, download ? '내려받기' : '', from ? `보낸 곳 ${from}` : ''].filter(Boolean).join(' · ') });
+  };
+  return sendFile(req, reply, abs, { download, publicCache: true, cacheSeconds: 4 * 60 * 60, cors: true, cdn, onDownload: log, onCached: () => log(0) });
+}
+
+/** The site whose page loaded the file ("forum.example.com"), when the browser says so; not our own pages. */
+function refererHost(req: FastifyRequest): string | null {
+  try {
+    const host = new URL(String(req.headers.referer ?? '')).host.toLowerCase();
+    if (!host || host === hostOf(req)) return null;
+    return host.slice(0, 100);
+  } catch {
+    return null;
+  }
 }
 
 function preflight(reply: FastifyReply): FastifyReply {

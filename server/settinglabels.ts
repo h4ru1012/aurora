@@ -51,7 +51,7 @@ export const SETTING_LABEL: Record<keyof Settings, string> = {
 };
 /** The same names as the check boxes in 관리 → 설정. */
 export const GROUP_LABEL: Record<string, string> = {
-  server: '사이트 켜짐·꺼짐', visit: '사이트 접속', login: '로그인·로그아웃', fail: '로그인 실패', block: 'IP 차단', signup: '가입 신청', read: '읽기', write: '편집', share: '공유', admin: '관리',
+  server: '사이트 켜짐·꺼짐', visit: '사이트 접속', login: '로그인·로그아웃', fail: '로그인 실패', block: 'IP 차단', signup: '가입 신청', read: '읽기', write: '편집', share: '공유', cdn: 'CDN', admin: '관리',
 };
 
 function show(k: keyof Settings, v: unknown): string {

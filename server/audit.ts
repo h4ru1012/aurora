@@ -84,6 +84,11 @@ export const onceAMinute = (key: string) => !again(key, 60_000);
  * The same person opening the same file again within a few seconds is one opening: players (Safari above all)
  * ask for the first bytes two or three times before they start.
  */
+/**
+ * A CDN file is often loaded over and over (a picture on someone's page, every visitor, every reload): the same
+ * visitor asking for the same file again within 30 minutes isn't a new line.
+ */
+export const cdnAgain = (req: FastifyRequest, path: string) => again(`cdn|${clientInfo(req).ip}|${path}`, 30 * 60_000);
 export const sameOpening = (req: FastifyRequest, path: string) => again(`${visitorKey(req)}|${path}`, 5_000);
 
 /** The address of the page in readable form ("%" that isn't an escape: left as it is). */

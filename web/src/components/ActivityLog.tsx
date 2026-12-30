@@ -48,7 +48,7 @@ import { api, startDownload, type ActivityRow, type User } from '@/lib/api';
 import { countryName, describeUA, isLanIp } from '@/lib/ua';
 import { cn, formatBytes } from '@/lib/utils';
 
-type Tone = 'auth' | 'read' | 'write' | 'share' | 'admin' | 'fail';
+type Tone = 'auth' | 'read' | 'write' | 'share' | 'cdn' | 'admin' | 'fail';
 
 const ACTIONS: Record<string, { label: string; icon: ReactNode; tone: Tone }> = {
   visit: { label: '사이트 접속', icon: <Globe />, tone: 'auth' },
@@ -100,6 +100,7 @@ const ACTIONS: Record<string, { label: string; icon: ReactNode; tone: Tone }> = 
   'share-upload': { label: '받기 링크로 받음', icon: <Upload />, tone: 'share' },
   'share-unlock': { label: '공유 링크 비밀번호 통과', icon: <ShieldCheck />, tone: 'share' },
   'share-unlock-fail': { label: '공유 링크 비밀번호 틀림', icon: <ShieldAlert />, tone: 'fail' },
+  cdn: { label: 'CDN 으로 가져감', icon: <Globe />, tone: 'cdn' },
   'member-approve': { label: '가입 승인', icon: <UserCheck />, tone: 'admin' },
   'member-reject': { label: '가입 거절', icon: <UserX />, tone: 'admin' },
   'member-role': { label: '권한 변경', icon: <ShieldCheck />, tone: 'admin' },
@@ -137,6 +138,7 @@ const TONE: Record<Tone, string> = {
   read: 'bg-[#3b82f6]/12 text-[#2563eb] dark:text-[#AFC3F8]',
   write: 'bg-[#8b5cf6]/14 text-[#7c3aed] dark:text-[#C3A7EE]',
   share: 'bg-ok/12 text-ok-soft',
+  cdn: 'bg-accent-2/14 text-accent-2',
   admin: 'bg-warn/12 text-warn-soft',
   fail: 'bg-danger/15 text-danger-soft',
 };
@@ -147,12 +149,13 @@ const KINDS: { value: string; label: string }[] = [
   { value: 'read', label: '읽기' },
   { value: 'write', label: '편집' },
   { value: 'share', label: '공유' },
+  { value: 'cdn', label: 'CDN' },
   { value: 'admin', label: '관리' },
   { value: 'fail', label: '실패' },
 ];
 
 /** The action picker: every action, under the same headings as the buttons. */
-const TONE_LABEL: Record<Tone, string> = { auth: '로그인·계정', read: '읽기', write: '편집', share: '공유', admin: '관리', fail: '실패·차단' };
+const TONE_LABEL: Record<Tone, string> = { auth: '로그인·계정', read: '읽기', write: '편집', share: '공유', cdn: 'CDN', admin: '관리', fail: '실패·차단' };
 const ACTION_GROUPS = (Object.keys(TONE_LABEL) as Tone[]).map((tone) => ({
   tone,
   label: TONE_LABEL[tone],

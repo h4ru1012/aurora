@@ -13,6 +13,7 @@ export const NOTIFY_GROUPS: Record<string, string[]> = {
   read: ['browse', 'page', 'view', 'download', 'zip', 'search'],
   write: ['upload', 'upload-cancel', 'mkdir', 'rename', 'move', 'copy', 'unzip', 'edit', 'delete', 'restore', 'purge'],
   share: ['share', 'share-edit', 'share-delete', 'share-view', 'share-download', 'share-zip', 'share-unlock', 'share-upload'],
+  cdn: ['cdn'],
   admin: [
     'member-approve', 'member-reject', 'member-role', 'member-status', 'member-edit', 'member-folders', 'member-password', 'member-discord',
     'member-delete', 'member-groups', 'member-limits', 'member-screens', 'group-create', 'group-edit', 'group-delete', 'invite-create', 'invite-delete', 'settings', 'session-end', 'session-end-all', 'maintenance', 'backup', 'export-log', '2fa-reset', 'setup', 'ip-unblock', 'clear-log',
@@ -26,7 +27,7 @@ export const ACTION_NAMES: Record<string, string> = {
   browse: '폴더 열기', page: '화면 열기', view: '열어 보기', download: '내려받기', zip: 'zip 내려받기', search: '검색',
   upload: '올리기', 'upload-cancel': '올리기 취소', mkdir: '새 폴더', rename: '이름 바꾸기', move: '옮기기', copy: '복사', unzip: '압축 풀기', edit: '글 고치기', delete: '휴지통으로', restore: '되살리기', purge: '완전히 삭제',
   share: '공유 링크 만들기', 'share-edit': '공유 링크 수정', 'share-delete': '공유 링크 끄기', 'share-view': '공유 링크로 열어 보기',
-  'share-download': '공유 링크로 내려받기', 'share-upload': '받기 링크로 받음', 'share-zip': '공유 링크 zip', 'share-unlock': '공유 링크 비밀번호 통과', 'share-unlock-fail': '공유 링크 비밀번호 틀림',
+  'share-download': '공유 링크로 내려받기', 'share-upload': '받기 링크로 받음', 'share-zip': '공유 링크 zip', 'share-unlock': '공유 링크 비밀번호 통과', 'share-unlock-fail': '공유 링크 비밀번호 틀림', cdn: 'CDN 으로 가져감',
   'member-approve': '가입 승인', 'member-reject': '가입 거절', 'member-role': '권한 변경', 'member-status': '정지/해제', 'member-edit': '회원 정보 변경',
   'member-folders': '볼 수 있는 폴더 변경', 'member-password': '비밀번호 새로 정함', 'member-discord': '디스코드 연결 끊음', 'member-delete': '계정 삭제',
   'member-groups': '회원의 그룹 변경', 'member-limits': '용량·속도 제한 변경', 'member-screens': '볼 수 있는 화면 변경', 'group-create': '그룹 만들기', 'group-edit': '그룹 수정', 'group-delete': '그룹 지우기', 'invite-create': '초대 코드 만들기', 'invite-delete': '초대 코드 지우기', settings: '설정 변경', 'session-end': '기기 로그아웃시킴',
@@ -43,6 +44,7 @@ const COLOR: Record<string, number> = {
   read: 0x38bdf8, // sky blue
   write: 0x8b5cf6, // violet
   share: 0x14b8a6, // teal
+  cdn: 0x0ea5e9, // light blue
   admin: 0xec4899, // pink
   server: 0x64748b, // slate
 };

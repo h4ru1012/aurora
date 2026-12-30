@@ -257,6 +257,12 @@ test('CDN folder is public, everything else is not', async () => {
   assert.equal((await fetch(`${base}/cdn/`)).status, 404);
   // The 1.0 address (/c/) is gone.
   assert.equal((await fetch(`${base}/c/a.css`, { redirect: 'manual' })).status, 404);
+  // Each fetch is a line in the log (kind "cdn"), with the page that loaded it; the same file again soon is not.
+  await fetch(`${base}/cdn/a.css`, { headers: { referer: 'https://forum.example.com/post/1' } });
+  const lines = (await admin.req('GET', '/api/admin/activity?kind=cdn')).json.activity as { action: string; path: string; detail: string | null }[];
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].path, 'CDN/a.css');
+  assert.match(lines[0].detail ?? '', /사이트 \/cdn 주소/);
 });
 
 test('a separate CDN address serves CDN files only, and links use it', async () => {
@@ -539,7 +545,8 @@ test('activity log: who, what, IP and country (Cloudflare headers only trusted f
   assert.ok(log.some((r) => r.action === 'upload'));
 
   const fails = (await admin.req('GET', '/api/admin/activity?kind=fail')).json.activity as { action: string }[];
-  assert.ok(fails.length >= 2 && fails.every((r) => r.action.endsWith('fail')));
+  // "디스크가 거의 참" is in this group too (the test PC's disk can really be nearly full).
+  assert.ok(fails.length >= 2 && fails.every((r) => r.action.endsWith('fail') || r.action === 'disk-low' || r.action === 'ip-blocked'));
   const sessions = (await admin.req('GET', '/api/admin/sessions')).json.sessions as { ip: string | null }[];
   assert.ok(sessions.every((s) => s.ip));
 });

@@ -121,7 +121,7 @@ const defaults = {
 };
 
 export const WEBHOOK_RE = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
-export const NOTIFY_GROUP_KEYS = ['server', 'visit', 'login', 'fail', 'block', 'signup', 'read', 'write', 'share', 'admin'];
+export const NOTIFY_GROUP_KEYS = ['server', 'visit', 'login', 'fail', 'block', 'signup', 'read', 'write', 'share', 'cdn', 'admin'];
 export type Settings = typeof defaults;
 export const SETTING_KEYS = Object.keys(defaults) as (keyof Settings)[];
 
