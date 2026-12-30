@@ -487,9 +487,12 @@
  * own size (it is scaled back up by the same amount); the greeting, notes and gauge shrink with it and fade late.
  */
 [data-sky-big] {
-  --sky-k: calc(1 - 0.5 * var(--sky-p, 0));
+  /* The glide ends a little before the strip (p 0.92), so the two date lines sit exactly on top of each other
+     the whole time they cross-fade (0.92..1); otherwise stopping mid-fade showed both, a few pixels apart. */
+  --sky-q: min(1, calc(var(--sky-p, 0) / 0.92));
+  --sky-k: calc(1 - 0.5 * var(--sky-q));
   transform-origin: var(--sky-ox, 0px) var(--sky-oy, 0px);
-  transform: translate3d(calc(var(--sky-dx, 0px) * var(--sky-p, 0)), calc(var(--sky-dy, 0px) * var(--sky-p, 0)), 0) scale(var(--sky-k));
+  transform: translate3d(calc(var(--sky-dx, 0px) * var(--sky-q)), calc(var(--sky-dy, 0px) * var(--sky-q)), 0) scale(var(--sky-k));
   will-change: transform;
 }
 [data-sky-big] [data-sky-when-big] {

@@ -468,12 +468,20 @@ function useCollapse(on: boolean) {
     let again = 0;
     const mo = new MutationObserver(() => void (again ||= requestAnimationFrame(() => ((again = 0), resized()))));
     mo.observe(el, { childList: true, subtree: true });
+    // The text rises in when the page opens and the font may arrive late: measured mid-way, the big date line
+    // would land a few pixels off the strip's one, and both showed while they cross-fade.
+    let alive = true;
+    const settled = () => void (alive && (again ||= requestAnimationFrame(() => ((again = 0), resized()))));
+    el.addEventListener('animationend', settled);
+    void document.fonts?.ready.then(settled);
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener('scroll', soon);
       window.removeEventListener('resize', resized);
       ro.disconnect();
       mo.disconnect();
+      alive = false;
+      el.removeEventListener('animationend', settled);
       cancelAnimationFrame(again);
       root.removeAttribute('data-sky-stuck');
       el.style.top = '';
