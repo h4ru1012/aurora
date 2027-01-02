@@ -6,6 +6,7 @@ import type { Transform } from 'node:stream';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { config } from './config.ts';
 import { absPath, kindOf, PathError } from './files.ts';
+import { headOnly } from './serve.ts';
 import { FORMATS, mediaInfo, type MediaInfo } from './thumbs.ts';
 
 /** At most this many at once (each one keeps a CPU core busy on the NAS). */
@@ -24,6 +25,7 @@ export async function sendTranscoded(
 ): Promise<FastifyReply> {
   const abs = absPath(rel);
   if (kindOf(rel, false) !== 'video' || !fs.statSync(abs).isFile()) throw new PathError(400, '영상 파일이 아니에요.');
+  if (req.method === 'HEAD') return headOnly(reply, 'video/mp4');
   const who = o.visitor ? 'visitor' : 'member';
   const notBusy = () => {
     if (busy(who)) throw new PathError(503, '지금 다른 영상을 변환하고 있어요. 잠시 뒤에 다시 해 주세요.');

@@ -93,12 +93,14 @@ function smiToVtt(text: string): string {
     // One moment can hold the same words in several languages, each in a <P Class=…> of its own.
     for (const p of part.slice(end + 1).split(/(?=<p\b)/i)) {
       const cls = /^<p\b[^>]{0,200}?class\s*=\s*["']?([\w-]+)/i.exec(p)?.[1].toUpperCase() ?? '';
-      if (!cls && !p.replace(/<[^>]*>/g, '').trim()) continue;
+      if (!cls && !p.replace(/<[^>]*>?/g, '').trim()) continue;
       const body = p
-        .replace(/<!--[\s\S]*?-->/g, '')
-        .replace(/\s*\n\s*/g, ' ')
+        .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
+        .split('\n')
+        .map((l) => l.trim())
+        .join(' ')
         .replace(/<br\s*\/?>/gi, '\n')
-        .replace(/<(\/?)([ibu])\b[^>]*>/gi, '\u0001$1$2\u0002')
+        .replace(/<(\/?)([ibu])\b[^<>]*>/gi, '\u0001$1$2\u0002')
         .replace(/<[^>]*>?/g, '')
         .replace(/&(#x?[\da-f]+|\w+);?/gi, (all, e: string) => {
           if (e[0] !== '#') return ENTITIES[e.toLowerCase()] ?? all;
@@ -118,10 +120,15 @@ function smiToVtt(text: string): string {
   for (const c of cues) count.set(c.cls, (count.get(c.cls) ?? 0) + (c.text ? 1 : 0));
   const best = [...count].sort((a, b) => Number(/^KR|^KO/.test(b[0]) && b[1] > 0) - Number(/^KR|^KO/.test(a[0]) && a[1] > 0) || b[1] - a[1])[0]?.[0];
   const mine = cues.filter((c) => c.cls === best).sort((a, b) => a.at - b.at);
+  // Until the next moment that is later (several can share one), found from the end.
+  const until: number[] = [];
+  for (let i = mine.length - 1; i >= 0; i--) {
+    const next = mine[i + 1];
+    until[i] = !next ? mine[i].at + 5000 : next.at > mine[i].at ? next.at : until[i + 1];
+  }
   const out = ['WEBVTT', ''];
   mine.forEach((c, i) => {
-    const until = mine.slice(i + 1).find((n) => n.at > c.at)?.at ?? c.at + 5000;
-    if (c.text) out.push(`${time(c.at)} --> ${time(until)}`, c.text, '');
+    if (c.text) out.push(`${time(c.at)} --> ${time(until[i])}`, c.text, '');
   });
   return out.join('\n');
 }

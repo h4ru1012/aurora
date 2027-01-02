@@ -189,6 +189,28 @@ export function addFolderSize(rel: string, bytes: number): void {
   }
 }
 
+/** Something was moved: the measured folders it left and came into change by its size, without walking them all again. */
+export function moveFolderSize(from: string, to: string): void {
+  filesChanged();
+  const inside = (rel: string, p: string) => rel === p || rel.startsWith(p + '/');
+  let bytes: number | null = null;
+  for (const [p, e] of folderSizeCache) {
+    // The measured folder itself moved along (or something else now has its name): measured afresh when asked.
+    if (inside(p, from) || inside(p, to)) {
+      folderSizeCache.delete(p);
+      continue;
+    }
+    const [left, came] = [inside(from, p), inside(to, p)];
+    if (left === came) continue;
+    if (bytes === null) {
+      const st = fs.statSync(absPath(to), { throwIfNoEntry: false });
+      bytes = st?.isDirectory() ? dirSize(absPath(to), { files: 200_000 }) : (st?.size ?? 0);
+    }
+    e.size = Math.max(0, e.size + (came ? bytes : -bytes));
+    if (came && e.refreshing) e.added += bytes;
+  }
+}
+
 /** The capped folder that covers this path (most specific), if any. */
 export function folderQuotaFor(rel: string): { path: string; bytes: number } | null {
   let best: { path: string; bytes: number } | null = null;

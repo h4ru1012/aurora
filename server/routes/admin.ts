@@ -17,6 +17,7 @@ import { approvedMail, mailInfo, sendMail } from '../mail.ts';
 import { CONTAINER_DIR } from '../containers.ts';
 import { removeAppPasswords } from '../apppass.ts';
 import { LIST_BODY } from '../body.ts';
+import { countPasskeys, removePasskeys } from '../passkeys.ts';
 import { findDuplicates, forgetDuplicates, lastDuplicates, safeToTrash, unchanged } from '../duplicates.ts';
 import { runJob } from '../jobs.ts';
 import { DOWNLOAD_BYTES, DOWNLOADS, forgetFolderSizes } from '../limits.ts';
@@ -105,11 +106,11 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     users: users.all().map((u) => {
       const p = publicUser(u);
       // Signed up with the e-mail of an account that left or was deleted.
-      return { ...p, pastAccounts: goneWithEmail(p.email) };
+      return { ...p, pastAccounts: goneWithEmail(p.email), passkeys: countPasskeys(u.id) };
     }),
   }));
 
-  app.patch<{ Params: { id: string }; Body: { role?: unknown; status?: unknown; name?: unknown; folders?: unknown; password?: unknown; groups?: unknown; downloadDailyGB?: unknown; uploadQuotaGB?: unknown; containerQuotaGB?: unknown; speedDownMBps?: unknown; speedUpMBps?: unknown; hiddenScreens?: unknown; top?: unknown } }>(
+  app.patch<{ Params: { id: string }; Body: { role?: unknown; status?: unknown; name?: unknown; folders?: unknown; password?: unknown; groups?: unknown; downloadDailyGB?: unknown; uploadQuotaGB?: unknown; containerQuotaGB?: unknown; speedDownMBps?: unknown; speedUpMBps?: unknown; hiddenScreens?: unknown; top?: unknown; removePasskeys?: unknown } }>(
     '/api/admin/users/:id',
     async (req, reply) => {
       const me = currentUser(req)!;
@@ -226,7 +227,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
           db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), target.id);
           removeAppPasswords(target.id);
           destroyUserSessions(target.id);
-          log('member-password', '비밀번호 새로 정함');
+          const gone = req.body?.removePasskeys === true ? removePasskeys(target.id) : 0;
+          log('member-password', `비밀번호 새로 정함${gone ? ` · 패스키 ${gone}개 지움` : ''}`);
         }
         if (req.body?.top === true) {
           setTopAdmin(target.id);

@@ -34,15 +34,15 @@ import {
   can,
   grantFor,
 } from '../files.ts';
-import { assertMovable, breather, listTrash, makeZip, moveFs, moveInto, newAt, purgeTrash, restoreTrash, trashItems, trashMany } from '../ops.ts';
-import { sendFile } from '../serve.ts';
+import { assertMovable, breather, listTrash, makeZip, moveFs, moveInto, newAt, purgeTrash, restoreTrash, together, trashItems, trashMany } from '../ops.ts';
+import { headOnly, sendFile } from '../serve.ts';
 import { mediaInfo, thumbnail, THUMB_SIZES } from '../thumbs.ts';
 import { jobView, runJob, stopJob } from '../jobs.ts';
 import { assertDiskRoom, copyInto, unzip } from '../transfer.ts';
 import { contentDisposition, fail, fsErrorMessage, localDate, randomId, sha256 } from '../util.ts';
 import { cdnLink } from './cdn.ts';
 import { audit, auditBrowse, sameOpening } from '../audit.ts';
-import { addFolderSize, fmtSize, assertContainerRoom, assertDownloadAllowed, assertFolderRoom, assertUploadAllowed, folderQuotaFor, filesChanged, filesVersionNow, forgetFolderSizes } from '../limits.ts';
+import { addFolderSize, fmtSize, assertContainerRoom, assertDownloadAllowed, assertFolderRoom, assertUploadAllowed, folderQuotaFor, filesChanged, filesVersionNow, forgetFolderSizes, moveFolderSize } from '../limits.ts';
 import { effectiveGrants } from '../groups.ts';
 import { getSettings, updateSettings } from '../settings.ts';
 import { requireScreen } from '../screens.ts';
@@ -270,9 +270,14 @@ export function doRename(req: FastifyRequest, rel: string, name: string): string
     if (a.ino !== b.ino || a.dev !== b.dev) throw new PathError(409, '같은 이름이 이미 있어요.');
   }
   moveFs(from, to);
-  newAt(nextRel);
-  rewriteRefs(rel, nextRel);
-  forgetFolderSizes();
+  try {
+    together(() => {
+      newAt(nextRel);
+      rewriteRefs(rel, nextRel);
+    });
+  } finally {
+    forgetFolderSizes();
+  }
   bumpGrants();
   audit(req, 'rename', { path: nextRel, detail: `원래 이름: ${rel.split('/').pop()}` });
   return nextRel;
@@ -317,10 +322,13 @@ export function moveItems(req: FastifyRequest, u: User, rels: string[], dest: st
       newAt(to);
       rewriteRefs(from, to);
       audit(req, 'move', { path: to, detail: `원래 위치: /${from}` });
+      moveFolderSize(from, to);
     });
     return moved;
-  } finally {
+  } catch (err) {
     forgetFolderSizes();
+    throw err;
+  } finally {
     bumpGrants();
   }
 }
@@ -569,6 +577,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
     const t = zipTokens.get(req.params.token);
     const u = user(req);
     if (!t || t.expires < Date.now() || t.userId !== u.id) return fail(reply, 404, '다운로드 링크가 만료됐어요. 다시 눌러 주세요.');
+    if (req.method === 'HEAD') return headOnly(reply, 'application/zip'); // only asking: the link stays good
     zipTokens.delete(req.params.token);
     try {
       const items = t.paths.map((rel) => ({ abs: absPath(rel), name: rel.split('/').pop()!, rel }));
@@ -802,6 +811,7 @@ export async function fsRoutes(app: FastifyInstance): Promise<void> {
           } else assertContainerRoom(parent, item.size);
           for (const p of restoreTrash([item.id])) {
             paths.push(p);
+            addFolderSize(p, item.size); // the next one is checked with this one counted
             audit(req, 'restore', { path: p });
             // Its owners came back with it. Deleted by an older version: nobody noted them, so it goes to who deleted it.
             if (!item.owners_kept) claimTree(p, item.deleted_by);

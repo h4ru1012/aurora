@@ -12,7 +12,7 @@ import { randomId } from './util.ts';
 const TRASH = internalPath('trash');
 
 /** What is written down about one item, all of it or nothing: one write to the disk instead of one for each line. */
-function together<T>(fn: () => T): T {
+export function together<T>(fn: () => T): T {
   if (db.isTransaction) return fn();
   db.exec('BEGIN');
   try {
@@ -54,6 +54,18 @@ export function newAt(rel: string): void {
   db.prepare(`DELETE FROM shares WHERE trash_id IS NULL AND ${UNDER}`).run(...under(rel));
   db.prepare(`DELETE FROM folder_icons WHERE ${UNDER}`).run(...under(rel));
   forgetOwners(rel);
+}
+
+/** Makes the folders on the way to `rel` that aren't there yet; each is new, whatever had its name before. */
+export function makeFolders(rel: string, onMade?: (rel: string) => void): void {
+  let at = '';
+  for (const part of rel.split('/').filter(Boolean)) {
+    at = at ? `${at}/${part}` : part;
+    if (fs.existsSync(absPath(at))) continue;
+    fs.mkdirSync(absPath(at), { recursive: true });
+    newAt(at);
+    onMade?.(at);
+  }
 }
 
 export function assertMovable(rels: string[], destRel: string): void {
@@ -153,7 +165,7 @@ export function restoreTrash(ids: string[]): string[] {
     if (!item) continue;
     const parentRel = item.original_path.split('/').slice(0, -1).join('/');
     const parentAbs = absPath(parentRel);
-    fs.mkdirSync(parentAbs, { recursive: true });
+    makeFolders(parentRel);
     const name = freeName(parentAbs, item.name);
     moveFs(path.join(TRASH, id), path.join(parentAbs, name));
     const rel = parentRel ? `${parentRel}/${name}` : name;

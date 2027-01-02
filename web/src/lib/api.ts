@@ -56,6 +56,8 @@ export interface User {
   /** 2단계 인증: when it was turned on (null = off), and recovery codes left. */
   twoFactorAt?: number | null;
   recoveryLeft?: number;
+  /** How many passkeys they have (only in the admin's list of members). */
+  passkeys?: number;
   termsVersion?: number | null;
   /** Wants a mail when someone logs in on a new device. */
   loginMail?: boolean;

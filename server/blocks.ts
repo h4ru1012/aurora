@@ -172,8 +172,9 @@ export function unblock(id: string): boolean {
 }
 
 export function purgeOldFailures(): void {
-  const s = getSettings();
-  db.prepare('DELETE FROM login_failures WHERE at < ?').run(Date.now() - s.loginFailWindowMinutes * 60_000);
+  // (Also what the lock on one id still counts, when the chosen time is shorter than that.)
+  const keep = Math.max(getSettings().loginFailWindowMinutes * 60_000, ACCOUNT_WINDOW);
+  db.prepare('DELETE FROM login_failures WHERE at < ?').run(Date.now() - keep);
 }
 
 export const BLOCKED_MESSAGE = '로그인을 너무 많이 틀려서 이 IP(또는 이 기기)는 막혔어요. 관리자에게 문의해 주세요.';

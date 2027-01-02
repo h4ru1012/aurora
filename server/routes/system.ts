@@ -9,6 +9,7 @@ import { db, topAdminId } from '../db.ts';
 import { internalPath } from '../files.ts';
 import { bumpGrants } from '../groups.ts';
 import { newZip, purgeOldTrash } from '../ops.ts';
+import { headOnly } from '../serve.ts';
 import { cleanCdnDomain, getSettings, updateSettings } from '../settings.ts';
 import { SKY_CITIES } from '../skycities.ts';
 import { contentDisposition, fail, localDate, randomId, sha256 } from '../util.ts';
@@ -224,6 +225,7 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Params: { token: string } }>('/api/admin/backup/:token', async (req, reply) => {
     const b = backups.get(req.params.token);
     if (!b || b.expires < Date.now() || currentUser(req)!.id !== topAdminId()) return fail(reply, 404, '백업 링크가 만료됐어요. 다시 받아 주세요.');
+    if (req.method === 'HEAD') return headOnly(reply, 'application/zip'); // only asking: the link stays good
     backups.delete(req.params.token);
     const st = fs.statSync(b.file, { throwIfNoEntry: false });
     if (!st) return fail(reply, 404, '백업 링크가 만료됐어요. 다시 받아 주세요.');

@@ -302,7 +302,7 @@ export function updateSettings(patch: Record<string, unknown>): Settings {
         const out: Record<string, number> = {};
         for (const [k, n] of Object.entries(v as Record<string, unknown>)) {
           const path = k.split('/').filter(Boolean).join('/');
-          if (!path || path.includes('..') || path.startsWith('.')) throw new Error('폴더 이름이 올바르지 않아요.');
+          if (!path || path.split('/').some((p) => p === '.' || p === '..')) throw new Error('폴더 이름이 올바르지 않아요.');
           if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0 || n > 1_000_000) throw new Error(`'${path}' 용량은 0보다 큰 GB 로 적어 주세요.`);
           out[path] = n;
         }

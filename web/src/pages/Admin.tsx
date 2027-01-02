@@ -170,10 +170,13 @@ function ApproveDialog({ user, onClose }: { user: User | null; onClose: () => vo
 
 function PasswordDialog({ user, onClose }: { user: User | null; onClose: () => void }) {
   const [pw, setPw] = useState('');
-  useEffect(() => setPw(''), [user]);
+  const [keys, setKeys] = useState(true);
+  useEffect(() => (setPw(''), setKeys(true)), [user]);
+  const passkeys = user?.passkeys ?? 0;
   const save = useMutation({
-    mutationFn: () => api.patch(`/api/admin/users/${user!.id}`, { password: pw }),
+    mutationFn: () => api.patch(`/api/admin/users/${user!.id}`, { password: pw, removePasskeys: passkeys > 0 && keys }),
     onSuccess: () => {
+      refresh();
       toast.success('비밀번호를 바꿨어요. 그 회원은 다시 로그인해야 해요.');
       onClose();
     },
@@ -187,6 +190,15 @@ function PasswordDialog({ user, onClose }: { user: User | null; onClose: () => v
           <DialogDescription>새 비밀번호를 회원에게 직접 알려 주세요.</DialogDescription>
         </DialogHeader>
         <Input type="text" autoComplete="off" placeholder="8자 이상" value={pw} onChange={(e) => setPw(e.target.value)} />
+        {passkeys > 0 && (
+          <label className="flex cursor-pointer items-start gap-3 text-sm">
+            <Checkbox className="mt-0.5" checked={keys} onCheckedChange={(c) => setKeys(c === true)} />
+            <span>
+              패스키 {passkeys}개도 지우기
+              <span className="mt-0.5 block text-[13px] text-muted-foreground">남겨 두면 그 기기로는 새 비밀번호 없이도 들어올 수 있어요. 다른 사람이 들어온 것 같으면 지워 주세요.</span>
+            </span>
+          </label>
+        )}
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>
             취소

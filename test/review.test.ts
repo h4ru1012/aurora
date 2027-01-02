@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 import { codeAt } from '../server/totp.ts';
 import { ALL, Client, enc, root, startServer, type TestServer } from './helper.ts';
@@ -169,4 +170,128 @@ test('an iPhone photo (HEIC) gets a thumbnail', async () => {
   const r = await s.admin.get(`/api/fs/thumb?path=${enc('문서/아이폰.heic')}`);
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('content-type'), 'image/webp');
+});
+
+// ---- the fourth reading (3.39.0)
+const KB = 1 / 1024 / 1024; // in GB
+const box = async (username: string, kb: number) => {
+  const m = await s.member(username, []);
+  assert.equal((await s.admin.req('PATCH', `/api/admin/users/${m.id}`, { containerQuotaGB: kb * KB })).status, 200);
+  return { ...m, dir: `컨테이너/${username}` };
+};
+
+test('putting several things back at once stays within the 컨테이너 size', async () => {
+  const { c, dir } = await box('boxrest', 10);
+  for (const n of ['x', 'y', 'z']) {
+    assert.equal((await c.put(dir, n, Buffer.alloc(8 * 1024))).status, 200);
+    assert.equal((await c.req('POST', '/api/fs/delete', { paths: [`${dir}/${n}`] })).status, 200);
+  }
+  const ids = (await c.req('GET', '/api/trash')).json.items.map((t: { id: string }) => t.id);
+  const r = (await c.req('POST', '/api/trash/restore', { ids })).json;
+  assert.deepEqual([r.paths.length, r.failed], [1, 2]);
+  assert.equal(fs.readdirSync(at('컨테이너', 'boxrest')).length, 1);
+});
+
+test('the measured size of a 컨테이너 follows what is moved in and out', async () => {
+  const { c, dir } = await box('boxmove', 10);
+  fs.mkdirSync(at('들', '속'), { recursive: true });
+  for (const n of ['a', 'b', 'c']) fs.writeFileSync(at('들', n), Buffer.alloc(3 * 1024));
+  fs.writeFileSync(at('들', '속', 'd'), Buffer.alloc(3 * 1024));
+  const move = async (paths: string[], to: string) => (await s.admin.req('POST', '/api/fs/move', { paths, to })).status;
+  const used = async () => (await c.req('GET', '/api/me/usage')).json.container.used / 1024;
+  assert.equal(await move(['들/a', '들/속'], dir), 200);
+  assert.equal(await used(), 6);
+  assert.equal(await move(['들/b', '들/c'], dir), 507); // both don't fit: none is moved
+  assert.equal(await move(['들/b'], dir), 200);
+  assert.equal(await used(), 9);
+  assert.equal(await move([`${dir}/a`], `${dir}/속`), 200);
+  assert.equal(await used(), 9);
+  assert.equal(await move([`${dir}/속`], '들'), 200);
+  assert.equal(await used(), 3);
+  assert.equal((await c.put(dir, 'e', Buffer.alloc(7 * 1024))).status, 200);
+  assert.equal((await c.put(dir, 'f', Buffer.alloc(1024))).status, 507);
+});
+
+test('a folder with a size cap can get a name with dots in it, and keeps its cap and links', async () => {
+  fs.mkdirSync(at('상자'));
+  fs.mkdirSync(at('b..c'));
+  const caps = async () => (await s.admin.req('GET', '/api/admin/settings')).json.settings.folderQuotas;
+  assert.equal((await s.admin.req('PATCH', '/api/admin/settings', { folderQuotas: { 상자: 1 } })).status, 200);
+  const id = (await s.admin.req('POST', '/api/shares', { path: '상자' })).json.share.id;
+  assert.equal((await s.admin.req('POST', '/api/fs/rename', { path: '상자', name: '상자..백업' })).status, 200);
+  assert.deepEqual(await caps(), { '상자..백업': 1 });
+  assert.equal((await s.admin.req('POST', '/api/fs/move', { paths: ['상자..백업'], to: 'b..c' })).status, 200);
+  assert.deepEqual(await caps(), { 'b..c/상자..백업': 1 });
+  assert.equal((await new Client(s.base).get(`/api/s/${id}`)).status, 200);
+  assert.equal((await s.admin.req('PATCH', '/api/admin/settings', { folderQuotas: { 'a/../b': 1 } })).status, 400);
+  await s.admin.req('PATCH', '/api/admin/settings', { folderQuotas: {} });
+});
+
+test('asking with HEAD uses nothing up; a download that leaves out the first byte counts', async () => {
+  const v = new Client(s.base, '198.51.100.40');
+  const head = async (c: Client, url: string) => (await fetch(s.base + url, { method: 'HEAD', headers: c.headers() })).status;
+  fs.mkdirSync(at('머리'));
+  fs.writeFileSync(at('머리', 'one.bin'), Buffer.alloc(5000, 7));
+  const link = async (p: string) => (await s.admin.req('POST', '/api/shares', { path: p, maxDownloads: 1 })).json.share.id as string;
+  const folder = await link('머리');
+  assert.equal(await head(v, `/api/s/${folder}/zip`), 200);
+  assert.equal((await v.get(`/api/s/${folder}/zip`)).status, 200);
+  assert.equal((await v.get(`/api/s/${folder}/zip`)).status, 404);
+  const zip = (await s.admin.req('POST', '/api/fs/zip', { paths: ['머리'] })).json.url;
+  assert.equal(await head(s.admin, zip), 200);
+  assert.equal((await s.admin.get(zip)).status, 200);
+  const file = `/api/s/${await link('머리/one.bin')}/file?dl=1`;
+  const get = async (ip: string, range: string) => (await new Client(s.base, ip).get(file, { range })).status;
+  assert.equal(await get('198.51.100.41', 'bytes=1-'), 206);
+  assert.equal(await get('198.51.100.42', 'bytes=1-'), 404); // used up
+  assert.equal(await get('198.51.100.41', 'bytes=0-0'), 206); // the same download goes on
+});
+
+test('a folder made by an upload, or by putting something back, is not opened by an old link', async () => {
+  const open = async (id: string) => (await new Client(s.base).get(`/api/s/${id}`)).status;
+  const lost = async (p: string) => {
+    fs.mkdirSync(at(...p.split('/')), { recursive: true });
+    const id = (await s.admin.req('POST', '/api/shares', { path: p })).json.share.id as string;
+    return id;
+  };
+  const a = await lost('지움/옛것');
+  fs.rmSync(at('지움', '옛것'), { recursive: true });
+  assert.equal((await s.admin.put('지움', '비밀.txt', 'x', { sub: ['옛것'] })).status, 200);
+  assert.equal(await open(a), 404);
+  const b = await lost('지움/둘');
+  fs.writeFileSync(at('지움', '둘', 'f.txt'), 'x');
+  await s.admin.req('POST', '/api/fs/delete', { paths: ['지움/둘/f.txt'] });
+  fs.rmSync(at('지움', '둘'), { recursive: true });
+  const item = (await s.admin.req('GET', '/api/trash')).json.items.find((t: { original_path?: string; originalPath?: string; path?: string }) => JSON.stringify(t).includes('지움/둘/f.txt'));
+  assert.equal((await s.admin.req('POST', '/api/trash/restore', { ids: [item.id] })).json.paths.length, 1);
+  assert.equal(await open(b), 404);
+});
+
+test('a huge SMI file does not hold the server up', async () => {
+  const cues = Array.from({ length: 80_000 }, (_, i) => `<SYNC Start=${i < 40_000 ? 1 : i}><P Class=KRCC>a`).join('');
+  fs.writeFileSync(at('문서', '큰.smi'), `<SAMI><BODY>${cues}`);
+  fs.writeFileSync(at('문서', '꺾쇠.smi'), `<SAMI><BODY><SYNC Start=1><P Class=KRCC>${'<!--'.repeat(300_000)}<SYNC Start=5>${'<'.repeat(1_000_000)}<SYNC Start=9><P Class=KRCC>${'<b '.repeat(300_000)}${' '.repeat(500_000)}끝`);
+  const t = Date.now();
+  for (const n of ['큰', '꺾쇠']) assert.equal((await s.admin.get(`/api/fs/subtitle?path=${enc(`문서/${n}.smi`)}`)).status, 200);
+  assert.ok(Date.now() - t < 5000, `${Date.now() - t} ms`);
+});
+
+test('a new password from the admin takes the passkeys along when asked', async () => {
+  const { c, id } = await s.member('keyholder', []);
+  const db = new DatabaseSync(path.join(s.tmp, 'db', 'aurora.db'));
+  const add = (k: string) => db.prepare("INSERT INTO passkeys (id, user_id, public_key, counter, transports, name, created_at) VALUES (?, ?, x'00', 0, '[]', '폰', 1)").run(k, id);
+  add('k1');
+  const count = async () => (await s.admin.req('GET', '/api/admin/users')).json.users.find((u: { id: number }) => u.id === id).passkeys;
+  assert.equal(await count(), 1);
+  assert.equal((await c.req('GET', '/api/me')).json.user.passkeys, undefined);
+  await s.admin.req('PATCH', `/api/admin/users/${id}`, { password: 'new-pass-1' });
+  assert.equal(await count(), 1);
+  await s.admin.req('PATCH', `/api/admin/users/${id}`, { password: 'new-pass-2', removePasskeys: true });
+  assert.equal(await count(), 0);
+  db.close();
+});
+
+test('a wrong limit on a 받기 링크 is explained in its own words', async () => {
+  const id = (await s.admin.req('POST', '/api/shares', { path: '문서', receive: true })).json.share.id;
+  assert.match((await s.admin.req('PATCH', `/api/shares/${id}`, { maxDownloads: -1 })).json.error, /받을 파일 수/);
 });

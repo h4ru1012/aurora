@@ -97,6 +97,10 @@ export async function finishAdding(u: User, response: unknown, name: string): Pr
   }
 }
 
+export const countPasskeys = (userId: number) => (db.prepare('SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ?').get(userId) as { n: number }).n;
+/** All of them, when an admin sets a new password because someone else may have got in. Returns how many. */
+export const removePasskeys = (userId: number) => Number(db.prepare('DELETE FROM passkeys WHERE user_id = ?').run(userId).changes);
+
 export const removePasskey = (userId: number, id: string): string | null => {
   const r = db.prepare('SELECT name FROM passkeys WHERE id = ? AND user_id = ?').get(id, userId) as { name: string } | undefined;
   if (r) db.prepare('DELETE FROM passkeys WHERE id = ?').run(id);

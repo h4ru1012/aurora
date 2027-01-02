@@ -7,7 +7,7 @@ import { db, type Share } from '../db.ts';
 import { absPath, assertCan, can, canAccess, cleanRel, kindOf, listPath, PathError, statEntry } from '../files.ts';
 import { effectiveGrants } from '../groups.ts';
 import { makeZip } from '../ops.ts';
-import { sendFile } from '../serve.ts';
+import { headOnly, sendFile } from '../serve.ts';
 import { mediaInfo, thumbnail, THUMB_SIZES } from '../thumbs.ts';
 import { contentDisposition, fail, randomId, sha256, localDate } from '../util.ts';
 import { handleFsError } from './fs.ts';
@@ -211,7 +211,7 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
     const { days, password, maxDownloads, maxGB } = req.body ?? {};
     // Everything is checked first: one wrong value, and nothing of it is saved.
     const max = maxDownloads === undefined ? null : maxDownloadsOf(maxDownloads);
-    if (max === undefined) return fail(reply, 400, '내려받기 횟수는 1~10000번으로 정해 주세요.');
+    if (max === undefined) return fail(reply, 400, s.mode === 'receive' ? '받을 파일 수는 1~10000개로 정해 주세요.' : '내려받기 횟수는 1~10000번으로 정해 주세요.');
     const d = daysOf(days);
     if (d === undefined) return fail(reply, 400, '기한이 올바르지 않아요.');
     const maxBytes = maxBytesOf(maxGB);
@@ -348,7 +348,10 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
       return sendFile(req, reply, absPath(rel), {
         download,
         throttle: download || limitViewing() ? visitorThrottle(req) : null,
-        onDownload: (bytes) => {
+        onDownload: (bytes, start) => {
+          // Pieces from further on: part of a download already counted, or a player moving about. But a download that
+          // begins there ("all but the first byte") is a download like any other.
+          if (start > 0 && (more || !download)) return;
           if (more) return void audit(req, 'share-part', { path: rel, bytes }); // the same download goes on: only its bytes
           if (download) {
             db.prepare('UPDATE shares SET downloads = downloads + 1 WHERE id = ?').run(s.id);
@@ -439,6 +442,7 @@ export async function shareRoutes(app: FastifyInstance): Promise<void> {
     const s = open(req, reply);
     if (!s) return reply;
     try {
+      if (req.method === 'HEAD') return headOnly(reply, 'application/zip'); // only asking: not a download
       const name = s.path.split('/').pop()!;
       const zipped = makeZip([{ abs: absPath(s.path), name, rel: s.path }], (rel) => linkAllows(s, rel));
       const stream = through(zipped, visitorThrottle(req));

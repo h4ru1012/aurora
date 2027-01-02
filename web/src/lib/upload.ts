@@ -84,9 +84,30 @@ class UploadManager {
   };
   getSnapshot = () => this.snapshot;
 
+  private soon: ReturnType<typeof setTimeout> | null = null;
   private emit() {
-    this.snapshot = this.items.map((i) => ({ ...i }));
+    if (this.soon) clearTimeout(this.soon);
+    this.soon = null;
+    // One that hasn't changed stays the same object, so its line isn't drawn again (there can be thousands).
+    const before = new Map(this.snapshot.map((i) => [i.key, i]));
+    this.snapshot = this.items.map((i) => {
+      const b = before.get(i.key);
+      return b && b.sent === i.sent && b.status === i.status && b.error === i.error && b.batch === i.batch && b.uploadId === i.uploadId ? b : { ...i };
+    });
     for (const l of this.listeners) l();
+  }
+  /** While files are on their way: a few times a second is enough. */
+  private emitSoon() {
+    this.soon ??= setTimeout(() => this.emit(), 200);
+  }
+  private refreshing = false;
+  private refreshSoon() {
+    if (this.refreshing) return;
+    this.refreshing = true;
+    setTimeout(() => {
+      this.refreshing = false;
+      refreshFiles();
+    }, 300);
   }
 
   private loadConfig() {
@@ -158,8 +179,8 @@ class UploadManager {
     this.forgetResume(item);
     item.status = 'done';
     item.sent = item.size;
-    this.emit();
-    refreshFiles();
+    this.emitSoon();
+    this.refreshSoon();
   }
 
   /** Still wanted? (Asked again after waiting: it may have been canceled meanwhile.) */
@@ -172,7 +193,7 @@ class UploadManager {
     const p = (async () => {
       item.status = 'uploading';
       item.startedAt = Date.now();
-      this.emit();
+      this.emitSoon();
       const fp = fingerprint(item.file, item.dir, item.sub, item.replace);
       const resumeId = readResume()[fp];
       let info: { id: string; chunkSize: number; done: number[]; complete?: boolean } | null = null;
@@ -213,7 +234,7 @@ class UploadManager {
       }
       this.running.set(item.key, { chunkSize: info.chunkSize, pending, inflight: new Map(), doneBytes });
       item.sent = doneBytes;
-      this.emit();
+      this.emitSoon();
     })()
       .catch((err: unknown) => {
         if (this.going(item)) this.fail(item, err instanceof ApiError ? err.message : '업로드를 시작하지 못했어요.');
@@ -270,7 +291,7 @@ class UploadManager {
         let inflight = 0;
         for (const v of r.inflight.values()) inflight += v.loaded;
         item.sent = Math.min(item.size, r.doneBytes + inflight);
-        this.emit();
+        this.emitSoon();
       };
       xhr.upload.onprogress = (e) => {
         const f = r.inflight.get(index);

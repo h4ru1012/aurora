@@ -70,25 +70,28 @@ export function audit(req: FastifyRequest | null, action: string, o: AuditOption
 }
 
 const seenAt = new Map<string, number>();
+const SEEN_MAX = 20_000;
 /** Has this happened within `ms`? (Then it isn't noted again, and the clock keeps its first time.) */
 function again(key: string, ms: number): boolean {
   const now = Date.now();
   if ((seenAt.get(key) ?? 0) > now - ms) return true;
-  if (seenAt.size > 5000) seenAt.clear();
+  // Full: the ones noted longest ago go, not all of them (a busy CDN would have everything written down again).
+  if (seenAt.size >= SEEN_MAX) for (const k of [...seenAt.keys()].slice(0, SEEN_MAX / 10)) seenAt.delete(k);
+  seenAt.delete(key); // to the end of the line
   seenAt.set(key, now);
   return false;
 }
 /** True once a minute per key. */
 export const onceAMinute = (key: string) => !again(key, 60_000);
 /**
- * The same person opening the same file again within a few seconds is one opening: players (Safari above all)
- * ask for the first bytes two or three times before they start.
- */
-/**
  * A CDN file is often loaded over and over (a picture on someone's page, every visitor, every reload): the same
  * visitor asking for the same file again within 30 minutes isn't a new line.
  */
 export const cdnAgain = (req: FastifyRequest, path: string) => again(`cdn|${clientInfo(req).ip}|${path}`, 30 * 60_000);
+/**
+ * The same person opening the same file again within a few seconds is one opening: players (Safari above all)
+ * ask for the first bytes two or three times before they start.
+ */
 export const sameOpening = (req: FastifyRequest, path: string) => again(`${visitorKey(req)}|${path}`, 5_000);
 
 /** The address of the page in readable form ("%" that isn't an escape: left as it is). */

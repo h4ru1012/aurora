@@ -35,8 +35,8 @@ interface SendOptions {
   download: boolean;
   /** Name in Content-Disposition (defaults to the file's name). */
   name?: string;
-  /** Called once when a full (non-range or range-from-0) download starts. */
-  onDownload?: (bytes: number) => void;
+  /** Called for the whole file or any range of it: the file's size when it starts at the beginning, else the bytes of this piece. */
+  onDownload?: (bytes: number, start: number) => void;
   /** Called first with the bytes this response would send (the whole file or one range); may throw to refuse. */
   beforeSend?: (bytes: number) => void;
   /** Called for every response that sends bytes: how many, and where in the file they start. */
@@ -52,6 +52,9 @@ interface SendOptions {
   /** Speed limit for this response (see throttle.ts). */
   throttle?: import('node:stream').Transform | null;
 }
+
+/** The answer to HEAD for something made on the spot (a zip, a converted video): what it would be, without making it. */
+export const headOnly = (reply: FastifyReply, type: string): FastifyReply => reply.header('cache-control', 'no-store').type(type).send();
 
 function parseRange(header: string, size: number): { start: number; end: number } | null | 'invalid' {
   const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
@@ -122,7 +125,7 @@ export function sendFile(req: FastifyRequest, reply: FastifyReply, abs: string, 
   }
   if (range) {
     const length = range.end - range.start + 1;
-    if (range.start === 0) opts.onDownload?.(st.size);
+    opts.onDownload?.(range.start === 0 ? st.size : length, range.start);
     opts.onSent?.(length, range.start);
     reply.code(206);
     reply.header('content-range', `bytes ${range.start}-${range.end}/${st.size}`);
@@ -130,7 +133,7 @@ export function sendFile(req: FastifyRequest, reply: FastifyReply, abs: string, 
     const part = fs.createReadStream(abs, { start: range.start, end: range.end, highWaterMark: 1024 * 1024 });
     return reply.send(through(part, opts.throttle));
   }
-  opts.onDownload?.(st.size);
+  opts.onDownload?.(st.size, 0);
   opts.onSent?.(st.size, 0);
   reply.header('content-length', st.size);
   const whole = fs.createReadStream(abs, { highWaterMark: 1024 * 1024 });

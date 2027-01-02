@@ -7,7 +7,7 @@ import { currentUser, requireUser, users } from '../auth.ts';
 import type { User } from '../db.ts';
 import { config } from '../config.ts';
 import { absPath, assertCan, assertReplace, canAccess, cleanRel, freeName, incomingName, internalPath, PathError, setOwner, statEntry } from '../files.ts';
-import { moveFs, newAt, trashItems } from '../ops.ts';
+import { makeFolders, moveFs, newAt, trashItems } from '../ops.ts';
 import { fail, randomId } from '../util.ts';
 import { countReceived, receiveFull, receiveLink } from './share.ts';
 import { BLOCKED_MESSAGE, isBlockedReq } from '../blocks.ts';
@@ -158,16 +158,11 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
       forget(s.id);
       throw err;
     }
-    let dirRel = s.dir;
-    for (const part of s.sub) {
-      dirRel = dirRel ? `${dirRel}/${part}` : part;
-      if (!fs.existsSync(absPath(dirRel))) {
-        fs.mkdirSync(absPath(dirRel), { recursive: true });
-        setOwner(dirRel, s.userId);
-      }
-    }
+    // The folder itself may have gone meanwhile (made again as it was: a 받기 링크 to it stays); the ones in it are new.
+    if (!fs.existsSync(absPath(s.dir))) fs.mkdirSync(absPath(s.dir), { recursive: true });
+    const dirRel = [s.dir, ...s.sub].filter(Boolean).join('/');
+    makeFolders(dirRel, (rel) => setOwner(rel, s.userId));
     const dirAbs = absPath(dirRel);
-    if (!fs.existsSync(dirAbs)) fs.mkdirSync(dirAbs, { recursive: true });
     const sameRel = dirRel ? `${dirRel}/${s.name}` : s.name;
     const over = s.replace === true && fs.statSync(path.join(dirAbs, s.name), { throwIfNoEntry: false })?.isFile() === true;
     if (over) {

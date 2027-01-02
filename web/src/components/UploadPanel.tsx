@@ -1,5 +1,5 @@
 import { Check, ChevronDown, ChevronUp, RotateCw, X, AlertCircle } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { uploads, useUploads, type UploadItem } from '@/lib/upload';
 import { cn, formatBytes } from '@/lib/utils';
 import { FileIcon } from './FileIcon';
@@ -21,6 +21,44 @@ function useSpeed(items: UploadItem[]) {
   if (!first || now - first.t < 800) return 0;
   return Math.max(0, (sent - first.sent) / ((now - first.t) / 1000));
 }
+
+const Row = memo(function Row({ i }: { i: UploadItem }) {
+  return (
+    <li className="flex items-center gap-3 px-4 py-2">
+      <FileIcon kind={kindFromName(i.name)} name={i.name} size="sm" />
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-[13px] font-medium" title={[...i.sub, i.name].join('/')}>
+          {i.name}
+        </div>
+        {i.status === 'uploading' || i.status === 'queued' ? (
+          <div className="mt-1.5 flex items-center gap-2">
+            <Progress value={i.size ? (i.sent / i.size) * 100 : 0} className="h-1" />
+            <span className="tabular w-9 shrink-0 text-right text-[11px] text-muted-foreground">
+              {i.status === 'queued' ? '대기' : `${Math.floor(i.size ? (i.sent / i.size) * 100 : 0)}%`}
+            </span>
+          </div>
+        ) : (
+          <div className={cn('mt-0.5 truncate text-[11px]', i.status === 'error' ? 'text-danger-soft' : 'text-muted-foreground')}>
+            {i.status === 'done' ? formatBytes(i.size) : i.status === 'canceled' ? '취소했어요.' : i.error}
+          </div>
+        )}
+      </div>
+      {(i.status === 'uploading' || i.status === 'queued') && (
+        <button className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground" onClick={() => uploads.cancel(i.key)}>
+          <X className="size-4" />
+          <span className="sr-only">취소</span>
+        </button>
+      )}
+      {(i.status === 'error' || i.status === 'canceled') && (
+        <button className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground" onClick={() => uploads.retry(i.key)}>
+          <RotateCw className="size-4" />
+          <span className="sr-only">다시 시도</span>
+        </button>
+      )}
+      {i.status === 'done' && <Check className="size-4 text-ok" />}
+    </li>
+  );
+});
 
 export function UploadPanel() {
   const items = useUploads();
@@ -64,7 +102,7 @@ export function UploadPanel() {
           {!!active.length && (
             <div className="tabular mt-0.5 text-xs text-muted-foreground">
               {formatBytes(sent)} / {formatBytes(total)}
-              {speed > 0 && ` · ${formatBytes(speed)}/s`}
+              {speed > 0 && ` · ${formatBytes(Math.round(speed))}/s`}
               {remaining > 1 && ` · ${remaining > 90 ? `${Math.ceil(remaining / 60)}분` : `${Math.ceil(remaining)}초`} 남음`}
             </div>
           )}
@@ -84,39 +122,7 @@ export function UploadPanel() {
       {open && (
         <ul className="max-h-[min(320px,45dvh)] overflow-y-auto border-t border-border py-1.5">
           {items.map((i) => (
-            <li key={i.key} className="flex items-center gap-3 px-4 py-2">
-              <FileIcon kind={kindFromName(i.name)} name={i.name} size="sm" />
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[13px] font-medium" title={[...i.sub, i.name].join('/')}>
-                  {i.name}
-                </div>
-                {i.status === 'uploading' || i.status === 'queued' ? (
-                  <div className="mt-1.5 flex items-center gap-2">
-                    <Progress value={i.size ? (i.sent / i.size) * 100 : 0} className="h-1" />
-                    <span className="tabular w-9 shrink-0 text-right text-[11px] text-muted-foreground">
-                      {i.status === 'queued' ? '대기' : `${Math.floor(i.size ? (i.sent / i.size) * 100 : 0)}%`}
-                    </span>
-                  </div>
-                ) : (
-                  <div className={cn('mt-0.5 truncate text-[11px]', i.status === 'error' ? 'text-danger-soft' : 'text-muted-foreground')}>
-                    {i.status === 'done' ? formatBytes(i.size) : i.status === 'canceled' ? '취소했어요.' : i.error}
-                  </div>
-                )}
-              </div>
-              {(i.status === 'uploading' || i.status === 'queued') && (
-                <button className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground" onClick={() => uploads.cancel(i.key)}>
-                  <X className="size-4" />
-                  <span className="sr-only">취소</span>
-                </button>
-              )}
-              {(i.status === 'error' || i.status === 'canceled') && (
-                <button className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground" onClick={() => uploads.retry(i.key)}>
-                  <RotateCw className="size-4" />
-                  <span className="sr-only">다시 시도</span>
-                </button>
-              )}
-              {i.status === 'done' && <Check className="size-4 text-ok" />}
-            </li>
+            <Row key={i.key} i={i} />
           ))}
         </ul>
       )}
