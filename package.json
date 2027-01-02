@@ -1,6 +1,6 @@
 {
   "name": "aurora",
-  "version": "3.38.0",
+  "version": "3.38.1",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "description": "Web NAS + CDN on a Synology NAS",
@@ -33,7 +33,7 @@
     "yazl": "^3.3.1"
   },
   "devDependencies": {
-    "@fontsource-variable/noto-sans-kr": "^6.0.1",
+    "@fontsource-variable/noto-sans-kr": "^6.0.2",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-query": "^5.109.0",
     "@types/node": "^26.6.12",
@@ -46,7 +46,7 @@
     "@vitejs/plugin-react": "^6.4.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "lucide-react": "^1.96.0",
+    "lucide-react": "^1.98.0",
     "playwright-core": "^1.66.1",
     "radix-ui": "^1.10.1",
     "react": "^19.3.1",
@@ -57,5 +57,10 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
     "vite": "^8.4.6"
+  },
+  "overrides": {
+    "@fastify/static": {
+      "glob": "^15.0.21"
+    }
   }
 }
